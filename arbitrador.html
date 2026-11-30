@@ -120,6 +120,12 @@
   tbody tr:last-child td { border-bottom: none; }
   .t-implied tbody tr:first-child td, .t-arb tbody tr.sel td { background: var(--accent-soft); }
   .t-arb tbody tr { cursor: pointer; }
+  .t-arb tbody tr.closed td { opacity: 0.55; }
+  .tag-closed { color: var(--bad); border-color: var(--bad); }
+  .panel-actions select {
+    padding: 6px 8px; font-size: 0.9rem; color: var(--ink);
+    background: var(--bg); border: 1px solid var(--line); border-radius: 6px;
+  }
   .steps { margin: 10px 0 0; padding-left: 20px; font-size: 0.95rem; }
   .steps li { margin-bottom: 4px; }
   .result { margin-top: 10px; font-size: 0.95rem; }
@@ -266,11 +272,23 @@
       <div class="panel-body">
         <div class="panel-actions" id="typeChips"></div>
         <div class="panel-actions">
-          <label><input type="checkbox" id="only247"> Solo 24/7</label>
+          <label>Disponibilidad
+            <select id="avail">
+              <option value="open">Solo los que operan ahora (recomendado)</option>
+              <option value="247">Solo 24/7</option>
+              <option value="all">Todos (los cerrados se marcan)</option>
+            </select>
+          </label>
           <label><input type="checkbox" id="hideCond"> Ocultar los que tienen condiciones</label>
           <button type="button" id="buyAll">Marcar todos</button>
           <button type="button" id="buyNone">Desmarcar todos</button>
         </div>
+        <div class="panel-actions">
+          <span class="hint">Horario de los que no son 24/7, lunes a viernes sin feriados (hora de Buenos Aires):</span>
+          <label>Oficial: de <input type="number" id="offFrom" min="0" max="24" step="0.5"> a <input type="number" id="offTo" min="0" max="24" step="0.5"> h</label>
+          <label>MEP/CCL: de <input type="number" id="otherFrom" min="0" max="24" step="0.5"> a <input type="number" id="otherTo" min="0" max="24" step="0.5"> h</label>
+        </div>
+        <p class="alert-msg" id="marketMsg"></p>
         <div class="grid" id="buyGrid"></div>
       </div>
     </details>
@@ -285,7 +303,9 @@
     <div class="warn">
       Los números no incluyen los costos de mover el dinero entre plataformas (retiros, transferencias, límites,
       demoras y el precio que puede moverse mientras tanto), ni impuestos. Para repetir el ciclo, los dólares recomprados
-      tienen que volver al exchange donde los vendés. Verificá cada paso antes de operar.
+      tienen que volver al exchange donde los vendés. Los proveedores que no son 24/7 solo operan en horario hábil:
+      por defecto se muestran solo los que están abiertos ahora (los horarios son una estimación que podés ajustar).
+      Verificá cada paso antes de operar.
       Tocá cualquier fila de la tabla para ver el detalle de ese trade.
     </div>
   </section>
@@ -348,7 +368,11 @@
     lastAlertAt: 0,
     routeKey: "auto",
     typesOff: {},
-    only247: false,
+    avail: "open",             // open = solo los que operan ahora, 247 = solo 24/7, all = todos
+    offFrom: 10, offTo: 15,    // horario estimado de los proveedores "Oficial" que no son 24/7
+    otherFrom: 10, otherTo: 17,// horario estimado de MEP/CCL/Cripto que no son 24/7
+    holidays: {}, holidaysOk: {}, holidaysTry: {},
+    lastMinute: "",
     hideCond: false,
     buyHidden: {}           // proveedores de compra desmarcados
   };
@@ -362,7 +386,7 @@
     best: $("best"), thead: $("thead"), tbody: $("tbody"),
     platGrid: $("platGrid"), platCount: $("platCount"), platAll: $("platAll"), platNone: $("platNone"),
     usdStart: $("usdStart"), routeSel: $("routeSel"), arbHint: $("arbHint"),
-    typeChips: $("typeChips"), only247: $("only247"), hideCond: $("hideCond"),
+    typeChips: $("typeChips"), avail: $("avail"), offFrom: $("offFrom"), offTo: $("offTo"), otherFrom: $("otherFrom"), otherTo: $("otherTo"), marketMsg: $("marketMsg"), hideCond: $("hideCond"),
     buyGrid: $("buyGrid"), buyCount: $("buyCount"), buyAll: $("buyAll"), buyNone: $("buyNone"),
     arbBest: $("arbBest"), arbHead: $("arbHead"), arbBody: $("arbBody"),
     coin: { USDT: $("coin-USDT"), USDC: $("coin-USDC") },
@@ -383,7 +407,8 @@
         hidden: state.hidden, coinsOff: state.coinsOff, intervalSec: state.intervalSec,
         volume: el.volume.value, fees: el.fees.checked, tab: state.tab,
         usdStart: state.usdStart, routeKey: state.routeKey, typesOff: state.typesOff,
-        only247: state.only247, hideCond: state.hideCond, buyHidden: state.buyHidden,
+        avail: state.avail, offFrom: state.offFrom, offTo: state.offTo, otherFrom: state.otherFrom, otherTo: state.otherTo,
+        hideCond: state.hideCond, buyHidden: state.buyHidden,
         alertOn: state.alertOn, alertThr: state.alertThr, alertSound: state.alertSound, alertNotif: state.alertNotif,
         tgToken: state.tgToken, tgChat: state.tgChat
       }));
@@ -402,7 +427,11 @@
       if (typeof p.usdStart === "number" && p.usdStart > 0) state.usdStart = p.usdStart;
       if (typeof p.routeKey === "string") state.routeKey = p.routeKey;
       if (p.typesOff && typeof p.typesOff === "object") state.typesOff = p.typesOff;
-      if (typeof p.only247 === "boolean") state.only247 = p.only247;
+      if (p.avail === "open" || p.avail === "247" || p.avail === "all") { state.avail = p.avail; }
+      else if (p.only247 === true) { state.avail = "247"; }
+      ["offFrom", "offTo", "otherFrom", "otherTo"].forEach(function (k) {
+        if (typeof p[k] === "number" && p[k] >= 0 && p[k] <= 24) state[k] = p[k];
+      });
       if (typeof p.hideCond === "boolean") state.hideCond = p.hideCond;
       if (p.buyHidden && typeof p.buyHidden === "object") state.buyHidden = p.buyHidden;
       if (typeof p.alertOn === "boolean") state.alertOn = p.alertOn;
@@ -594,13 +623,95 @@
     savePrefs(); renderPlatformList(); render();
   });
 
+  /* ---------- horarios de mercado (hora de Buenos Aires) ---------- */
+  var BA_TZ = "America/Argentina/Buenos_Aires";
+  var DAYS_ES = ["lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"];
+
+  function baNow() {
+    var parts = {};
+    try {
+      new Intl.DateTimeFormat("en-GB", {
+        timeZone: BA_TZ, weekday: "short", year: "numeric", month: "2-digit", day: "2-digit",
+        hour: "2-digit", minute: "2-digit", hour12: false
+      }).formatToParts(new Date()).forEach(function (x) { parts[x.type] = x.value; });
+    } catch (e) { return null; }
+    var h = Number(parts.hour) % 24;   // algunos navegadores devuelven 24 a medianoche
+    var m = Number(parts.minute);
+    var wd = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].indexOf(parts.weekday);
+    if (wd < 0 || isNaN(h) || isNaN(m)) return null;
+    return {
+      date: parts.year + "-" + parts.month + "-" + parts.day,
+      weekday: wd,
+      hour: h + m / 60,
+      text: DAYS_ES[wd] + " " + String(h).padStart(2, "0") + ":" + String(m).padStart(2, "0")
+    };
+  }
+
+  // Estado de un proveedor según su tipo: los 24/7 siempre operan; el resto, solo en horario hábil
+  function marketInfo(p) {
+    if (p.is24x7) return { open: true, label: "24/7" };
+    var n = baNow();
+    if (!n) return { open: true, label: "Horario sin verificar" };
+    if (n.weekday > 4) return { open: false, label: "Cerrado (fin de semana)" };
+    if (state.holidays[n.date]) return { open: false, label: "Cerrado (feriado)" };
+    var oficial = p.type === "Oficial";
+    var from = oficial ? state.offFrom : state.otherFrom;
+    var to = oficial ? state.offTo : state.otherTo;
+    var open = n.hour >= from && n.hour < to;
+    return { open: open, label: open ? "Abierto ahora" : "Cerrado ahora", from: from, to: to };
+  }
+
+  function updateMarketMsg() {
+    var n = baNow();
+    if (!n) { el.marketMsg.textContent = ""; return; }
+    var of = marketInfo({ is24x7: false, type: "Oficial" });
+    var ot = marketInfo({ is24x7: false, type: "MEP" });
+    var year = n.date.slice(0, 4);
+    var hol = state.holidays[n.date] ? " Hoy es feriado."
+      : (state.holidaysOk[year] ? " Feriados verificados."
+        : " No se pudieron verificar los feriados (se asume que lunes a viernes son hábiles).");
+    el.marketMsg.textContent = "Ahora en Buenos Aires: " + n.text + ". Oficial no 24/7: " +
+      (of.open ? "abierto" : "cerrado") + " · MEP/CCL no 24/7: " + (ot.open ? "abierto" : "cerrado") + "." + hol;
+  }
+
+  // Feriados nacionales del año en curso (ArgentinaDatos); si falla, se sigue sin ellos
+  function loadHolidays() {
+    var n = baNow();
+    if (!n) return;
+    var year = n.date.slice(0, 4);
+    if (state.holidaysOk[year] || state.holidaysTry[year]) return;
+    state.holidaysTry[year] = true;
+    var log = [];
+    fetchWithFallback("https://api.argentinadatos.com/v1/feriados/" + year, log, "feriados", "feriados")
+      .then(function (list) {
+        if (!Array.isArray(list)) throw new Error("formato inesperado");
+        list.forEach(function (x) {
+          var d = x && (x.fecha || x.date);
+          if (typeof d === "string") state.holidays[d.slice(0, 10)] = true;
+        });
+        state.holidaysOk[year] = true;
+        refreshMarket(true);
+      })
+      .catch(function () {
+        state.holidaysTry[year] = false;   // se reintenta en el próximo minuto
+        updateMarketMsg();
+      });
+  }
+
+  // Se llama cada minuto (y al cambiar horarios): reevalúa quién está abierto
+  function refreshMarket(skipHolidays) {
+    if (!skipHolidays) loadHolidays();
+    updateMarketMsg();
+    if (state.cd) { updateBuyCount(); render(); checkAlert(); }
+  }
+
   /* ---------- selector de proveedores de compra (ComparaDólar) ---------- */
   function allBuyProviders() {
     if (!Array.isArray(state.cd)) return [];
     return state.cd.filter(function (p) {
       return p && !p.stale && Number(p.ask) > 0;
     }).map(function (p) {
-      return {
+      var o = {
         key: p.slug,
         name: p.prettyName || prettyName(p.slug),
         type: p.usdType || "",
@@ -608,13 +719,20 @@
         is24x7: !!p.is24x7,
         conditions: p.conditions || null
       };
+      var m = marketInfo(o);
+      o.open = m.open;
+      o.mlabel = m.label;
+      o.from = m.from;
+      o.to = m.to;
+      return o;
     });
   }
   function filteredBuyProviders() {
     return allBuyProviders().filter(function (p) {
       if (state.buyHidden[p.key]) return false;
       if (state.typesOff[p.type]) return false;
-      if (state.only247 && !p.is24x7) return false;
+      if (state.avail === "247" && !p.is24x7) return false;
+      if (state.avail === "open" && !p.open) return false;
       if (state.hideCond && p.conditions) return false;
       return true;
     });
@@ -654,8 +772,16 @@
     if (cb.checked) { delete state.buyHidden[key]; } else { state.buyHidden[key] = true; }
     savePrefs(); updateBuyCount(); render();
   });
-  el.only247.addEventListener("change", function () {
-    state.only247 = el.only247.checked; savePrefs(); updateBuyCount(); render();
+  el.avail.addEventListener("change", function () {
+    state.avail = el.avail.value; savePrefs(); updateBuyCount(); render(); checkAlert();
+  });
+  ["offFrom", "offTo", "otherFrom", "otherTo"].forEach(function (k) {
+    el[k].addEventListener("change", function () {
+      var v = Number(el[k].value);
+      if (el[k].value !== "" && v >= 0 && v <= 24) state[k] = v;
+      el[k].value = String(state[k]);
+      savePrefs(); refreshMarket(true);
+    });
   });
   el.hideCond.addEventListener("change", function () {
     state.hideCond = el.hideCond.checked; savePrefs(); updateBuyCount(); render();
@@ -789,7 +915,12 @@
     }
     if (!Array.isArray(state.cd)) { empty("Todavía no hay cotizaciones de ComparaDólar. Si el problema sigue, mirá el detalle técnico al pie."); return; }
     if (!routes.length) { empty("No hay rutas de venta cripto disponibles. Revisá las monedas y las plataformas cripto seleccionadas."); return; }
-    if (!buys.length) { empty("No hay proveedores de recompra para mostrar. Revisá los filtros en “Dónde recomprás dólares”."); return; }
+    if (!buys.length) {
+      empty(state.avail === "open"
+        ? "Ahora no hay proveedores de recompra abiertos con estos filtros. Los que no son 24/7 operan en horario hábil. Podés elegir “Todos” o “Solo 24/7” en “Dónde recomprás dólares”."
+        : "No hay proveedores de recompra para mostrar. Revisá los filtros en “Dónde recomprás dólares”.");
+      return;
+    }
 
     var route = pickRoute(routes);
     var pesos = usdStart * route.price;   // pesos que recibís al vender los dólares
@@ -797,7 +928,10 @@
     var rows = buys.map(function (b) {
       var usdEnd = pesos / b.ask;
       return { b: b, usdEnd: usdEnd, gain: usdEnd - usdStart, pct: route.price / b.ask - 1 };
-    }).sort(function (x, y) { return y.pct - x.pct; });
+    }).sort(function (x, y) {
+      if (x.b.open !== y.b.open) return x.b.open ? -1 : 1;   // primero los que operan ahora
+      return y.pct - x.pct;
+    });
 
     // Fila elegida: la que tocó el usuario, o la mejor
     var sel = rows[0];
@@ -815,6 +949,12 @@
     } else {
       title = positive ? "Trade seleccionado" : "Trade seleccionado (sin ganancia antes de costos)";
     }
+    var hoursNote = "";
+    if (!sel.b.is24x7) {
+      hoursNote = sel.b.open
+        ? "Ojo: " + sel.b.name + " no es 24/7; opera solo en horario hábil" + (sel.b.to ? " (hasta las " + sel.b.to + " h, según el horario configurado)" : "") + "."
+        : "⚠ " + sel.b.name + " está cerrado ahora (" + sel.b.mlabel.toLowerCase() + "): no vas a poder comprar ahí hasta que abra.";
+    }
     el.arbBest.innerHTML =
       '<div class="label">' + title + "</div>" +
       '<div class="price num">' + (sel.gain >= 0 ? "+" : "−") + nf2.format(Math.abs(sel.gain)) + " USD · " + signedPct(sel.pct) + "</div>" +
@@ -826,13 +966,15 @@
       "</ol>" +
       '<div class="result">Resultado: empezaste con ' + nf2.format(usdStart) + " USD y terminás con " + nf2.format(sel.usdEnd) +
         " USD. " + (sel.gain >= 0 ? "Ganancia" : "Pérdida") + ": <b>" + nf2.format(Math.abs(sel.gain)) + " USD</b> (" + signedPct(sel.pct) +
-        "), unos $ " + nf0.format(Math.abs(sel.gain) * sel.b.ask) + " al precio de recompra.</div>";
+        "), unos $ " + nf0.format(Math.abs(sel.gain) * sel.b.ask) + " al precio de recompra.</div>" +
+      (hoursNote ? '<div class="result ' + (sel.b.open ? "" : "neg") + '">' + esc(hoursNote) + "</div>" : "");
 
     el.arbBody.innerHTML = rows.map(function (r, i) {
       var cls = r.pct > 0 ? "pos" : "neg";
-      var tags = "<span class='tag'>" + esc(r.b.type) + "</span>" + (r.b.is24x7 ? "<span class='tag'>24/7</span>" : "");
+      var tags = "<span class='tag'>" + esc(r.b.type) + "</span>" +
+        "<span class='tag" + (r.b.open ? "" : " tag-closed") + "'>" + esc(r.b.is24x7 ? "24/7" : r.b.mlabel) + "</span>";
       var cond = r.b.conditions ? "<span class='cond'>" + esc(r.b.conditions) + "</span>" : "";
-      return "<tr data-key='" + esc(r.b.key) + "' class='" + (r === sel ? "sel" : "") + "'>" +
+      return "<tr data-key='" + esc(r.b.key) + "' class='" + (r === sel ? "sel" : "") + (r.b.open ? "" : " closed") + "'>" +
         "<td class='num'>" + (i + 1) + "</td>" +
         "<td>" + esc(r.b.name) + tags + cond + "</td>" +
         "<td class='num'>$ " + nf2.format(r.b.ask) + "</td>" +
@@ -868,6 +1010,9 @@
     el.status.textContent = txt;
   }
   function tick() {
+    var n = baNow();
+    var minute = n ? n.date + " " + Math.floor(n.hour * 60) : "";
+    if (minute && minute !== state.lastMinute) { state.lastMinute = minute; refreshMarket(); }
     if (state.nextAt && !state.loading && Date.now() >= state.nextAt) { load(); } else { updateStatus(); }
   }
 
@@ -1089,7 +1234,7 @@
   // Mejor arbitraje posible ahora: mejor ruta de venta contra el proveedor de recompra más barato
   function bestArbForAlert() {
     var routes = buildRows("sell");
-    var buys = filteredBuyProviders();
+    var buys = filteredBuyProviders().filter(function (b) { return b.open; });   // solo los que operan ahora
     if (!Array.isArray(state.cd) || !routes.length || !buys.length) return null;
     var usd = state.usdStart > 0 ? state.usdStart : 1000;
     var route = routes[0];
@@ -1143,7 +1288,9 @@
   if (el.interval.value !== String(state.intervalSec)) { el.interval.value = "60"; state.intervalSec = 60; }
   COINS.forEach(function (c) { el.coin[c].checked = !state.coinsOff[c]; });
   el.usdStart.value = String(state.usdStart);
-  el.only247.checked = state.only247;
+  el.avail.value = state.avail;
+  ["offFrom", "offTo", "otherFrom", "otherTo"].forEach(function (k) { el[k].value = String(state[k]); });
+  updateMarketMsg();
   el.hideCond.checked = state.hideCond;
   el.alertOn.checked = state.alertOn;
   el.alertThr.value = String(state.alertThr);
