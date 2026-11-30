@@ -1,0 +1,583 @@
+<!DOCTYPE html>
+<html lang="es-AR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dólar implícito vía USDT y USDC</title>
+<style>
+  :root {
+    --bg: #eef2f6;
+    --surface: #ffffff;
+    --ink: #14202e;
+    --muted: #5d6b7a;
+    --line: #d5dde6;
+    --accent: #0b6e66;
+    --accent-soft: #d9f0ec;
+    --bad: #a3322b;
+    color-scheme: light;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0f1620;
+      --surface: #172230;
+      --ink: #e6edf4;
+      --muted: #93a2b3;
+      --line: #27364a;
+      --accent: #4fd1bf;
+      --accent-soft: #123a3a;
+      --bad: #ff8a80;
+      color-scheme: dark;
+    }
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body {
+    background: var(--bg);
+    color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    line-height: 1.45;
+    padding: 20px 16px 48px;
+  }
+  .wrap { max-width: 960px; margin: 0 auto; }
+  h1 { font-size: 1.5rem; margin: 0 0 4px; letter-spacing: -0.01em; }
+  .sub { color: var(--muted); margin: 0 0 20px; font-size: 0.95rem; }
+  .num { font-variant-numeric: tabular-nums; }
+
+  .controls {
+    display: flex; flex-wrap: wrap; gap: 14px 22px; align-items: end;
+    background: var(--surface); border: 1px solid var(--line);
+    border-radius: 10px; padding: 14px 16px; margin-bottom: 12px;
+  }
+  .field { display: flex; flex-direction: column; gap: 4px; font-size: 0.85rem; color: var(--muted); }
+  .field input[type="number"], .field select {
+    padding: 8px 10px; font-size: 1rem; color: var(--ink);
+    background: var(--bg); border: 1px solid var(--line); border-radius: 6px;
+  }
+  .field input[type="number"] { width: 120px; }
+  .check { display: flex; align-items: center; gap: 8px; font-size: 0.9rem; color: var(--ink); padding-bottom: 8px; }
+  .coins { display: flex; flex-direction: column; gap: 4px; font-size: 0.85rem; color: var(--muted); }
+  .coins .row { display: flex; gap: 14px; padding: 8px 0; color: var(--ink); font-size: 0.95rem; }
+  .coins label { display: flex; align-items: center; gap: 6px; }
+  button {
+    font: inherit; cursor: pointer; border-radius: 6px; border: 1px solid var(--line);
+    background: var(--bg); color: var(--ink); padding: 8px 14px;
+  }
+  button:hover { border-color: var(--accent); }
+  button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .status { margin-left: auto; font-size: 0.85rem; color: var(--muted); padding-bottom: 8px; text-align: right; }
+  .status.err { color: var(--bad); }
+
+  details.platforms {
+    background: var(--surface); border: 1px solid var(--line);
+    border-radius: 10px; padding: 0; margin-bottom: 16px;
+  }
+  details.platforms summary { cursor: pointer; padding: 12px 16px; font-size: 0.95rem; }
+  details.platforms summary span { color: var(--muted); font-size: 0.85rem; margin-left: 6px; }
+  .plat-body { padding: 4px 16px 16px; border-top: 1px solid var(--line); }
+  .plat-actions { display: flex; gap: 8px; margin: 12px 0; }
+  .plat-actions button { padding: 5px 12px; font-size: 0.85rem; }
+  .plat-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 8px 14px; }
+  .plat-grid label { display: flex; align-items: center; gap: 8px; font-size: 0.9rem; }
+
+  .tabs { display: flex; gap: 8px; margin-bottom: 14px; }
+  .tab {
+    flex: 1; text-align: left; padding: 12px 14px; border-radius: 10px;
+    background: var(--surface); border: 1px solid var(--line);
+  }
+  .tab small { display: block; color: var(--muted); font-size: 0.8rem; }
+  .tab strong { font-size: 1.05rem; }
+  .tab[aria-selected="true"] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+
+  .best {
+    background: var(--surface); border: 1px solid var(--accent);
+    border-radius: 10px; padding: 18px 18px 16px; margin-bottom: 14px;
+  }
+  .best .label { color: var(--muted); font-size: 0.9rem; }
+  .best .price { font-size: 2.4rem; font-weight: 700; color: var(--accent); letter-spacing: -0.02em; }
+  .best .route { font-size: 0.95rem; }
+
+  .table-scroll { overflow-x: auto; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; }
+  table { width: 100%; border-collapse: collapse; min-width: 660px; }
+  th, td { padding: 10px 12px; text-align: right; border-bottom: 1px solid var(--line); font-size: 0.92rem; }
+  th { color: var(--muted); font-weight: 500; font-size: 0.82rem; white-space: nowrap; }
+  th:nth-child(-n+3), td:nth-child(-n+3) { text-align: left; }
+  tbody tr:last-child td { border-bottom: none; }
+  tbody tr:first-child td { background: var(--accent-soft); }
+  .pos { color: var(--accent); font-weight: 600; }
+  .neg { color: var(--bad); }
+  .empty { padding: 24px; text-align: center; color: var(--muted); }
+
+  .notes { margin-top: 22px; color: var(--muted); font-size: 0.85rem; }
+  .notes h2 { font-size: 0.95rem; color: var(--ink); margin: 0 0 6px; }
+  .notes p { margin: 0 0 8px; }
+  .diag { margin-top: 10px; font-size: 0.8rem; color: var(--muted); word-break: break-word; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Dólar implícito vía USDT y USDC</h1>
+  <p class="sub">En qué plataforma y con qué stablecoin te conviene comprar o vender dólares. Datos de CriptoYa.</p>
+
+  <div class="controls">
+    <label class="field">Monto (en unidades de la moneda)
+      <input id="volume" type="number" min="1" step="1" value="500">
+    </label>
+    <div class="coins">
+      Monedas a usar
+      <div class="row">
+        <label><input type="checkbox" id="coin-USDT" checked> USDT</label>
+        <label><input type="checkbox" id="coin-USDC" checked> USDC</label>
+      </div>
+    </div>
+    <label class="field">Actualizar cada
+      <select id="interval">
+        <option value="15">15 segundos</option>
+        <option value="30">30 segundos</option>
+        <option value="60" selected>1 minuto</option>
+        <option value="120">2 minutos</option>
+        <option value="300">5 minutos</option>
+        <option value="0">Solo manual</option>
+      </select>
+    </label>
+    <label class="check"><input id="fees" type="checkbox" checked> Incluir comisiones</label>
+    <button id="refresh" type="button">Actualizar ahora</button>
+    <div id="status" class="status" role="status" aria-live="polite">Cargando…</div>
+  </div>
+
+  <details class="platforms" id="platDetails">
+    <summary>Plataformas a mostrar<span id="platCount"></span></summary>
+    <div class="plat-body">
+      <div class="plat-actions">
+        <button type="button" id="platAll">Marcar todas</button>
+        <button type="button" id="platNone">Desmarcar todas</button>
+      </div>
+      <div class="plat-grid" id="platGrid"></div>
+    </div>
+  </details>
+
+  <div class="tabs" role="tablist">
+    <button class="tab" role="tab" id="tab-sell" aria-selected="true">
+      <small>Tengo dólares y quiero pesos</small><strong>Vender dólares</strong>
+    </button>
+    <button class="tab" role="tab" id="tab-buy" aria-selected="false">
+      <small>Tengo pesos y quiero dólares</small><strong>Comprar dólares</strong>
+    </button>
+  </div>
+
+  <div id="best" class="best" hidden></div>
+
+  <div class="table-scroll">
+    <table>
+      <thead id="thead"></thead>
+      <tbody id="tbody"></tbody>
+    </table>
+  </div>
+  <div id="diag" class="diag"></div>
+
+  <div class="notes">
+    <h2>Cómo se calcula (misma plataforma y misma moneda en las dos puntas)</h2>
+    <p><b>Vender dólares:</b> en la plataforma, comprás la stablecoin (USDT o USDC) pagando con dólares y vendés esa misma stablecoin por pesos.
+       Dólar implícito = pesos por unidad ÷ dólares por unidad. Gana el valor más alto.</p>
+    <p><b>Comprar dólares:</b> comprás la stablecoin con pesos y la vendés por dólares.
+       Dólar implícito = pesos por unidad ÷ dólares por unidad. Gana el valor más bajo.</p>
+    <p>La lista combina todas las plataformas y las dos monedas, y siempre queda el mejor precio arriba. CriptoYa actualiza sus precios cada 1 minuto, así que un intervalo menor vuelve a consultar pero los valores pueden repetirse. No es asesoramiento financiero: verificá el precio final dentro de la plataforma antes de operar.</p>
+  </div>
+</div>
+
+<script>
+(function () {
+  var API = "https://criptoya.com/api";
+  var COINS = ["USDT", "USDC"];
+  var MAX_AGE_MIN = 30;
+  var LS_KEY = "dolarImplicitoUsdt.v2";
+
+  // Primero conexión directa; si el navegador la bloquea, se usan intermediarios públicos.
+  var ROUTES = [
+    { name: "directa",    build: function (u) { return u; } },
+    { name: "allorigins", build: function (u) { return "https://api.allorigins.win/raw?url=" + encodeURIComponent(u); } },
+    { name: "codetabs",   build: function (u) { return "https://api.codetabs.com/v1/proxy?quest=" + encodeURIComponent(u); } },
+    { name: "corsproxy",  build: function (u) { return "https://corsproxy.io/?url=" + encodeURIComponent(u); } }
+  ];
+  var preferred = 0;
+
+  var state = {
+    tab: "sell",
+    raw: null,            // { USDT: {ars, usd}, USDC: {ars, usd} }
+    updated: null,
+    hidden: {},           // plataformas desmarcadas
+    coinsOff: {},         // monedas desmarcadas
+    intervalSec: 60,
+    nextAt: null,
+    loading: false
+  };
+
+  var el = {
+    volume: document.getElementById("volume"),
+    fees: document.getElementById("fees"),
+    interval: document.getElementById("interval"),
+    refresh: document.getElementById("refresh"),
+    status: document.getElementById("status"),
+    diag: document.getElementById("diag"),
+    tabSell: document.getElementById("tab-sell"),
+    tabBuy: document.getElementById("tab-buy"),
+    best: document.getElementById("best"),
+    thead: document.getElementById("thead"),
+    tbody: document.getElementById("tbody"),
+    platGrid: document.getElementById("platGrid"),
+    platCount: document.getElementById("platCount"),
+    platAll: document.getElementById("platAll"),
+    platNone: document.getElementById("platNone"),
+    coin: { USDT: document.getElementById("coin-USDT"), USDC: document.getElementById("coin-USDC") }
+  };
+
+  var nf2 = new Intl.NumberFormat("es-AR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  var nf4 = new Intl.NumberFormat("es-AR", { minimumFractionDigits: 3, maximumFractionDigits: 4 });
+
+  /* ---------- preferencias guardadas en el navegador ---------- */
+  function savePrefs() {
+    try {
+      localStorage.setItem(LS_KEY, JSON.stringify({
+        hidden: state.hidden,
+        coinsOff: state.coinsOff,
+        intervalSec: state.intervalSec,
+        volume: el.volume.value,
+        fees: el.fees.checked,
+        tab: state.tab
+      }));
+    } catch (e) { /* si el navegador no permite guardar, se sigue sin guardar */ }
+  }
+  function loadPrefs() {
+    try {
+      var p = JSON.parse(localStorage.getItem(LS_KEY) || "null");
+      if (!p) return;
+      if (p.hidden && typeof p.hidden === "object") state.hidden = p.hidden;
+      if (p.coinsOff && typeof p.coinsOff === "object") state.coinsOff = p.coinsOff;
+      if (typeof p.intervalSec === "number") state.intervalSec = p.intervalSec;
+      if (p.volume) el.volume.value = p.volume;
+      if (typeof p.fees === "boolean") el.fees.checked = p.fees;
+      if (p.tab === "buy" || p.tab === "sell") state.tab = p.tab;
+    } catch (e) { /* ignorar */ }
+  }
+
+  /* ---------- utilidades ---------- */
+  function esc(s) {
+    return String(s).replace(/[&<>"']/g, function (c) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+    });
+  }
+  function prettyName(key) {
+    var s = String(key).replace(/[_-]+/g, " ");
+    return s.charAt(0).toUpperCase() + s.slice(1);
+  }
+  function ageMinutes(t) {
+    if (!t) return null;
+    var ms = t > 1e12 ? t : t * 1000;
+    return Math.max(0, (Date.now() - ms) / 60000);
+  }
+
+  function parseQuotes(data, kind) {
+    var useTotal = el.fees.checked;
+    var out = {};
+    Object.keys(data || {}).forEach(function (key) {
+      var q = data[key];
+      if (!q || typeof q !== "object") return;
+      var ask = Number(useTotal && q.totalAsk ? q.totalAsk : q.ask);
+      var bid = Number(useTotal && q.totalBid ? q.totalBid : q.bid);
+      var age = ageMinutes(q.time);
+      if (age !== null && age > MAX_AGE_MIN) return;
+      ask = ask > 0 ? ask : null;
+      bid = bid > 0 ? bid : null;
+      if (kind === "usd") {
+        if (ask !== null && (ask < 0.9 || ask > 1.1)) ask = null;
+        if (bid !== null && (bid < 0.9 || bid > 1.1)) bid = null;
+      }
+      if (ask === null && bid === null) return;
+      out[key] = { name: prettyName(key), ask: ask, bid: bid };
+    });
+    return out;
+  }
+
+  function activeCoins() {
+    return COINS.filter(function (c) { return !state.coinsOff[c]; });
+  }
+
+  /* ---------- descarga de datos ---------- */
+  function fetchWithFallback(url, log, label) {
+    var order = ROUTES.map(function (_, i) { return i; });
+    order.splice(order.indexOf(preferred), 1);
+    order.unshift(preferred);
+
+    function attempt(n) {
+      if (n >= order.length) return Promise.reject(new Error("ninguna ruta respondió"));
+      var idx = order[n];
+      var route = ROUTES[idx];
+      var controller = typeof AbortController !== "undefined" ? new AbortController() : null;
+      var timer = controller ? setTimeout(function () { controller.abort(); }, 12000) : null;
+      return fetch(route.build(url), controller ? { signal: controller.signal } : {})
+        .then(function (r) {
+          if (!r.ok) throw new Error("HTTP " + r.status);
+          return r.json();
+        })
+        .then(function (json) {
+          if (timer) clearTimeout(timer);
+          if (!json || typeof json !== "object") throw new Error("respuesta inválida");
+          preferred = idx;
+          return json;
+        })
+        .catch(function (e) {
+          if (timer) clearTimeout(timer);
+          log.push(label + " vía " + route.name + ": " + (e && e.message ? e.message : e));
+          return attempt(n + 1);
+        });
+    }
+    return attempt(0);
+  }
+
+  // Si una consulta falla devuelve null en lugar de cortar todo, para poder usar lo que sí llegó
+  function safeFetch(url, log, label) {
+    return fetchWithFallback(url, log, label).catch(function () { return null; });
+  }
+
+  function scheduleNext() {
+    state.nextAt = state.intervalSec > 0 ? Date.now() + state.intervalSec * 1000 : null;
+  }
+
+  function load() {
+    if (state.loading) return;
+    state.loading = true;
+    var vol = Number(el.volume.value);
+    if (!(vol > 0)) vol = 500;
+    el.status.className = "status";
+    el.status.textContent = "Actualizando…";
+    var log = [];
+    var coins = activeCoins();
+    if (!coins.length) coins = COINS.slice();
+
+    var jobs = [];
+    coins.forEach(function (c) {
+      jobs.push(safeFetch(API + "/" + c + "/ARS/" + vol, log, c + "/ARS"));
+      jobs.push(safeFetch(API + "/" + c + "/USD/" + vol, log, c + "/USD"));
+    });
+
+    Promise.all(jobs).then(function (res) {
+      var raw = state.raw ? JSON.parse(JSON.stringify(state.raw)) : {};
+      var okCount = 0;
+      coins.forEach(function (c, i) {
+        var ars = res[i * 2], usd = res[i * 2 + 1];
+        if (ars && usd) { raw[c] = { ars: ars, usd: usd }; okCount++; }
+      });
+      if (!okCount) throw new Error("sin datos");
+      state.raw = raw;
+      state.updated = new Date();
+      var missing = coins.length - okCount;
+      el.diag.textContent = missing ? "Aviso: no se pudo actualizar una de las monedas. Se muestran los últimos datos disponibles. " + log.join(" | ") : "";
+      renderPlatformList();
+      render();
+    }).catch(function () {
+      el.status.className = "status err";
+      el.status.textContent = "No se pudo cargar la cotización. Se reintenta automáticamente.";
+      var extra = location.protocol === "file:" ? " Estás abriendo el archivo desde tu computadora; probá subirlo a un hosting." : "";
+      el.diag.textContent = "Detalle técnico: " + log.join(" | ") + "." + extra;
+    }).then(function () {
+      state.loading = false;
+      scheduleNext();
+    });
+  }
+
+  /* ---------- selector de plataformas ---------- */
+  // Plataformas con cotización en pesos y en dólares para al menos una moneda activa
+  function availablePlatforms() {
+    var found = {};
+    if (!state.raw) return [];
+    activeCoins().forEach(function (c) {
+      var d = state.raw[c];
+      if (!d) return;
+      var ars = parseQuotes(d.ars, "ars");
+      var usd = parseQuotes(d.usd, "usd");
+      Object.keys(ars).forEach(function (k) {
+        if (usd[k]) found[k] = ars[k].name;
+      });
+    });
+    return Object.keys(found).map(function (k) { return { key: k, name: found[k] }; })
+      .sort(function (a, b) { return a.name.localeCompare(b.name, "es"); });
+  }
+
+  function renderPlatformList() {
+    var list = availablePlatforms();
+    el.platGrid.innerHTML = list.map(function (p) {
+      var checked = state.hidden[p.key] ? "" : " checked";
+      return '<label><input type="checkbox" data-key="' + esc(p.key) + '"' + checked + "> " + esc(p.name) + "</label>";
+    }).join("");
+    updatePlatCount(list);
+  }
+
+  function updatePlatCount(list) {
+    list = list || availablePlatforms();
+    var shown = list.filter(function (p) { return !state.hidden[p.key]; }).length;
+    el.platCount.textContent = list.length ? " (" + shown + " de " + list.length + ")" : "";
+  }
+
+  el.platGrid.addEventListener("change", function (ev) {
+    var cb = ev.target;
+    if (!cb || !cb.getAttribute("data-key")) return;
+    var key = cb.getAttribute("data-key");
+    if (cb.checked) { delete state.hidden[key]; } else { state.hidden[key] = true; }
+    savePrefs();
+    updatePlatCount();
+    render();
+  });
+  el.platAll.addEventListener("click", function () {
+    state.hidden = {};
+    savePrefs();
+    renderPlatformList();
+    render();
+  });
+  el.platNone.addEventListener("click", function () {
+    availablePlatforms().forEach(function (p) { state.hidden[p.key] = true; });
+    savePrefs();
+    renderPlatformList();
+    render();
+  });
+
+  /* ---------- cálculo y tabla ---------- */
+  function buildRows() {
+    var sell = state.tab === "sell";
+    var rows = [];
+    if (!state.raw) return rows;
+    activeCoins().forEach(function (coin) {
+      var d = state.raw[coin];
+      if (!d) return;
+      var ars = parseQuotes(d.ars, "ars");
+      var usd = parseQuotes(d.usd, "usd");
+      Object.keys(ars).forEach(function (key) {
+        if (state.hidden[key]) return;
+        var a = ars[key], u = usd[key];
+        if (!u) return;
+        if (sell) {
+          // compro la moneda con USD (ask USD) y la vendo por pesos (bid ARS), misma plataforma
+          if (u.ask === null || a.bid === null) return;
+          rows.push({ name: a.name, coin: coin, usd: u.ask, pesos: a.bid, price: a.bid / u.ask });
+        } else {
+          // compro la moneda con pesos (ask ARS) y la vendo por USD (bid USD), misma plataforma
+          if (a.ask === null || u.bid === null) return;
+          rows.push({ name: a.name, coin: coin, usd: u.bid, pesos: a.ask, price: a.ask / u.bid });
+        }
+      });
+    });
+    // Mejor precio arriba: al vender dólares, el más alto; al comprarlos, el más bajo
+    rows.sort(function (x, y) { return sell ? y.price - x.price : x.price - y.price; });
+    return rows;
+  }
+
+  function render() {
+    if (!state.raw) return;
+    var sell = state.tab === "sell";
+    var rows = buildRows();
+
+    el.status.className = "status";
+    updateStatus();
+
+    el.thead.innerHTML =
+      "<tr><th>#</th><th>Plataforma</th><th>Moneda</th>" +
+      "<th>" + (sell ? "Comprás con USD (USD por unidad)" : "Vendés por USD (USD por unidad)") + "</th>" +
+      "<th>" + (sell ? "Vendés por $ ($ por unidad)" : "Comprás con $ ($ por unidad)") + "</th>" +
+      "<th>" + (sell ? "Dólar implícito de venta" : "Dólar implícito de compra") + "</th>" +
+      "<th>vs. mejor</th></tr>";
+
+    if (!rows.length) {
+      el.best.hidden = true;
+      el.tbody.innerHTML = '<tr><td colspan="7" class="empty">No hay combinaciones para mostrar. Revisá las monedas y las plataformas seleccionadas.</td></tr>';
+      return;
+    }
+
+    var top = rows[0];
+    el.best.hidden = false;
+    el.best.innerHTML =
+      '<div class="label">' + (sell ? "Mejor precio para vender tus dólares" : "Mejor precio para comprar dólares") + "</div>" +
+      '<div class="price num">$ ' + nf2.format(top.price) + "</div>" +
+      '<div class="route">Operando todo en <b>' + esc(top.name) + "</b> con <b>" + esc(top.coin) + "</b></div>";
+
+    el.tbody.innerHTML = rows.map(function (r, i) {
+      var diff = sell ? (r.price / top.price - 1) * 100 : (top.price / r.price - 1) * 100;
+      return "<tr>" +
+        "<td class='num'>" + (i + 1) + "</td>" +
+        "<td>" + esc(r.name) + "</td>" +
+        "<td>" + esc(r.coin) + "</td>" +
+        "<td class='num'>" + nf4.format(r.usd) + "</td>" +
+        "<td class='num'>$ " + nf2.format(r.pesos) + "</td>" +
+        "<td class='num " + (i === 0 ? "pos" : "") + "'>$ " + nf2.format(r.price) + "</td>" +
+        "<td class='num " + (i === 0 ? "" : "neg") + "'>" + (i === 0 ? "—" : nf2.format(diff) + "%") + "</td>" +
+      "</tr>";
+    }).join("");
+  }
+
+  /* ---------- estado y cuenta regresiva ---------- */
+  function updateStatus() {
+    if (!state.updated || state.loading || el.status.classList.contains("err")) return;
+    var t = state.updated.toLocaleTimeString("es-AR", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+    var txt = "Actualizado " + t;
+    if (state.nextAt) {
+      var left = Math.max(0, Math.round((state.nextAt - Date.now()) / 1000));
+      txt += " · próxima en " + left + " s";
+    } else {
+      txt += " · actualización manual";
+    }
+    el.status.textContent = txt;
+  }
+
+  function tick() {
+    if (state.nextAt && !state.loading && Date.now() >= state.nextAt) {
+      load();
+    } else {
+      updateStatus();
+    }
+  }
+
+  /* ---------- eventos ---------- */
+  function setTab(t) {
+    state.tab = t;
+    el.tabSell.setAttribute("aria-selected", t === "sell");
+    el.tabBuy.setAttribute("aria-selected", t === "buy");
+    savePrefs();
+    render();
+  }
+
+  COINS.forEach(function (c) {
+    el.coin[c].addEventListener("change", function () {
+      if (el.coin[c].checked) { delete state.coinsOff[c]; } else { state.coinsOff[c] = true; }
+      // siempre debe quedar al menos una moneda activa
+      if (!activeCoins().length) {
+        delete state.coinsOff[c];
+        el.coin[c].checked = true;
+      }
+      savePrefs();
+      // si falta traer datos de la moneda recién activada, se consulta; si no, solo se redibuja
+      if (!state.raw || !state.raw[c]) { load(); } else { renderPlatformList(); render(); }
+    });
+  });
+
+  el.tabSell.addEventListener("click", function () { setTab("sell"); });
+  el.tabBuy.addEventListener("click", function () { setTab("buy"); });
+  el.refresh.addEventListener("click", load);
+  el.fees.addEventListener("change", function () { savePrefs(); renderPlatformList(); render(); });
+  el.volume.addEventListener("change", function () { savePrefs(); load(); });
+  el.interval.addEventListener("change", function () {
+    state.intervalSec = Number(el.interval.value);
+    savePrefs();
+    scheduleNext();
+    updateStatus();
+  });
+
+  /* ---------- arranque ---------- */
+  loadPrefs();
+  el.interval.value = String(state.intervalSec);
+  if (el.interval.value !== String(state.intervalSec)) { el.interval.value = "60"; state.intervalSec = 60; }
+  COINS.forEach(function (c) { el.coin[c].checked = !state.coinsOff[c]; });
+  el.tabSell.setAttribute("aria-selected", state.tab === "sell");
+  el.tabBuy.setAttribute("aria-selected", state.tab === "buy");
+  load();
+  setInterval(tick, 1000);
+})();
+</script>
+</body>
+</html>
