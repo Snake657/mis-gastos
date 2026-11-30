@@ -1019,7 +1019,10 @@
     var token = (state.tgToken || "").replace(/\s+/g, "").replace(/^bot/i, "");
     var chat = (state.tgChat || "").replace(/\s+/g, "");
     if (!token || !chat) return Promise.resolve(null);
-    var url = "https://api.telegram.org/bot" + encodeURIComponent(token) + "/sendMessage?chat_id=" +
+    // El token solo tiene letras, números, guion, guion bajo y dos puntos: va tal cual en el link.
+    // (Codificar los dos puntos como %3A puede hacer que Telegram lo rechace como "no autorizado".)
+    if (!/^\d+:[A-Za-z0-9_-]{20,}$/.test(token)) return Promise.resolve({ ok: false, msg: "Unauthorized" });
+    var url = "https://api.telegram.org/bot" + token + "/sendMessage?chat_id=" +
       encodeURIComponent(chat) + "&text=" + encodeURIComponent(text);
     return fetch(url).then(function (r) { return r.json(); }).then(function (j) {
       return { ok: !!j.ok, msg: j.description || "" };
