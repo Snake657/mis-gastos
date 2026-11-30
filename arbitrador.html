@@ -956,7 +956,9 @@
     state.tgToken = el.tgToken.value; state.tgChat = el.tgChat.value; savePrefs();
     primeAudio();
     if (state.alertNotif) askNotifPermission();
-    el.alertMsg.textContent = "Enviando alerta de prueba…";
+    var problem = telegramSetupProblem();
+    if (problem) { el.alertMsg.textContent = problem + " Corregilo y volvé a probar."; }
+    else { el.alertMsg.textContent = "Enviando alerta de prueba…"; }
     deliver("Prueba", "Prueba de alerta: así te va a llegar el aviso cuando aparezca un arbitraje por encima de tu umbral.", true);
   });
 
@@ -1014,7 +1016,8 @@
     } catch (e) { /* en algunos celulares no está disponible */ }
   }
   function sendTelegram(text) {
-    var token = (state.tgToken || "").trim(), chat = (state.tgChat || "").trim();
+    var token = (state.tgToken || "").replace(/\s+/g, "").replace(/^bot/i, "");
+    var chat = (state.tgChat || "").replace(/\s+/g, "");
     if (!token || !chat) return Promise.resolve(null);
     var url = "https://api.telegram.org/bot" + encodeURIComponent(token) + "/sendMessage?chat_id=" +
       encodeURIComponent(chat) + "&text=" + encodeURIComponent(text);
@@ -1040,18 +1043,42 @@
   document.addEventListener("visibilitychange", function () { if (!document.hidden) clearTitle(); });
   el.bannerClose.addEventListener("click", function () { el.banner.hidden = true; });
 
+  function explainTelegram(msg) {
+    var m = String(msg || "").toLowerCase();
+    if (m.indexOf("unauthorized") >= 0) return "el token no es válido. Copialo de nuevo desde @BotFather, completo y sin espacios.";
+    if (m.indexOf("chat not found") >= 0) return "no encuentro ese chat. Revisá el Chat ID y asegurate de haberle escrito “/start” a tu bot desde tu cuenta.";
+    if (m.indexOf("can't initiate") >= 0 || m.indexOf("cannot initiate") >= 0) return "tu bot todavía no puede escribirte. Abrilo en Telegram y apretá Iniciar (o mandale /start).";
+    if (m.indexOf("blocked") >= 0) return "bloqueaste al bot. Desbloquealo en Telegram.";
+    if (m.indexOf("sin conexión") >= 0) return "no se pudo conectar con Telegram. Revisá tu conexión o si algo (adblock, firewall) bloquea api.telegram.org.";
+    return (msg || "error desconocido") + ".";
+  }
+
+  // Revisa errores típicos de carga antes de enviar; devuelve un texto si encuentra uno
+  function telegramSetupProblem() {
+    var token = (state.tgToken || "").replace(/\s+/g, "").replace(/^bot/i, "");
+    var chat = (state.tgChat || "").replace(/\s+/g, "");
+    if (!token && !chat) return null; // Telegram no está configurado: no es un error
+    if (!token || !chat) return "Falta completar " + (!token ? "el token del bot." : "el Chat ID.");
+    if (!/^\d+:[A-Za-z0-9_-]{20,}$/.test(token)) return "El token no tiene el formato esperado (números, dos puntos y letras, por ejemplo 123456789:AAH…). Copialo de nuevo desde @BotFather.";
+    if (!/^-?\d+$/.test(chat) && chat.charAt(0) !== "@") return "El Chat ID tiene que ser un número (por ejemplo 123456789), sin letras.";
+    if (chat === token.split(":")[0]) return "Ese número es el ID del bot (la primera parte del token), no el tuyo. Tu Chat ID lo obtenés escribiéndole a @userinfobot.";
+    return null;
+  }
+
   // Entrega la alerta por todos los medios activados
   function deliver(shortText, text, reportTelegram) {
     showBanner(text);
     markTitle(shortText);
     beep();
     browserNotify("Arbitraje de dólar", text);
-    return sendTelegram(text).then(function (r) {
+    var skipTg = reportTelegram && telegramSetupProblem();
+    return (skipTg ? Promise.resolve("skip") : sendTelegram(text)).then(function (r) {
+      if (r === "skip") return;
       if (reportTelegram) {
         if (r === null) el.alertMsg.textContent = "Alerta de prueba enviada. Telegram no está configurado.";
         else if (r.ok === true) el.alertMsg.textContent = "Alerta de prueba enviada, incluido Telegram.";
         else if (r.ok === null) el.alertMsg.textContent = "Alerta de prueba enviada. Telegram: se envió, pero el navegador no permite confirmar la entrega.";
-        else el.alertMsg.textContent = "Alerta de prueba enviada, pero Telegram falló" + (r.msg ? ": " + r.msg : "") + ". Revisá el token y el Chat ID.";
+        else el.alertMsg.textContent = "Alerta de prueba enviada, pero Telegram falló: " + explainTelegram(r.msg);
       }
     });
   }
