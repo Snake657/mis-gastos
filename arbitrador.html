@@ -139,6 +139,7 @@
     border: 1px solid var(--line); color: var(--muted); margin-left: 6px; vertical-align: middle;
   }
   .tag-closed { color: var(--bad); border-color: var(--bad); }
+  .tag-new { color: var(--accent); border-color: var(--accent); font-weight: 600; }
   .cond { display: block; font-size: 0.78rem; color: var(--warn); }
 
   .banner {
@@ -182,6 +183,11 @@
     <button type="button" id="alertBannerClose">Cerrar</button>
   </div>
 
+  <div id="newBanner" class="banner" role="status" hidden>
+    <div><span id="newBannerText"></span></div>
+    <button type="button" id="newBannerClose">Entendido</button>
+  </div>
+
   <details class="panel" id="provDetails">
     <summary>Plataformas a usar (ComparaDólar)<span id="provCount"></span></summary>
     <div class="panel-body">
@@ -195,6 +201,12 @@
           </select>
         </label>
         <label><input type="checkbox" id="hideCond"> Ocultar los que tienen condiciones</label>
+        <label>Si aparece una plataforma nueva
+          <select id="newPolicy">
+            <option value="include">Incluirla y avisarme</option>
+            <option value="off">Dejarla desmarcada y avisarme</option>
+          </select>
+        </label>
         <button type="button" id="provAll">Marcar todas</button>
         <button type="button" id="provNone">Desmarcar todas</button>
       </div>
@@ -324,6 +336,9 @@
     sellKey: "all",          // plataforma de venta elegida ("all" = todas)
     pairPick: null,          // combinación elegida en la tabla (null = la mejor)
     provHidden: {},          // plataformas desmarcadas
+    known: {},               // plataformas que ya vimos alguna vez (para detectar las nuevas)
+    newPending: {},          // plataformas nuevas que el usuario todavía no vio ("Entendido")
+    newPolicy: "include",    // include = se incluyen solas, off = quedan desmarcadas
     typesOff: {},
     avail: "open",           // open = solo los que operan ahora, 247 = solo 24/7, all = todos
     hideCond: false,
@@ -344,6 +359,7 @@
     best: $("best"), thead: $("thead"), tbody: $("tbody"),
     provGrid: $("provGrid"), provCount: $("provCount"), provAll: $("provAll"), provNone: $("provNone"),
     typeChips: $("typeChips"), avail: $("avail"), hideCond: $("hideCond"),
+    newPolicy: $("newPolicy"), newBanner: $("newBanner"), newBannerText: $("newBannerText"), newBannerClose: $("newBannerClose"),
     offFrom: $("offFrom"), offTo: $("offTo"), otherFrom: $("otherFrom"), otherTo: $("otherTo"), marketMsg: $("marketMsg"),
     usdStart: $("usdStart"), sellSel: $("sellSel"),
     arbBest: $("arbBest"), arbHead: $("arbHead"), arbBody: $("arbBody"), arbCount: $("arbCount"),
@@ -361,7 +377,7 @@
     try {
       localStorage.setItem(LS_KEY, JSON.stringify({
         tab: state.tab, intervalSec: state.intervalSec, usdStart: state.usdStart, sellKey: state.sellKey,
-        buyHidden: state.provHidden, typesOff: state.typesOff, avail: state.avail, hideCond: state.hideCond,
+        buyHidden: state.provHidden, known: state.known, newPending: state.newPending, newPolicy: state.newPolicy, typesOff: state.typesOff, avail: state.avail, hideCond: state.hideCond,
         offFrom: state.offFrom, offTo: state.offTo, otherFrom: state.otherFrom, otherTo: state.otherTo,
         alertOn: state.alertOn, alertThr: state.alertThr, alertSound: state.alertSound, alertNotif: state.alertNotif,
         tgToken: state.tgToken, tgChat: state.tgChat
@@ -377,6 +393,9 @@
       if (typeof p.usdStart === "number" && p.usdStart > 0) state.usdStart = p.usdStart;
       if (typeof p.sellKey === "string" && p.sellKey.indexOf("|") < 0) state.sellKey = p.sellKey;
       if (p.buyHidden && typeof p.buyHidden === "object") state.provHidden = p.buyHidden;
+      if (p.known && typeof p.known === "object") state.known = p.known;
+      if (p.newPending && typeof p.newPending === "object") state.newPending = p.newPending;
+      if (p.newPolicy === "include" || p.newPolicy === "off") state.newPolicy = p.newPolicy;
       if (p.typesOff && typeof p.typesOff === "object") state.typesOff = p.typesOff;
       if (p.avail === "open" || p.avail === "247" || p.avail === "all") { state.avail = p.avail; }
       else if (p.only247 === true) { state.avail = "247"; }
@@ -459,7 +478,9 @@
       state.cd = cd;
       state.updated = new Date();
       el.diag.textContent = "";
+      detectNewProviders();
       renderProviderList();
+      renderNewBanner();
       render();
       checkAlert();
     }).catch(function () {
@@ -566,9 +587,13 @@
     var medBid = median(raw.map(function (r) { return r.bid; }).filter(function (v) { return v > 0; }));
     function sane(v, med) { return v > 0 && (!med || (v >= med * 0.8 && v <= med * 1.25)) ? v : null; }
 
+    var slugCount = {};
+    raw.forEach(function (r) { var k = r.p.slug || r.p.prettyName || ""; slugCount[k] = (slugCount[k] || 0) + 1; });
+
     return raw.map(function (r) {
+      var base = r.p.slug || r.p.prettyName || "sin-nombre";
       var o = {
-        key: r.p.slug,
+        key: slugCount[base] > 1 ? base + ":" + (r.p.usdType || "") : base,   // si hay repetidas, se distinguen por tipo
         name: r.p.prettyName || prettyName(r.p.slug),
         type: r.p.usdType || "",
         ask: sane(r.ask, medAsk),     // precio al que comprás dólares ("Compras a")
@@ -593,18 +618,82 @@
     });
   }
 
+  // La lista solo se reconstruye si cambió el conjunto de plataformas; si no, se actualizan las casillas
+  // en su lugar. (Reconstruirla en cada actualización podía hacer que se perdiera un clic.)
+  var provSig = "", typeSig = "";
+  function syncChecks(container, attr, offMap) {
+    Array.prototype.forEach.call(container.querySelectorAll("input[" + attr + "]"), function (cb) {
+      var want = !offMap[cb.getAttribute(attr)];
+      if (cb.checked !== want) cb.checked = want;
+    });
+  }
   function renderProviderList() {
     var all = allProviders().sort(function (a, b) { return a.name.localeCompare(b.name, "es"); });
-    var typesPresent = TYPES.filter(function (t) { return all.some(function (p) { return p.type === t; }); });
-    el.typeChips.innerHTML = "<span class='hint'>Tipo:</span>" + typesPresent.map(function (t) {
-      return '<label><input type="checkbox" data-type="' + esc(t) + '"' + (state.typesOff[t] ? "" : " checked") + "> " + esc(t) + "</label>";
-    }).join("");
-    el.provGrid.innerHTML = all.map(function (p) {
-      var checked = state.provHidden[p.key] ? "" : " checked";
-      return '<label><input type="checkbox" data-key="' + esc(p.key) + '"' + checked + "> " +
-        esc(p.name) + " <span class='hint'>(" + esc(p.type) + ")</span></label>";
-    }).join("");
+    var types = TYPES.filter(function (t) { return all.some(function (p) { return p.type === t; }); });
+    all.forEach(function (p) { if (p.type && types.indexOf(p.type) < 0) types.push(p.type); });   // tipos nuevos
+
+    var tsig = types.join(",");
+    if (tsig !== typeSig) {
+      typeSig = tsig;
+      el.typeChips.innerHTML = "<span class='hint'>Tipo:</span>" + types.map(function (t) {
+        return '<label><input type="checkbox" data-type="' + esc(t) + '"' + (state.typesOff[t] ? "" : " checked") + "> " + esc(t) + "</label>";
+      }).join("");
+    } else {
+      syncChecks(el.typeChips, "data-type", state.typesOff);
+    }
+
+    var psig = all.map(function (p) { return p.key + "|" + p.type + "|" + p.name + "|" + (state.newPending[p.key] ? 1 : 0); }).join(",");
+    if (psig !== provSig) {
+      provSig = psig;
+      el.provGrid.innerHTML = all.map(function (p) {
+        var checked = state.provHidden[p.key] ? "" : " checked";
+        return '<label><input type="checkbox" data-key="' + esc(p.key) + '"' + checked + "> " +
+          esc(p.name) + " <span class='hint'>(" + esc(p.type) + ")</span>" +
+          (state.newPending[p.key] ? " <span class='tag tag-new'>NUEVA</span>" : "") + "</label>";
+      }).join("");
+    } else {
+      syncChecks(el.provGrid, "data-key", state.provHidden);
+    }
     updateProvCount(all);
+  }
+
+  /* ---------- plataformas nuevas ---------- */
+  function detectNewProviders() {
+    var all = allProviders();
+    var firstRun = Object.keys(state.known).length === 0;   // la primera vez no se avisa de nada
+    var fresh = [];
+    all.forEach(function (p) {
+      if (state.known[p.key]) return;
+      state.known[p.key] = true;
+      if (firstRun) return;
+      fresh.push(p);
+      state.newPending[p.key] = true;
+      if (state.newPolicy === "off") state.provHidden[p.key] = true;
+    });
+    if (fresh.length || firstRun) savePrefs();
+    if (fresh.length) {
+      markTitle("Plataforma nueva");
+      if (state.alertOn) {
+        sendTelegram("Plataforma nueva en ComparaDólar: " + fresh.map(function (p) {
+          return p.name + " (" + p.type + (p.is24x7 ? ", 24/7" : ", no 24/7") + ")";
+        }).join(", ") + ". " + (state.newPolicy === "off" ? "Quedó desmarcada." : "Ya está incluida en el arbitraje."));
+      }
+    }
+  }
+
+  function renderNewBanner() {
+    var keys = Object.keys(state.newPending);
+    if (!keys.length || !state.cd) { el.newBanner.hidden = true; return; }
+    var byKey = {};
+    allProviders().forEach(function (p) { byKey[p.key] = p; });
+    var names = keys.filter(function (k) { return byKey[k]; }).map(function (k) {
+      var p = byKey[k];
+      return p.name + " (" + p.type + (p.is24x7 ? ", 24/7" : ", no 24/7") + ") — " + (state.provHidden[k] ? "desmarcada" : "incluida");
+    });
+    if (!names.length) { el.newBanner.hidden = true; return; }
+    el.newBannerText.textContent = (names.length > 1 ? "Plataformas nuevas" : "Plataforma nueva") + " en ComparaDólar: " +
+      names.join("; ") + ". Podés cambiarlo en “Plataformas a usar”.";
+    el.newBanner.hidden = false;
   }
   function updateProvCount(all) {
     all = all || allProviders();
@@ -613,7 +702,8 @@
 
   function provTags(p) {
     return "<span class='tag'>" + esc(p.type) + "</span>" +
-      "<span class='tag" + (p.open ? "" : " tag-closed") + "'>" + esc(p.is24x7 ? "24/7" : p.mlabel) + "</span>";
+      "<span class='tag" + (p.open ? "" : " tag-closed") + "'>" + esc(p.is24x7 ? "24/7" : p.mlabel) + "</span>" +
+      (state.newPending[p.key] ? "<span class='tag tag-new'>NUEVA</span>" : "");
   }
   function provCell(p) {
     return esc(p.name) + provTags(p) + (p.conditions ? "<span class='cond'>" + esc(p.conditions) + "</span>" : "");
@@ -1016,6 +1106,11 @@
   el.avail.addEventListener("change", function () {
     state.avail = el.avail.value; savePrefs(); updateProvCount(); render(); checkAlert();
   });
+  el.newPolicy.addEventListener("change", function () { state.newPolicy = el.newPolicy.value; savePrefs(); });
+  el.newBannerClose.addEventListener("click", function () {
+    state.newPending = {};
+    savePrefs(); renderNewBanner(); renderProviderList(); render();
+  });
   el.hideCond.addEventListener("change", function () {
     state.hideCond = el.hideCond.checked; savePrefs(); updateProvCount(); render(); checkAlert();
   });
@@ -1101,6 +1196,7 @@
   el.usdStart.value = String(state.usdStart);
   el.avail.value = state.avail;
   el.hideCond.checked = state.hideCond;
+  el.newPolicy.value = state.newPolicy;
   ["offFrom", "offTo", "otherFrom", "otherTo"].forEach(function (k) { el[k].value = String(state[k]); });
   el.alertOn.checked = state.alertOn;
   el.alertThr.value = String(state.alertThr);
