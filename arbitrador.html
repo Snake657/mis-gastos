@@ -42,7 +42,7 @@
     line-height: 1.45;
     padding: 20px 16px 48px;
   }
-  .wrap { max-width: 1000px; margin: 0 auto; }
+  .wrap { max-width: 1040px; margin: 0 auto; }
   h1 { font-size: 1.5rem; margin: 0 0 4px; letter-spacing: -0.01em; }
   .sub { color: var(--muted); margin: 0 0 20px; font-size: 0.95rem; }
   .num { font-variant-numeric: tabular-nums; }
@@ -58,10 +58,6 @@
     background: var(--bg); border: 1px solid var(--line); border-radius: 6px;
   }
   .field input[type="number"] { width: 140px; }
-  .check { display: flex; align-items: center; gap: 8px; font-size: 0.9rem; color: var(--ink); padding-bottom: 8px; }
-  .coins { display: flex; flex-direction: column; gap: 4px; font-size: 0.85rem; color: var(--muted); }
-  .coins .row { display: flex; gap: 14px; padding: 8px 0; color: var(--ink); font-size: 0.95rem; }
-  .coins label { display: flex; align-items: center; gap: 6px; }
   button {
     font: inherit; cursor: pointer; border-radius: 6px; border: 1px solid var(--line);
     background: var(--bg); color: var(--ink); padding: 8px 14px;
@@ -81,8 +77,16 @@
   .panel-actions { display: flex; flex-wrap: wrap; gap: 8px 16px; margin: 12px 0; align-items: center; }
   .panel-actions button { padding: 5px 12px; font-size: 0.85rem; }
   .panel-actions label { display: flex; align-items: center; gap: 6px; font-size: 0.9rem; }
+  .panel-actions input[type="number"], .panel-actions input[type="text"], .panel-actions input[type="password"], .panel-actions select {
+    padding: 6px 8px; font-size: 0.9rem; color: var(--ink);
+    background: var(--bg); border: 1px solid var(--line); border-radius: 6px;
+  }
+  .panel-actions input[type="number"] { width: 80px; }
+  .panel-actions input[type="text"], .panel-actions input[type="password"] { width: 190px; }
   .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 8px 14px; }
   .grid label { display: flex; align-items: center; gap: 8px; font-size: 0.9rem; }
+  .hint { color: var(--muted); font-size: 0.82rem; }
+  .alert-msg { font-size: 0.85rem; color: var(--muted); margin: 6px 0 0; }
 
   .tabs { display: flex; gap: 8px; margin: 16px 0 14px; flex-wrap: wrap; }
   .tab {
@@ -102,6 +106,9 @@
   .best .price { font-size: 2.4rem; font-weight: 700; color: var(--accent); letter-spacing: -0.02em; }
   .best.neutral .price { color: var(--muted); }
   .best .route { font-size: 0.95rem; }
+  .steps { margin: 10px 0 0; padding-left: 20px; font-size: 0.95rem; }
+  .steps li { margin-bottom: 4px; }
+  .result { margin-top: 10px; font-size: 0.95rem; }
 
   .arb-controls {
     display: flex; flex-wrap: wrap; gap: 14px 22px; align-items: end;
@@ -109,26 +116,21 @@
     border-radius: 10px; padding: 14px 16px; margin-bottom: 12px;
   }
   .arb-controls select { max-width: 100%; min-width: 260px; }
-  .hint { color: var(--muted); font-size: 0.82rem; }
 
   .table-scroll { overflow-x: auto; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; }
-  table { width: 100%; border-collapse: collapse; min-width: 700px; }
+  table { width: 100%; border-collapse: collapse; }
+  .t-list { min-width: 520px; }
+  .t-pairs { min-width: 900px; }
   th, td { padding: 10px 12px; text-align: right; border-bottom: 1px solid var(--line); font-size: 0.92rem; }
   th { color: var(--muted); font-weight: 500; font-size: 0.82rem; white-space: nowrap; }
-  .t-implied th:nth-child(-n+3), .t-implied td:nth-child(-n+3) { text-align: left; }
-  .t-arb th:nth-child(-n+2), .t-arb td:nth-child(-n+2) { text-align: left; }
+  .t-list th:nth-child(-n+2), .t-list td:nth-child(-n+2) { text-align: left; }
+  .t-pairs th:nth-child(1), .t-pairs td:nth-child(1),
+  .t-pairs th:nth-child(2), .t-pairs td:nth-child(2),
+  .t-pairs th:nth-child(4), .t-pairs td:nth-child(4) { text-align: left; }
   tbody tr:last-child td { border-bottom: none; }
-  .t-implied tbody tr:first-child td, .t-arb tbody tr.sel td { background: var(--accent-soft); }
-  .t-arb tbody tr { cursor: pointer; }
-  .t-arb tbody tr.closed td { opacity: 0.55; }
-  .tag-closed { color: var(--bad); border-color: var(--bad); }
-  .panel-actions select {
-    padding: 6px 8px; font-size: 0.9rem; color: var(--ink);
-    background: var(--bg); border: 1px solid var(--line); border-radius: 6px;
-  }
-  .steps { margin: 10px 0 0; padding-left: 20px; font-size: 0.95rem; }
-  .steps li { margin-bottom: 4px; }
-  .result { margin-top: 10px; font-size: 0.95rem; }
+  .t-list tbody tr:first-child td, .t-pairs tbody tr.sel td { background: var(--accent-soft); }
+  .t-pairs tbody tr { cursor: pointer; }
+  tbody tr.closed td { opacity: 0.55; }
   .pos { color: var(--accent); font-weight: 600; }
   .neg { color: var(--bad); }
   .empty { padding: 24px; text-align: center; color: var(--muted); }
@@ -136,13 +138,9 @@
     display: inline-block; font-size: 0.7rem; padding: 1px 6px; border-radius: 4px;
     border: 1px solid var(--line); color: var(--muted); margin-left: 6px; vertical-align: middle;
   }
+  .tag-closed { color: var(--bad); border-color: var(--bad); }
   .cond { display: block; font-size: 0.78rem; color: var(--warn); }
 
-  .warn { background: var(--warn-soft); color: var(--warn); border-radius: 8px; padding: 10px 12px; font-size: 0.85rem; margin: 14px 0 0; }
-  .notes { margin-top: 22px; color: var(--muted); font-size: 0.85rem; }
-  .notes h2 { font-size: 0.95rem; color: var(--ink); margin: 0 0 6px; }
-  .notes p { margin: 0 0 8px; }
-  .diag { margin-top: 10px; font-size: 0.8rem; color: var(--muted); word-break: break-word; }
   .banner {
     display: flex; gap: 12px; align-items: flex-start; justify-content: space-between;
     background: var(--accent-soft); border: 1px solid var(--accent); color: var(--ink);
@@ -150,32 +148,21 @@
   }
   .banner small { display: block; color: var(--muted); margin-top: 2px; }
   .banner button { padding: 4px 10px; font-size: 0.85rem; flex: none; }
-  .panel-actions input[type="number"], .panel-actions input[type="text"], .panel-actions input[type="password"] {
-    padding: 6px 8px; font-size: 0.9rem; color: var(--ink);
-    background: var(--bg); border: 1px solid var(--line); border-radius: 6px;
-  }
-  .panel-actions input[type="number"] { width: 80px; }
-  .panel-actions input[type="text"], .panel-actions input[type="password"] { width: 190px; }
-  .alert-msg { font-size: 0.85rem; color: var(--muted); margin: 6px 0 0; }
+
+  .warn { background: var(--warn-soft); color: var(--warn); border-radius: 8px; padding: 10px 12px; font-size: 0.85rem; margin: 14px 0 0; }
+  .notes { margin-top: 22px; color: var(--muted); font-size: 0.85rem; }
+  .notes h2 { font-size: 0.95rem; color: var(--ink); margin: 0 0 6px; }
+  .notes p { margin: 0 0 8px; }
+  .diag { margin-top: 10px; font-size: 0.8rem; color: var(--muted); word-break: break-word; }
   [hidden] { display: none !important; }
 </style>
 </head>
 <body>
 <div class="wrap">
   <h1>Arbitrador de dólar</h1>
-  <p class="sub">Compará el dólar implícito de vender vía USDT/USDC (CriptoYa) contra los mejores precios para recomprar dólares (ComparaDólar).</p>
+  <p class="sub">Dónde vender y dónde recomprar dólares para encontrar arbitrajes. Todos los precios salen de ComparaDólar.</p>
 
   <div class="controls">
-    <label class="field">Monto (unidades de la moneda)
-      <input id="volume" type="number" min="1" step="1" value="500">
-    </label>
-    <div class="coins">
-      Monedas a usar
-      <div class="row">
-        <label><input type="checkbox" id="coin-USDT" checked> USDT</label>
-        <label><input type="checkbox" id="coin-USDC" checked> USDC</label>
-      </div>
-    </div>
     <label class="field">Actualizar cada
       <select id="interval">
         <option value="15">15 segundos</option>
@@ -186,7 +173,6 @@
         <option value="0">Solo manual</option>
       </select>
     </label>
-    <label class="check"><input id="fees" type="checkbox" checked> Incluir comisiones</label>
     <button id="refresh" type="button">Actualizar ahora</button>
     <div id="status" class="status" role="status" aria-live="polite">Cargando…</div>
   </div>
@@ -196,14 +182,29 @@
     <button type="button" id="alertBannerClose">Cerrar</button>
   </div>
 
-  <details class="panel" id="platDetails">
-    <summary>Plataformas cripto para vender (CriptoYa)<span id="platCount"></span></summary>
+  <details class="panel" id="provDetails">
+    <summary>Plataformas a usar (ComparaDólar)<span id="provCount"></span></summary>
     <div class="panel-body">
+      <div class="panel-actions" id="typeChips"></div>
       <div class="panel-actions">
-        <button type="button" id="platAll">Marcar todas</button>
-        <button type="button" id="platNone">Desmarcar todas</button>
+        <label>Disponibilidad
+          <select id="avail">
+            <option value="open">Solo los que operan ahora (recomendado)</option>
+            <option value="247">Solo 24/7</option>
+            <option value="all">Todos (los cerrados se marcan)</option>
+          </select>
+        </label>
+        <label><input type="checkbox" id="hideCond"> Ocultar los que tienen condiciones</label>
+        <button type="button" id="provAll">Marcar todas</button>
+        <button type="button" id="provNone">Desmarcar todas</button>
       </div>
-      <div class="grid" id="platGrid"></div>
+      <div class="panel-actions">
+        <span class="hint">Horario de los que no son 24/7, lunes a viernes sin feriados (hora de Buenos Aires):</span>
+        <label>Oficial: de <input type="number" id="offFrom" min="0" max="24" step="0.5"> a <input type="number" id="offTo" min="0" max="24" step="0.5"> h</label>
+        <label>MEP/CCL: de <input type="number" id="otherFrom" min="0" max="24" step="0.5"> a <input type="number" id="otherTo" min="0" max="24" step="0.5"> h</label>
+      </div>
+      <p class="alert-msg" id="marketMsg"></p>
+      <div class="grid" id="provGrid"></div>
     </div>
   </details>
 
@@ -224,31 +225,30 @@
       </div>
       <p class="alert-msg" id="alertMsg"></p>
       <p class="hint">
-        La alerta usa la mejor ruta de venta y los filtros de recompra que tengas elegidos, con los USD de la pestaña Arbitraje.
-        Con las alertas activas, el precio cripto se consulta siempre con ese monto. Solo funciona mientras esta página esté abierta
-        (puede estar en otra pestaña). Se avisa cuando la ganancia cruza el umbral y de nuevo si mejora o cambia la combinación,
-        sin repetirse a cada actualización.
+        La alerta usa la mejor combinación entre las plataformas que tengas elegidas y que estén operando ahora, con los USD de la pestaña Arbitraje.
+        Solo funciona mientras esta página esté abierta (puede estar en otra pestaña). Se avisa cuando la ganancia cruza el umbral
+        y de nuevo si mejora o cambia la combinación, sin repetirse a cada actualización.
       </p>
     </div>
   </details>
 
   <div class="tabs" role="tablist">
-    <button class="tab" role="tab" id="tab-sell" aria-selected="true">
+    <button class="tab" role="tab" id="tab-sell" aria-selected="false">
       <small>Tengo dólares y quiero pesos</small><strong>Vender dólares</strong>
     </button>
     <button class="tab" role="tab" id="tab-buy" aria-selected="false">
       <small>Tengo pesos y quiero dólares</small><strong>Comprar dólares</strong>
     </button>
-    <button class="tab" role="tab" id="tab-arb" aria-selected="false">
+    <button class="tab" role="tab" id="tab-arb" aria-selected="true">
       <small>Vender dólares y recomprar más barato</small><strong>Arbitraje</strong>
     </button>
   </div>
 
-  <!-- Vista 1 y 2: dólar implícito -->
-  <section id="viewImplied">
+  <!-- Vistas 1 y 2: ranking de precios -->
+  <section id="viewList" hidden>
     <div id="best" class="best" hidden></div>
     <div class="table-scroll">
-      <table class="t-implied">
+      <table class="t-list">
         <thead id="thead"></thead>
         <tbody id="tbody"></tbody>
       </table>
@@ -256,57 +256,30 @@
   </section>
 
   <!-- Vista 3: arbitraje -->
-  <section id="viewArb" hidden>
+  <section id="viewArb">
     <div class="arb-controls">
       <label class="field">Dólares a arbitrar (USD)
         <input id="usdStart" type="number" min="1" step="100" value="1000">
       </label>
-      <label class="field">Ruta para vender los dólares
-        <select id="routeSel"></select>
+      <label class="field">Dónde vendés los dólares
+        <select id="sellSel"></select>
       </label>
-      <div class="hint" id="arbHint"></div>
+      <div class="hint">Los precios de ComparaDólar son de referencia: no cambian según el monto.</div>
     </div>
-
-    <details class="panel" id="buyDetails">
-      <summary>Dónde recomprás dólares (ComparaDólar)<span id="buyCount"></span></summary>
-      <div class="panel-body">
-        <div class="panel-actions" id="typeChips"></div>
-        <div class="panel-actions">
-          <label>Disponibilidad
-            <select id="avail">
-              <option value="open">Solo los que operan ahora (recomendado)</option>
-              <option value="247">Solo 24/7</option>
-              <option value="all">Todos (los cerrados se marcan)</option>
-            </select>
-          </label>
-          <label><input type="checkbox" id="hideCond"> Ocultar los que tienen condiciones</label>
-          <button type="button" id="buyAll">Marcar todos</button>
-          <button type="button" id="buyNone">Desmarcar todos</button>
-        </div>
-        <div class="panel-actions">
-          <span class="hint">Horario de los que no son 24/7, lunes a viernes sin feriados (hora de Buenos Aires):</span>
-          <label>Oficial: de <input type="number" id="offFrom" min="0" max="24" step="0.5"> a <input type="number" id="offTo" min="0" max="24" step="0.5"> h</label>
-          <label>MEP/CCL: de <input type="number" id="otherFrom" min="0" max="24" step="0.5"> a <input type="number" id="otherTo" min="0" max="24" step="0.5"> h</label>
-        </div>
-        <p class="alert-msg" id="marketMsg"></p>
-        <div class="grid" id="buyGrid"></div>
-      </div>
-    </details>
 
     <div id="arbBest" class="best" hidden></div>
     <div class="table-scroll">
-      <table class="t-arb">
+      <table class="t-pairs">
         <thead id="arbHead"></thead>
         <tbody id="arbBody"></tbody>
       </table>
     </div>
+    <p class="hint" id="arbCount"></p>
     <div class="warn">
       Los números no incluyen los costos de mover el dinero entre plataformas (retiros, transferencias, límites,
-      demoras y el precio que puede moverse mientras tanto), ni impuestos. Para repetir el ciclo, los dólares recomprados
-      tienen que volver al exchange donde los vendés. Los proveedores que no son 24/7 solo operan en horario hábil:
-      por defecto se muestran solo los que están abiertos ahora (los horarios son una estimación que podés ajustar).
-      Verificá cada paso antes de operar.
-      Tocá cualquier fila de la tabla para ver el detalle de ese trade.
+      demoras y el precio que puede moverse mientras tanto), ni impuestos. Los proveedores que no son 24/7 solo operan en
+      horario hábil: por defecto se muestran solo los que están abiertos ahora (los horarios son una estimación que podés ajustar).
+      Verificá cada paso antes de operar. Tocá cualquier fila de la tabla para ver el detalle de ese trade.
     </div>
   </section>
 
@@ -314,24 +287,22 @@
 
   <div class="notes">
     <h2>Cómo se calcula</h2>
-    <p><b>Dólar implícito de venta (misma plataforma y misma moneda):</b> comprás la stablecoin con dólares y la vendés por pesos.
-       Dólar implícito = pesos por unidad ÷ dólares por unidad.</p>
-    <p><b>Arbitraje (arranca con dólares):</b> 1) vendés tus USD por pesos con la ruta cripto elegida (dólar implícito de venta);
-       2) con esos pesos recomprás USD en un proveedor de ComparaDólar (columna “Compras a”).
+    <p><b>Vender dólares:</b> precio al que cada plataforma te compra los dólares (“Quiero vender” en ComparaDólar). Gana el más alto.</p>
+    <p><b>Comprar dólares:</b> precio al que cada plataforma te vende dólares (“Compras a”). Gana el más bajo.</p>
+    <p><b>Arbitraje (arranca con dólares):</b> 1) vendés tus USD por pesos en una plataforma; 2) con esos pesos recomprás USD en otra.
        Dólares finales = USD iniciales × precio de venta ÷ precio de recompra. Ganancia = finales − iniciales, antes de costos.
        Ejemplo: 1.000 USD vendidos a 1.650 y recomprados a 1.620 dan 1.018,52 USD (+18,52 USD).</p>
-    <p>No es asesoramiento financiero. Los precios son referenciales.</p>
+    <p>Se descartan los precios que se alejan más de un 20-25% de la mediana, por si alguna plataforma trae un dato erróneo.
+       No es asesoramiento financiero. Los precios son referenciales.</p>
   </div>
 </div>
 
 <script>
 (function () {
-  var API_CRIPTOYA = "https://criptoya.com/api";
   var API_COMPARADOLAR = "https://api.comparadolar.ar/usd";
-  var COINS = ["USDT", "USDC"];
   var TYPES = ["Oficial", "MEP", "CCL", "Cripto"];
-  var MAX_AGE_MIN = 30;
   var LS_KEY = "arbitradorDolar.v3";
+  var PAIR_LIMIT = 30;
 
   // Primero conexión directa; si el navegador la bloquea, se usan intermediarios públicos.
   var ROUTES = [
@@ -343,53 +314,39 @@
   var preferred = {}; // ruta que funcionó, por sitio
 
   var state = {
-    tab: "sell",
-    raw: null,              // { USDT: {ars, usd}, USDC: {ars, usd} }
-    cd: null,               // lista de ComparaDólar
+    tab: "arb",
+    cd: null,                // lista de ComparaDólar
     updated: null,
-    hidden: {},             // plataformas cripto desmarcadas
-    coinsOff: {},
     intervalSec: 60,
     nextAt: null,
     loading: false,
     usdStart: 1000,
-    buyPick: null,          // proveedor elegido en la tabla (null = el mejor)
-    pendingReload: false,
-    lastVol: null,
-    alertOn: false,
-    alertThr: 2,
-    alertSound: true,
-    alertNotif: true,
-    tgToken: "",
-    tgChat: "",
-    wasAbove: false,
-    lastAlertKey: "",
-    lastAlertPct: 0,
-    lastAlertAt: 0,
-    routeKey: "auto",
+    sellKey: "all",          // plataforma de venta elegida ("all" = todas)
+    pairPick: null,          // combinación elegida en la tabla (null = la mejor)
+    provHidden: {},          // plataformas desmarcadas
     typesOff: {},
-    avail: "open",             // open = solo los que operan ahora, 247 = solo 24/7, all = todos
-    offFrom: 10, offTo: 15,    // horario estimado de los proveedores "Oficial" que no son 24/7
-    otherFrom: 10, otherTo: 17,// horario estimado de MEP/CCL/Cripto que no son 24/7
+    avail: "open",           // open = solo los que operan ahora, 247 = solo 24/7, all = todos
+    hideCond: false,
+    offFrom: 10, offTo: 15,      // horario estimado de "Oficial" que no son 24/7
+    otherFrom: 10, otherTo: 17,  // horario estimado de MEP/CCL/Cripto que no son 24/7
     holidays: {}, holidaysOk: {}, holidaysTry: {},
     lastMinute: "",
-    hideCond: false,
-    buyHidden: {}           // proveedores de compra desmarcados
+    alertOn: false, alertThr: 2, alertSound: true, alertNotif: true,
+    tgToken: "", tgChat: "",
+    wasAbove: false, lastAlertKey: "", lastAlertPct: 0, lastAlertAt: 0
   };
 
   function $(id) { return document.getElementById(id); }
   var el = {
-    volume: $("volume"), fees: $("fees"), interval: $("interval"), refresh: $("refresh"),
-    status: $("status"), diag: $("diag"),
+    interval: $("interval"), refresh: $("refresh"), status: $("status"), diag: $("diag"),
     tabSell: $("tab-sell"), tabBuy: $("tab-buy"), tabArb: $("tab-arb"),
-    viewImplied: $("viewImplied"), viewArb: $("viewArb"),
+    viewList: $("viewList"), viewArb: $("viewArb"),
     best: $("best"), thead: $("thead"), tbody: $("tbody"),
-    platGrid: $("platGrid"), platCount: $("platCount"), platAll: $("platAll"), platNone: $("platNone"),
-    usdStart: $("usdStart"), routeSel: $("routeSel"), arbHint: $("arbHint"),
-    typeChips: $("typeChips"), avail: $("avail"), offFrom: $("offFrom"), offTo: $("offTo"), otherFrom: $("otherFrom"), otherTo: $("otherTo"), marketMsg: $("marketMsg"), hideCond: $("hideCond"),
-    buyGrid: $("buyGrid"), buyCount: $("buyCount"), buyAll: $("buyAll"), buyNone: $("buyNone"),
-    arbBest: $("arbBest"), arbHead: $("arbHead"), arbBody: $("arbBody"),
-    coin: { USDT: $("coin-USDT"), USDC: $("coin-USDC") },
+    provGrid: $("provGrid"), provCount: $("provCount"), provAll: $("provAll"), provNone: $("provNone"),
+    typeChips: $("typeChips"), avail: $("avail"), hideCond: $("hideCond"),
+    offFrom: $("offFrom"), offTo: $("offTo"), otherFrom: $("otherFrom"), otherTo: $("otherTo"), marketMsg: $("marketMsg"),
+    usdStart: $("usdStart"), sellSel: $("sellSel"),
+    arbBest: $("arbBest"), arbHead: $("arbHead"), arbBody: $("arbBody"), arbCount: $("arbCount"),
     alertOn: $("alertOn"), alertThr: $("alertThr"), alertSound: $("alertSound"), alertNotif: $("alertNotif"),
     alertTest: $("alertTest"), alertState: $("alertState"), alertMsg: $("alertMsg"),
     tgToken: $("tgToken"), tgChat: $("tgChat"),
@@ -398,17 +355,14 @@
 
   var nf2 = new Intl.NumberFormat("es-AR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   var nf0 = new Intl.NumberFormat("es-AR", { maximumFractionDigits: 0 });
-  var nf4 = new Intl.NumberFormat("es-AR", { minimumFractionDigits: 3, maximumFractionDigits: 4 });
 
   /* ---------- preferencias guardadas en el navegador ---------- */
   function savePrefs() {
     try {
       localStorage.setItem(LS_KEY, JSON.stringify({
-        hidden: state.hidden, coinsOff: state.coinsOff, intervalSec: state.intervalSec,
-        volume: el.volume.value, fees: el.fees.checked, tab: state.tab,
-        usdStart: state.usdStart, routeKey: state.routeKey, typesOff: state.typesOff,
-        avail: state.avail, offFrom: state.offFrom, offTo: state.offTo, otherFrom: state.otherFrom, otherTo: state.otherTo,
-        hideCond: state.hideCond, buyHidden: state.buyHidden,
+        tab: state.tab, intervalSec: state.intervalSec, usdStart: state.usdStart, sellKey: state.sellKey,
+        buyHidden: state.provHidden, typesOff: state.typesOff, avail: state.avail, hideCond: state.hideCond,
+        offFrom: state.offFrom, offTo: state.offTo, otherFrom: state.otherFrom, otherTo: state.otherTo,
         alertOn: state.alertOn, alertThr: state.alertThr, alertSound: state.alertSound, alertNotif: state.alertNotif,
         tgToken: state.tgToken, tgChat: state.tgChat
       }));
@@ -418,22 +372,18 @@
     try {
       var p = JSON.parse(localStorage.getItem(LS_KEY) || "null");
       if (!p) return;
-      if (p.hidden && typeof p.hidden === "object") state.hidden = p.hidden;
-      if (p.coinsOff && typeof p.coinsOff === "object") state.coinsOff = p.coinsOff;
-      if (typeof p.intervalSec === "number") state.intervalSec = p.intervalSec;
-      if (p.volume) el.volume.value = p.volume;
-      if (typeof p.fees === "boolean") el.fees.checked = p.fees;
       if (p.tab === "buy" || p.tab === "sell" || p.tab === "arb") state.tab = p.tab;
+      if (typeof p.intervalSec === "number") state.intervalSec = p.intervalSec;
       if (typeof p.usdStart === "number" && p.usdStart > 0) state.usdStart = p.usdStart;
-      if (typeof p.routeKey === "string") state.routeKey = p.routeKey;
+      if (typeof p.sellKey === "string" && p.sellKey.indexOf("|") < 0) state.sellKey = p.sellKey;
+      if (p.buyHidden && typeof p.buyHidden === "object") state.provHidden = p.buyHidden;
       if (p.typesOff && typeof p.typesOff === "object") state.typesOff = p.typesOff;
       if (p.avail === "open" || p.avail === "247" || p.avail === "all") { state.avail = p.avail; }
       else if (p.only247 === true) { state.avail = "247"; }
+      if (typeof p.hideCond === "boolean") state.hideCond = p.hideCond;
       ["offFrom", "offTo", "otherFrom", "otherTo"].forEach(function (k) {
         if (typeof p[k] === "number" && p[k] >= 0 && p[k] <= 24) state[k] = p[k];
       });
-      if (typeof p.hideCond === "boolean") state.hideCond = p.hideCond;
-      if (p.buyHidden && typeof p.buyHidden === "object") state.buyHidden = p.buyHidden;
       if (typeof p.alertOn === "boolean") state.alertOn = p.alertOn;
       if (typeof p.alertThr === "number" && p.alertThr >= 0) state.alertThr = p.alertThr;
       if (typeof p.alertSound === "boolean") state.alertSound = p.alertSound;
@@ -453,37 +403,12 @@
     var s = String(key).replace(/[_-]+/g, " ");
     return s.charAt(0).toUpperCase() + s.slice(1);
   }
-  function ageMinutes(t) {
-    if (!t) return null;
-    var ms = t > 1e12 ? t : t * 1000;
-    return Math.max(0, (Date.now() - ms) / 60000);
-  }
   function signedPct(x) { return (x > 0 ? "+" : "") + nf2.format(x * 100) + "%"; }
-
-  /* ---------- CriptoYa: parseo ---------- */
-  function parseQuotes(data, kind) {
-    var useTotal = el.fees.checked;
-    var out = {};
-    Object.keys(data || {}).forEach(function (key) {
-      var q = data[key];
-      if (!q || typeof q !== "object") return;
-      var ask = Number(useTotal && q.totalAsk ? q.totalAsk : q.ask);
-      var bid = Number(useTotal && q.totalBid ? q.totalBid : q.bid);
-      var age = ageMinutes(q.time);
-      if (age !== null && age > MAX_AGE_MIN) return;
-      ask = ask > 0 ? ask : null;
-      bid = bid > 0 ? bid : null;
-      if (kind === "usd") {
-        if (ask !== null && (ask < 0.9 || ask > 1.1)) ask = null;
-        if (bid !== null && (bid < 0.9 || bid > 1.1)) bid = null;
-      }
-      if (ask === null && bid === null) return;
-      out[key] = { name: prettyName(key), ask: ask, bid: bid };
-    });
-    return out;
-  }
-  function activeCoins() {
-    return COINS.filter(function (c) { return !state.coinsOff[c]; });
+  function median(arr) {
+    if (!arr.length) return null;
+    var a = arr.slice().sort(function (x, y) { return x - y; });
+    var m = Math.floor(a.length / 2);
+    return a.length % 2 ? a[m] : (a[m - 1] + a[m]) / 2;
   }
 
   /* ---------- descarga de datos ---------- */
@@ -518,10 +443,6 @@
     }
     return attempt(0);
   }
-  // Si una consulta falla devuelve null en lugar de cortar todo
-  function safeFetch(url, log, label, site) {
-    return fetchWithFallback(url, log, label, site).catch(function () { return null; });
-  }
 
   function scheduleNext() {
     state.nextAt = state.intervalSec > 0 ? Date.now() + state.intervalSec * 1000 : null;
@@ -530,43 +451,15 @@
   function load() {
     if (state.loading) return;
     state.loading = true;
-    var vol = effectiveVolume();
-    state.lastVol = vol;
     el.status.className = "status";
     el.status.textContent = "Actualizando…";
     var log = [];
-    var coins = activeCoins();
-    if (!coins.length) coins = COINS.slice();
-
-    var jobs = [];
-    coins.forEach(function (c) {
-      jobs.push(safeFetch(API_CRIPTOYA + "/" + c + "/ARS/" + vol, log, c + "/ARS", "criptoya"));
-      jobs.push(safeFetch(API_CRIPTOYA + "/" + c + "/USD/" + vol, log, c + "/USD", "criptoya"));
-    });
-    jobs.push(safeFetch(API_COMPARADOLAR, log, "ComparaDólar", "comparadolar"));
-
-    Promise.all(jobs).then(function (res) {
-      var cd = res[res.length - 1];
-      if (Array.isArray(cd) && cd.length) state.cd = cd;
-
-      var raw = state.raw ? JSON.parse(JSON.stringify(state.raw)) : {};
-      var okCount = 0;
-      coins.forEach(function (c, i) {
-        var ars = res[i * 2], usd = res[i * 2 + 1];
-        if (ars && usd) { raw[c] = { ars: ars, usd: usd }; okCount++; }
-      });
-      if (!okCount && !state.raw) throw new Error("sin datos");
-      state.raw = raw;
+    fetchWithFallback(API_COMPARADOLAR, log, "ComparaDólar", "comparadolar").then(function (cd) {
+      if (!Array.isArray(cd) || !cd.length) throw new Error("respuesta vacía");
+      state.cd = cd;
       state.updated = new Date();
-
-      var warnings = [];
-      if (okCount < coins.length) warnings.push("no se pudo actualizar alguna moneda de CriptoYa");
-      if (!Array.isArray(cd) || !cd.length) warnings.push("no se pudo actualizar ComparaDólar");
-      el.diag.textContent = warnings.length
-        ? "Aviso: " + warnings.join(" y ") + ". Se muestran los últimos datos disponibles. " + log.join(" | ")
-        : "";
-      renderPlatformList();
-      renderBuyList();
+      el.diag.textContent = "";
+      renderProviderList();
       render();
       checkAlert();
     }).catch(function () {
@@ -577,51 +470,8 @@
     }).then(function () {
       state.loading = false;
       scheduleNext();
-      if (state.pendingReload) { state.pendingReload = false; load(); }
     });
   }
-
-  /* ---------- selector de plataformas cripto (venta) ---------- */
-  function availablePlatforms() {
-    var found = {};
-    if (!state.raw) return [];
-    activeCoins().forEach(function (c) {
-      var d = state.raw[c];
-      if (!d) return;
-      var ars = parseQuotes(d.ars, "ars");
-      var usd = parseQuotes(d.usd, "usd");
-      Object.keys(ars).forEach(function (k) { if (usd[k]) found[k] = ars[k].name; });
-    });
-    return Object.keys(found).map(function (k) { return { key: k, name: found[k] }; })
-      .sort(function (a, b) { return a.name.localeCompare(b.name, "es"); });
-  }
-  function renderPlatformList() {
-    var list = availablePlatforms();
-    el.platGrid.innerHTML = list.map(function (p) {
-      var checked = state.hidden[p.key] ? "" : " checked";
-      return '<label><input type="checkbox" data-key="' + esc(p.key) + '"' + checked + "> " + esc(p.name) + "</label>";
-    }).join("");
-    updatePlatCount(list);
-  }
-  function updatePlatCount(list) {
-    list = list || availablePlatforms();
-    var shown = list.filter(function (p) { return !state.hidden[p.key]; }).length;
-    el.platCount.textContent = list.length ? " (" + shown + " de " + list.length + ")" : "";
-  }
-  el.platGrid.addEventListener("change", function (ev) {
-    var cb = ev.target;
-    if (!cb || !cb.getAttribute("data-key")) return;
-    var key = cb.getAttribute("data-key");
-    if (cb.checked) { delete state.hidden[key]; } else { state.hidden[key] = true; }
-    savePrefs(); updatePlatCount(); render();
-  });
-  el.platAll.addEventListener("click", function () {
-    state.hidden = {}; savePrefs(); renderPlatformList(); render();
-  });
-  el.platNone.addEventListener("click", function () {
-    availablePlatforms().forEach(function (p) { state.hidden[p.key] = true; });
-    savePrefs(); renderPlatformList(); render();
-  });
 
   /* ---------- horarios de mercado (hora de Buenos Aires) ---------- */
   var BA_TZ = "America/Argentina/Buenos_Aires";
@@ -647,7 +497,7 @@
     };
   }
 
-  // Estado de un proveedor según su tipo: los 24/7 siempre operan; el resto, solo en horario hábil
+  // Los 24/7 siempre operan; el resto, solo en horario hábil
   function marketInfo(p) {
     if (p.is24x7) return { open: true, label: "24/7" };
     var n = baNow();
@@ -702,34 +552,39 @@
   function refreshMarket(skipHolidays) {
     if (!skipHolidays) loadHolidays();
     updateMarketMsg();
-    if (state.cd) { updateBuyCount(); render(); checkAlert(); }
+    if (state.cd) { updateProvCount(); render(); checkAlert(); }
   }
 
-  /* ---------- selector de proveedores de compra (ComparaDólar) ---------- */
-  function allBuyProviders() {
+  /* ---------- plataformas (ComparaDólar) ---------- */
+  function allProviders() {
     if (!Array.isArray(state.cd)) return [];
-    return state.cd.filter(function (p) {
-      return p && !p.stale && Number(p.ask) > 0;
-    }).map(function (p) {
+    var raw = state.cd.filter(function (p) { return p && !p.stale; }).map(function (p) {
+      return { p: p, ask: Number(p.ask), bid: Number(p.bid) };
+    });
+    // Precios que se alejan demasiado de la mediana se descartan (datos erróneos)
+    var medAsk = median(raw.map(function (r) { return r.ask; }).filter(function (v) { return v > 0; }));
+    var medBid = median(raw.map(function (r) { return r.bid; }).filter(function (v) { return v > 0; }));
+    function sane(v, med) { return v > 0 && (!med || (v >= med * 0.8 && v <= med * 1.25)) ? v : null; }
+
+    return raw.map(function (r) {
       var o = {
-        key: p.slug,
-        name: p.prettyName || prettyName(p.slug),
-        type: p.usdType || "",
-        ask: Number(p.ask),
-        is24x7: !!p.is24x7,
-        conditions: p.conditions || null
+        key: r.p.slug,
+        name: r.p.prettyName || prettyName(r.p.slug),
+        type: r.p.usdType || "",
+        ask: sane(r.ask, medAsk),     // precio al que comprás dólares ("Compras a")
+        bid: sane(r.bid, medBid),     // precio al que vendés dólares ("Quiero vender")
+        is24x7: !!r.p.is24x7,
+        conditions: r.p.conditions || null
       };
       var m = marketInfo(o);
-      o.open = m.open;
-      o.mlabel = m.label;
-      o.from = m.from;
-      o.to = m.to;
+      o.open = m.open; o.mlabel = m.label; o.from = m.from; o.to = m.to;
       return o;
-    });
+    }).filter(function (o) { return o.ask !== null || o.bid !== null; });
   }
-  function filteredBuyProviders() {
-    return allBuyProviders().filter(function (p) {
-      if (state.buyHidden[p.key]) return false;
+
+  function filteredProviders() {
+    return allProviders().filter(function (p) {
+      if (state.provHidden[p.key]) return false;
       if (state.typesOff[p.type]) return false;
       if (state.avail === "247" && !p.is24x7) return false;
       if (state.avail === "open" && !p.open) return false;
@@ -737,263 +592,209 @@
       return true;
     });
   }
-  function renderBuyList() {
-    var all = allBuyProviders().sort(function (a, b) { return a.name.localeCompare(b.name, "es"); });
 
-    var typesPresent = TYPES.filter(function (t) {
-      return all.some(function (p) { return p.type === t; });
-    });
+  function renderProviderList() {
+    var all = allProviders().sort(function (a, b) { return a.name.localeCompare(b.name, "es"); });
+    var typesPresent = TYPES.filter(function (t) { return all.some(function (p) { return p.type === t; }); });
     el.typeChips.innerHTML = "<span class='hint'>Tipo:</span>" + typesPresent.map(function (t) {
       return '<label><input type="checkbox" data-type="' + esc(t) + '"' + (state.typesOff[t] ? "" : " checked") + "> " + esc(t) + "</label>";
     }).join("");
-
-    el.buyGrid.innerHTML = all.map(function (p) {
-      var checked = state.buyHidden[p.key] ? "" : " checked";
+    el.provGrid.innerHTML = all.map(function (p) {
+      var checked = state.provHidden[p.key] ? "" : " checked";
       return '<label><input type="checkbox" data-key="' + esc(p.key) + '"' + checked + "> " +
         esc(p.name) + " <span class='hint'>(" + esc(p.type) + ")</span></label>";
     }).join("");
-    updateBuyCount(all);
+    updateProvCount(all);
   }
-  function updateBuyCount(all) {
-    all = all || allBuyProviders();
-    el.buyCount.textContent = all.length ? " (" + filteredBuyProviders().length + " de " + all.length + ")" : "";
-  }
-  el.typeChips.addEventListener("change", function (ev) {
-    var cb = ev.target;
-    var t = cb && cb.getAttribute("data-type");
-    if (!t) return;
-    if (cb.checked) { delete state.typesOff[t]; } else { state.typesOff[t] = true; }
-    savePrefs(); updateBuyCount(); render();
-  });
-  el.buyGrid.addEventListener("change", function (ev) {
-    var cb = ev.target;
-    var key = cb && cb.getAttribute("data-key");
-    if (!key) return;
-    if (cb.checked) { delete state.buyHidden[key]; } else { state.buyHidden[key] = true; }
-    savePrefs(); updateBuyCount(); render();
-  });
-  el.avail.addEventListener("change", function () {
-    state.avail = el.avail.value; savePrefs(); updateBuyCount(); render(); checkAlert();
-  });
-  ["offFrom", "offTo", "otherFrom", "otherTo"].forEach(function (k) {
-    el[k].addEventListener("change", function () {
-      var v = Number(el[k].value);
-      if (el[k].value !== "" && v >= 0 && v <= 24) state[k] = v;
-      el[k].value = String(state[k]);
-      savePrefs(); refreshMarket(true);
-    });
-  });
-  el.hideCond.addEventListener("change", function () {
-    state.hideCond = el.hideCond.checked; savePrefs(); updateBuyCount(); render();
-  });
-  el.buyAll.addEventListener("click", function () {
-    state.buyHidden = {}; savePrefs(); renderBuyList(); render();
-  });
-  el.buyNone.addEventListener("click", function () {
-    allBuyProviders().forEach(function (p) { state.buyHidden[p.key] = true; });
-    savePrefs(); renderBuyList(); render();
-  });
-
-  /* ---------- cálculo del dólar implícito ---------- */
-  function buildRows(mode) {
-    var sell = mode === "sell";
-    var rows = [];
-    if (!state.raw) return rows;
-    activeCoins().forEach(function (coin) {
-      var d = state.raw[coin];
-      if (!d) return;
-      var ars = parseQuotes(d.ars, "ars");
-      var usd = parseQuotes(d.usd, "usd");
-      Object.keys(ars).forEach(function (key) {
-        if (state.hidden[key]) return;
-        var a = ars[key], u = usd[key];
-        if (!u) return;
-        if (sell) {
-          // compro la moneda con USD (ask USD) y la vendo por pesos (bid ARS), misma plataforma
-          if (u.ask === null || a.bid === null) return;
-          rows.push({ key: key + "|" + coin, name: a.name, coin: coin, usd: u.ask, pesos: a.bid, price: a.bid / u.ask });
-        } else {
-          // compro la moneda con pesos (ask ARS) y la vendo por USD (bid USD), misma plataforma
-          if (a.ask === null || u.bid === null) return;
-          rows.push({ key: key + "|" + coin, name: a.name, coin: coin, usd: u.bid, pesos: a.ask, price: a.ask / u.bid });
-        }
-      });
-    });
-    rows.sort(function (x, y) { return sell ? y.price - x.price : x.price - y.price; });
-    return rows;
+  function updateProvCount(all) {
+    all = all || allProviders();
+    el.provCount.textContent = all.length ? " (" + filteredProviders().length + " de " + all.length + ")" : "";
   }
 
-  /* ---------- render: dólar implícito ---------- */
-  function renderImplied() {
+  function provTags(p) {
+    return "<span class='tag'>" + esc(p.type) + "</span>" +
+      "<span class='tag" + (p.open ? "" : " tag-closed") + "'>" + esc(p.is24x7 ? "24/7" : p.mlabel) + "</span>";
+  }
+  function provCell(p) {
+    return esc(p.name) + provTags(p) + (p.conditions ? "<span class='cond'>" + esc(p.conditions) + "</span>" : "");
+  }
+  function hoursNote(p) {
+    if (p.is24x7) return "";
+    return p.open
+      ? p.name + " no es 24/7: opera solo en horario hábil" + (p.to ? " (hasta las " + p.to + " h, según el horario configurado)" : "") + "."
+      : "⚠ " + p.name + " está cerrado ahora (" + p.mlabel.toLowerCase() + "): no vas a poder operar ahí hasta que abra.";
+  }
+
+  /* ---------- vistas: vender / comprar ---------- */
+  function renderList() {
     var sell = state.tab === "sell";
-    var rows = buildRows(state.tab);
+    var rows = filteredProviders().filter(function (p) { return (sell ? p.bid : p.ask) !== null; });
+    rows.forEach(function (p) { p.price = sell ? p.bid : p.ask; });
+    rows.sort(function (x, y) {
+      if (x.open !== y.open) return x.open ? -1 : 1;
+      return sell ? y.price - x.price : x.price - y.price;
+    });
 
-    el.thead.innerHTML =
-      "<tr><th>#</th><th>Plataforma</th><th>Moneda</th>" +
-      "<th>" + (sell ? "Comprás con USD (USD por unidad)" : "Vendés por USD (USD por unidad)") + "</th>" +
-      "<th>" + (sell ? "Vendés por $ ($ por unidad)" : "Comprás con $ ($ por unidad)") + "</th>" +
-      "<th>" + (sell ? "Dólar implícito de venta" : "Dólar implícito de compra") + "</th>" +
-      "<th>vs. mejor</th></tr>";
+    el.thead.innerHTML = "<tr><th>#</th><th>Plataforma</th><th>" + (sell ? "Vendés a ($ por USD)" : "Comprás a ($ por USD)") + "</th><th>vs. mejor</th></tr>";
 
     if (!rows.length) {
       el.best.hidden = true;
-      el.tbody.innerHTML = '<tr><td colspan="7" class="empty">No hay combinaciones para mostrar. Revisá las monedas y las plataformas seleccionadas.</td></tr>';
+      el.tbody.innerHTML = '<tr><td colspan="4" class="empty">' + (state.avail === "open"
+        ? "Ahora no hay plataformas abiertas con estos filtros. Podés elegir “Todos” o “Solo 24/7” en “Plataformas a usar”."
+        : "No hay plataformas para mostrar. Revisá los filtros en “Plataformas a usar”.") + "</td></tr>";
       return;
     }
     var top = rows[0];
     el.best.hidden = false;
     el.best.className = "best";
+    var note = hoursNote(top);
     el.best.innerHTML =
       '<div class="label">' + (sell ? "Mejor precio para vender tus dólares" : "Mejor precio para comprar dólares") + "</div>" +
       '<div class="price num">$ ' + nf2.format(top.price) + "</div>" +
-      '<div class="route">Operando todo en <b>' + esc(top.name) + "</b> con <b>" + esc(top.coin) + "</b></div>";
+      '<div class="route">En <b>' + esc(top.name) + "</b></div>" +
+      (note ? '<div class="result ' + (top.open ? "" : "neg") + '">' + esc(note) + "</div>" : "");
 
     el.tbody.innerHTML = rows.map(function (r, i) {
       var diff = sell ? (r.price / top.price - 1) * 100 : (top.price / r.price - 1) * 100;
-      return "<tr>" +
+      return "<tr class='" + (r.open ? "" : "closed") + "'>" +
         "<td class='num'>" + (i + 1) + "</td>" +
-        "<td>" + esc(r.name) + "</td>" +
-        "<td>" + esc(r.coin) + "</td>" +
-        "<td class='num'>" + nf4.format(r.usd) + "</td>" +
-        "<td class='num'>$ " + nf2.format(r.pesos) + "</td>" +
+        "<td>" + provCell(r) + "</td>" +
         "<td class='num " + (i === 0 ? "pos" : "") + "'>$ " + nf2.format(r.price) + "</td>" +
         "<td class='num " + (i === 0 ? "" : "neg") + "'>" + (i === 0 ? "—" : nf2.format(diff) + "%") + "</td>" +
       "</tr>";
     }).join("");
   }
 
-  /* ---------- render: arbitraje ---------- */
-  var routeSig = "";
-  function fillRouteSelect(routes) {
-    var sig = routes.map(function (r) { return r.key; }).join(",") + "#" + state.routeKey;
-    var autoLabel = "Automática (la mejor disponible)";
-    if (sig === routeSig && el.routeSel.options.length === routes.length + 1) {
-      // mismas rutas: solo se actualizan los precios del texto
-      el.routeSel.options[0].textContent = autoLabel;
-      routes.forEach(function (r, i) {
-        el.routeSel.options[i + 1].textContent = r.name + " · " + r.coin + " — $ " + nf2.format(r.price);
+  /* ---------- vista: arbitraje ---------- */
+  // Todas las combinaciones: vendo en S (bid) y recompro en B (ask)
+  function buildPairs() {
+    var provs = filteredProviders();
+    var sellers = provs.filter(function (p) { return p.bid !== null; });
+    var buyers = provs.filter(function (p) { return p.ask !== null; });
+    var pairs = [];
+    sellers.forEach(function (s) {
+      if (state.sellKey !== "all" && s.key !== state.sellKey) return;
+      buyers.forEach(function (b) {
+        pairs.push({ s: s, b: b, key: s.key + "|" + b.key, open: s.open && b.open, pct: s.bid / b.ask - 1 });
       });
-      return;
-    }
-    routeSig = sig;
-    el.routeSel.innerHTML = "";
-    var o = document.createElement("option");
-    o.value = "auto"; o.textContent = autoLabel;
-    el.routeSel.appendChild(o);
-    routes.forEach(function (r) {
-      var opt = document.createElement("option");
-      opt.value = r.key;
-      opt.textContent = r.name + " · " + r.coin + " — $ " + nf2.format(r.price);
-      el.routeSel.appendChild(opt);
     });
-    var exists = routes.some(function (r) { return r.key === state.routeKey; });
-    el.routeSel.value = exists ? state.routeKey : "auto";
+    pairs.sort(function (x, y) {
+      if (x.open !== y.open) return x.open ? -1 : 1;
+      return y.pct - x.pct;
+    });
+    return { pairs: pairs, sellers: sellers };
   }
 
-  function pickRoute(routes) {
-    if (state.routeKey !== "auto") {
-      for (var i = 0; i < routes.length; i++) if (routes[i].key === state.routeKey) return routes[i];
+  var sellSig = "";
+  function fillSellSelect(sellers) {
+    var list = sellers.slice().sort(function (a, b) { return b.bid - a.bid; });
+    var exists = state.sellKey === "all" || list.some(function (p) { return p.key === state.sellKey; });
+    if (!exists) state.sellKey = "all";
+    var sig = list.map(function (p) { return p.key; }).join(",");
+    function label(p) { return p.name + " — $ " + nf2.format(p.bid) + (p.open ? "" : " (cerrado)"); }
+    if (sig === sellSig && el.sellSel.options.length === list.length + 1) {
+      list.forEach(function (p, i) { el.sellSel.options[i + 1].textContent = label(p); });
+    } else {
+      sellSig = sig;
+      el.sellSel.innerHTML = "";
+      var o = document.createElement("option");
+      o.value = "all"; o.textContent = "Todas (la mejor combinación)";
+      el.sellSel.appendChild(o);
+      list.forEach(function (p) {
+        var opt = document.createElement("option");
+        opt.value = p.key; opt.textContent = label(p);
+        el.sellSel.appendChild(opt);
+      });
     }
-    return routes[0];
+    el.sellSel.value = state.sellKey;
   }
 
   function renderArb() {
-    var routes = buildRows("sell");
-    var buys = filteredBuyProviders();
     var usdStart = state.usdStart > 0 ? state.usdStart : 1000;
-
     el.arbHead.innerHTML =
-      "<tr><th>#</th><th>Recomprás dólares en</th><th>Compras a ($/USD)</th>" +
+      "<tr><th>#</th><th>Vendés en</th><th>Vendés a ($/USD)</th><th>Recomprás en</th><th>Compras a ($/USD)</th>" +
       "<th>Dólares que recomprás</th><th>Ganancia (USD)</th><th>Diferencia</th></tr>";
 
-    fillRouteSelect(routes);
-    el.arbHint.textContent = "El precio cripto se consulta con este monto de USD.";
+    var built = buildPairs();
+    fillSellSelect(built.sellers);
+    var pairs = built.pairs;     // fillSellSelect puede haber reiniciado sellKey; se recalcula si cambió
+    if (state.sellKey === "all" && pairs.length === 0 && built.sellers.length) { pairs = buildPairs().pairs; }
 
     function empty(msg) {
       el.arbBest.hidden = true;
-      el.arbBody.innerHTML = '<tr><td colspan="6" class="empty">' + msg + "</td></tr>";
+      el.arbCount.textContent = "";
+      el.arbBody.innerHTML = '<tr><td colspan="8" class="empty">' + msg + "</td></tr>";
     }
-    if (!Array.isArray(state.cd)) { empty("Todavía no hay cotizaciones de ComparaDólar. Si el problema sigue, mirá el detalle técnico al pie."); return; }
-    if (!routes.length) { empty("No hay rutas de venta cripto disponibles. Revisá las monedas y las plataformas cripto seleccionadas."); return; }
-    if (!buys.length) {
+    if (!pairs.length) {
       empty(state.avail === "open"
-        ? "Ahora no hay proveedores de recompra abiertos con estos filtros. Los que no son 24/7 operan en horario hábil. Podés elegir “Todos” o “Solo 24/7” en “Dónde recomprás dólares”."
-        : "No hay proveedores de recompra para mostrar. Revisá los filtros en “Dónde recomprás dólares”.");
+        ? "Ahora no hay combinaciones posibles con plataformas abiertas. Los que no son 24/7 operan en horario hábil. Podés elegir “Todos” o “Solo 24/7” en “Plataformas a usar”."
+        : "No hay combinaciones para mostrar. Revisá los filtros en “Plataformas a usar”.");
       return;
     }
 
-    var route = pickRoute(routes);
-    var pesos = usdStart * route.price;   // pesos que recibís al vender los dólares
-
-    var rows = buys.map(function (b) {
-      var usdEnd = pesos / b.ask;
-      return { b: b, usdEnd: usdEnd, gain: usdEnd - usdStart, pct: route.price / b.ask - 1 };
-    }).sort(function (x, y) {
-      if (x.b.open !== y.b.open) return x.b.open ? -1 : 1;   // primero los que operan ahora
-      return y.pct - x.pct;
+    var rows = pairs.map(function (p) {
+      var pesos = usdStart * p.s.bid;
+      var usdEnd = pesos / p.b.ask;
+      return { p: p, pesos: pesos, usdEnd: usdEnd, gain: usdEnd - usdStart };
     });
+    var shown = rows.slice(0, PAIR_LIMIT);
 
-    // Fila elegida: la que tocó el usuario, o la mejor
-    var sel = rows[0];
-    if (state.buyPick) {
-      for (var i = 0; i < rows.length; i++) if (rows[i].b.key === state.buyPick) { sel = rows[i]; break; }
+    // Fila elegida: la que tocó el usuario (si sigue en pantalla), o la mejor
+    var sel = shown[0];
+    if (state.pairPick) {
+      for (var i = 0; i < shown.length; i++) if (shown[i].p.key === state.pairPick) { sel = shown[i]; break; }
     }
-    var isBest = sel === rows[0];
-    var positive = sel.pct > 0;
+    var isBest = sel === shown[0];
+    var positive = sel.p.pct > 0;
 
+    var title;
+    if (isBest) title = positive ? "Mejor arbitraje ahora" : "Hoy no hay arbitraje con ganancia (antes de costos). La combinación menos mala:";
+    else title = positive ? "Trade seleccionado" : "Trade seleccionado (sin ganancia antes de costos)";
+
+    var notes = [hoursNote(sel.p.s), hoursNote(sel.p.b)].filter(function (x) { return x; });
     el.arbBest.hidden = false;
     el.arbBest.className = "best" + (positive ? "" : " neutral");
-    var title;
-    if (isBest) {
-      title = positive ? "Mejor arbitraje ahora" : "Hoy no hay arbitraje con ganancia (antes de costos). La combinación menos mala:";
-    } else {
-      title = positive ? "Trade seleccionado" : "Trade seleccionado (sin ganancia antes de costos)";
-    }
-    var hoursNote = "";
-    if (!sel.b.is24x7) {
-      hoursNote = sel.b.open
-        ? "Ojo: " + sel.b.name + " no es 24/7; opera solo en horario hábil" + (sel.b.to ? " (hasta las " + sel.b.to + " h, según el horario configurado)" : "") + "."
-        : "⚠ " + sel.b.name + " está cerrado ahora (" + sel.b.mlabel.toLowerCase() + "): no vas a poder comprar ahí hasta que abra.";
-    }
     el.arbBest.innerHTML =
       '<div class="label">' + title + "</div>" +
-      '<div class="price num">' + (sel.gain >= 0 ? "+" : "−") + nf2.format(Math.abs(sel.gain)) + " USD · " + signedPct(sel.pct) + "</div>" +
+      '<div class="price num">' + (sel.gain >= 0 ? "+" : "−") + nf2.format(Math.abs(sel.gain)) + " USD · " + signedPct(sel.p.pct) + "</div>" +
       '<ol class="steps">' +
-        "<li>Vendés <b>" + nf2.format(usdStart) + " USD</b> vía <b>" + esc(route.name) + "</b> con <b>" + esc(route.coin) +
-          "</b> a $ " + nf2.format(route.price) + " → recibís <b>$ " + nf2.format(pesos) + "</b>.</li>" +
-        "<li>Con esos pesos comprás dólares en <b>" + esc(sel.b.name) + "</b> a $ " + nf2.format(sel.b.ask) +
+        "<li>Vendés <b>" + nf2.format(usdStart) + " USD</b> en <b>" + esc(sel.p.s.name) + "</b> a $ " + nf2.format(sel.p.s.bid) +
+          " → recibís <b>$ " + nf2.format(sel.pesos) + "</b>.</li>" +
+        "<li>Con esos pesos comprás dólares en <b>" + esc(sel.p.b.name) + "</b> a $ " + nf2.format(sel.p.b.ask) +
           " → obtenés <b>" + nf2.format(sel.usdEnd) + " USD</b>.</li>" +
       "</ol>" +
       '<div class="result">Resultado: empezaste con ' + nf2.format(usdStart) + " USD y terminás con " + nf2.format(sel.usdEnd) +
-        " USD. " + (sel.gain >= 0 ? "Ganancia" : "Pérdida") + ": <b>" + nf2.format(Math.abs(sel.gain)) + " USD</b> (" + signedPct(sel.pct) +
-        "), unos $ " + nf0.format(Math.abs(sel.gain) * sel.b.ask) + " al precio de recompra.</div>" +
-      (hoursNote ? '<div class="result ' + (sel.b.open ? "" : "neg") + '">' + esc(hoursNote) + "</div>" : "");
+        " USD. " + (sel.gain >= 0 ? "Ganancia" : "Pérdida") + ": <b>" + nf2.format(Math.abs(sel.gain)) + " USD</b> (" + signedPct(sel.p.pct) +
+        "), unos $ " + nf0.format(Math.abs(sel.gain) * sel.p.b.ask) + " al precio de recompra.</div>" +
+      notes.map(function (t) { return '<div class="result ' + (t.charAt(0) === "⚠" ? "neg" : "") + '">' + esc(t) + "</div>"; }).join("");
 
-    el.arbBody.innerHTML = rows.map(function (r, i) {
-      var cls = r.pct > 0 ? "pos" : "neg";
-      var tags = "<span class='tag'>" + esc(r.b.type) + "</span>" +
-        "<span class='tag" + (r.b.open ? "" : " tag-closed") + "'>" + esc(r.b.is24x7 ? "24/7" : r.b.mlabel) + "</span>";
-      var cond = r.b.conditions ? "<span class='cond'>" + esc(r.b.conditions) + "</span>" : "";
-      return "<tr data-key='" + esc(r.b.key) + "' class='" + (r === sel ? "sel" : "") + (r.b.open ? "" : " closed") + "'>" +
+    el.arbBody.innerHTML = shown.map(function (r, i) {
+      var cls = r.p.pct > 0 ? "pos" : "neg";
+      return "<tr data-key='" + esc(r.p.key) + "' class='" + (r === sel ? "sel" : "") + (r.p.open ? "" : " closed") + "'>" +
         "<td class='num'>" + (i + 1) + "</td>" +
-        "<td>" + esc(r.b.name) + tags + cond + "</td>" +
-        "<td class='num'>$ " + nf2.format(r.b.ask) + "</td>" +
+        "<td>" + provCell(r.p.s) + "</td>" +
+        "<td class='num'>$ " + nf2.format(r.p.s.bid) + "</td>" +
+        "<td>" + provCell(r.p.b) + "</td>" +
+        "<td class='num'>$ " + nf2.format(r.p.b.ask) + "</td>" +
         "<td class='num'>" + nf2.format(r.usdEnd) + "</td>" +
         "<td class='num " + cls + "'>" + (r.gain >= 0 ? "+" : "−") + nf2.format(Math.abs(r.gain)) + "</td>" +
-        "<td class='num " + cls + "'>" + signedPct(r.pct) + "</td>" +
+        "<td class='num " + cls + "'>" + signedPct(r.p.pct) + "</td>" +
       "</tr>";
     }).join("");
+    el.arbCount.textContent = rows.length > shown.length
+      ? "Se muestran las " + shown.length + " mejores combinaciones de " + rows.length + ". Elegí una plataforma de venta para ver todas sus recompras."
+      : "";
   }
 
   /* ---------- render general ---------- */
   function render() {
-    if (!state.raw && !state.cd) return;
+    if (!state.cd) return;
     el.status.className = "status";
     updateStatus();
     var arb = state.tab === "arb";
-    el.viewImplied.hidden = arb;
+    el.viewList.hidden = arb;
     el.viewArb.hidden = !arb;
-    if (arb) { renderArb(); } else if (state.raw) { renderImplied(); }
+    if (arb) { renderArb(); } else { renderList(); }
   }
 
   /* ---------- estado y cuenta regresiva ---------- */
@@ -1014,108 +815,6 @@
     var minute = n ? n.date + " " + Math.floor(n.hour * 60) : "";
     if (minute && minute !== state.lastMinute) { state.lastMinute = minute; refreshMarket(); }
     if (state.nextAt && !state.loading && Date.now() >= state.nextAt) { load(); } else { updateStatus(); }
-  }
-
-  /* ---------- eventos ---------- */
-  function setTab(t) {
-    state.tab = t;
-    el.tabSell.setAttribute("aria-selected", t === "sell");
-    el.tabBuy.setAttribute("aria-selected", t === "buy");
-    el.tabArb.setAttribute("aria-selected", t === "arb");
-    savePrefs();
-    render();
-    // El monto con el que se consulta CriptoYa cambia al entrar o salir de la pestaña de arbitraje
-    maybeReload();
-  }
-
-  COINS.forEach(function (c) {
-    el.coin[c].addEventListener("change", function () {
-      if (el.coin[c].checked) { delete state.coinsOff[c]; } else { state.coinsOff[c] = true; }
-      if (!activeCoins().length) { delete state.coinsOff[c]; el.coin[c].checked = true; }
-      savePrefs();
-      if (!state.raw || !state.raw[c]) { load(); } else { renderPlatformList(); render(); }
-    });
-  });
-
-  el.tabSell.addEventListener("click", function () { setTab("sell"); });
-  el.tabBuy.addEventListener("click", function () { setTab("buy"); });
-  el.tabArb.addEventListener("click", function () { setTab("arb"); });
-  el.refresh.addEventListener("click", load);
-  el.fees.addEventListener("change", function () { savePrefs(); renderPlatformList(); render(); });
-  el.volume.addEventListener("change", function () { savePrefs(); load(); });
-  el.interval.addEventListener("change", function () {
-    state.intervalSec = Number(el.interval.value);
-    savePrefs(); scheduleNext(); updateStatus();
-  });
-  var usdTimer = null;
-  el.usdStart.addEventListener("input", function () {
-    var v = Number(el.usdStart.value);
-    if (!(v > 0)) return;
-    state.usdStart = v;
-    savePrefs();
-    if (state.tab === "arb") renderArb();
-    // se vuelve a consultar el precio cripto con el nuevo monto, una vez que deja de tipear
-    clearTimeout(usdTimer);
-    usdTimer = setTimeout(maybeReload, 700);
-  });
-  el.arbBody.addEventListener("click", function (ev) {
-    var tr = ev.target;
-    while (tr && tr !== el.arbBody && tr.tagName !== "TR") tr = tr.parentNode;
-    var key = tr && tr.getAttribute && tr.getAttribute("data-key");
-    if (!key) return;
-    state.buyPick = key;
-    renderArb();
-  });
-  el.routeSel.addEventListener("change", function () {
-    state.routeKey = el.routeSel.value;
-    savePrefs();
-    renderArb();
-  });
-
-  el.alertOn.addEventListener("change", function () {
-    state.alertOn = el.alertOn.checked;
-    if (state.alertOn) { primeAudio(); if (state.alertNotif) askNotifPermission(); }
-    state.wasAbove = false;
-    savePrefs();
-    updateAlertState();
-    maybeReload();
-    if (state.alertOn) checkAlert();
-  });
-  el.alertThr.addEventListener("change", function () {
-    var v = Number(el.alertThr.value);
-    state.alertThr = v >= 0 ? v : 2;
-    el.alertThr.value = String(state.alertThr);
-    state.wasAbove = false;
-    savePrefs(); updateAlertState();
-    if (state.alertOn) checkAlert();
-  });
-  el.alertSound.addEventListener("change", function () { state.alertSound = el.alertSound.checked; if (state.alertSound) primeAudio(); savePrefs(); });
-  el.alertNotif.addEventListener("change", function () {
-    state.alertNotif = el.alertNotif.checked;
-    if (state.alertNotif) askNotifPermission();
-    savePrefs();
-  });
-  el.tgToken.addEventListener("change", function () { state.tgToken = el.tgToken.value; savePrefs(); });
-  el.tgChat.addEventListener("change", function () { state.tgChat = el.tgChat.value; savePrefs(); });
-  el.alertTest.addEventListener("click", function () {
-    state.tgToken = el.tgToken.value; state.tgChat = el.tgChat.value; savePrefs();
-    primeAudio();
-    if (state.alertNotif) askNotifPermission();
-    var problem = telegramSetupProblem();
-    if (problem) { el.alertMsg.textContent = problem + " Corregilo y volvé a probar."; }
-    else { el.alertMsg.textContent = "Enviando alerta de prueba…"; }
-    deliver("Prueba", "Prueba de alerta: así te va a llegar el aviso cuando aparezca un arbitraje por encima de tu umbral.", true);
-  });
-
-  /* ---------- volumen con el que se consulta CriptoYa ---------- */
-  // En la pestaña Arbitraje, o con alertas activas, se usa el monto de USD a arbitrar
-  function effectiveVolume() {
-    var v = (state.tab === "arb" || state.alertOn) ? Number(state.usdStart) : Number(el.volume.value);
-    return v > 0 ? v : 500;
-  }
-  function maybeReload() {
-    if (effectiveVolume() === state.lastVol) return;
-    if (state.loading) { state.pendingReload = true; } else { load(); }
   }
 
   /* ---------- alertas ---------- */
@@ -1160,12 +859,14 @@
       new Notification(title, { body: body, tag: "arbitraje-dolar" });
     } catch (e) { /* en algunos celulares no está disponible */ }
   }
+
+  function cleanToken() { return (state.tgToken || "").replace(/\s+/g, "").replace(/^bot/i, ""); }
+  function cleanChat() { return (state.tgChat || "").replace(/\s+/g, ""); }
+
   function sendTelegram(text) {
-    var token = (state.tgToken || "").replace(/\s+/g, "").replace(/^bot/i, "");
-    var chat = (state.tgChat || "").replace(/\s+/g, "");
+    var token = cleanToken(), chat = cleanChat();
     if (!token || !chat) return Promise.resolve(null);
     // El token solo tiene letras, números, guion, guion bajo y dos puntos: va tal cual en el link.
-    // (Codificar los dos puntos como %3A puede hacer que Telegram lo rechace como "no autorizado".)
     if (!/^\d+:[A-Za-z0-9_-]{20,}$/.test(token)) return Promise.resolve({ ok: false, msg: "Unauthorized" });
     var url = "https://api.telegram.org/bot" + token + "/sendMessage?chat_id=" +
       encodeURIComponent(chat) + "&text=" + encodeURIComponent(text);
@@ -1177,19 +878,6 @@
         .catch(function () { return { ok: false, msg: "sin conexión" }; });
     });
   }
-
-  function showBanner(text) {
-    el.bannerText.textContent = text;
-    el.bannerTime.textContent = "Alerta de las " + new Date().toLocaleTimeString("es-AR", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
-    el.banner.hidden = false;
-  }
-  function markTitle(shortText) {
-    document.title = "🔔 " + shortText + " · " + baseTitle;
-  }
-  function clearTitle() { document.title = baseTitle; }
-  window.addEventListener("focus", clearTitle);
-  document.addEventListener("visibilitychange", function () { if (!document.hidden) clearTitle(); });
-  el.bannerClose.addEventListener("click", function () { el.banner.hidden = true; });
 
   function explainTelegram(msg) {
     var m = String(msg || "").toLowerCase();
@@ -1203,8 +891,7 @@
 
   // Revisa errores típicos de carga antes de enviar; devuelve un texto si encuentra uno
   function telegramSetupProblem() {
-    var token = (state.tgToken || "").replace(/\s+/g, "").replace(/^bot/i, "");
-    var chat = (state.tgChat || "").replace(/\s+/g, "");
+    var token = cleanToken(), chat = cleanChat();
     if (!token && !chat) return null; // Telegram no está configurado: no es un error
     if (!token || !chat) return "Falta completar " + (!token ? "el token del bot." : "el Chat ID.");
     if (!/^\d+:[A-Za-z0-9_-]{20,}$/.test(token)) return "El token no tiene el formato esperado (números, dos puntos y letras, por ejemplo 123456789:AAH…). Copialo de nuevo desde @BotFather.";
@@ -1212,6 +899,17 @@
     if (chat === token.split(":")[0]) return "Ese número es el ID del bot (la primera parte del token), no el tuyo. Tu Chat ID lo obtenés escribiéndole a @userinfobot.";
     return null;
   }
+
+  function showBanner(text) {
+    el.bannerText.textContent = text;
+    el.bannerTime.textContent = "Alerta de las " + new Date().toLocaleTimeString("es-AR", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+    el.banner.hidden = false;
+  }
+  function markTitle(shortText) { document.title = "🔔 " + shortText + " · " + baseTitle; }
+  function clearTitle() { document.title = baseTitle; }
+  window.addEventListener("focus", clearTitle);
+  document.addEventListener("visibilitychange", function () { if (!document.hidden) clearTitle(); });
+  el.bannerClose.addEventListener("click", function () { el.banner.hidden = true; });
 
   // Entrega la alerta por todos los medios activados
   function deliver(shortText, text, reportTelegram) {
@@ -1231,22 +929,22 @@
     });
   }
 
-  // Mejor arbitraje posible ahora: mejor ruta de venta contra el proveedor de recompra más barato
+  // Mejor arbitraje posible ahora, solo entre plataformas que operan en este momento
   function bestArbForAlert() {
-    var routes = buildRows("sell");
-    var buys = filteredBuyProviders().filter(function (b) { return b.open; });   // solo los que operan ahora
-    if (!Array.isArray(state.cd) || !routes.length || !buys.length) return null;
-    var usd = state.usdStart > 0 ? state.usdStart : 1000;
-    var route = routes[0];
+    var provs = filteredProviders().filter(function (p) { return p.open; });
+    var sellers = provs.filter(function (p) { return p.bid !== null; });
+    var buyers = provs.filter(function (p) { return p.ask !== null; });
     var best = null;
-    buys.forEach(function (b) {
-      var pct = route.price / b.ask - 1;
-      if (!best || pct > best.pct) best = { b: b, pct: pct };
+    sellers.forEach(function (s) {
+      buyers.forEach(function (b) {
+        var pct = s.bid / b.ask - 1;
+        if (!best || pct > best.pct) best = { s: s, b: b, pct: pct };
+      });
     });
-    best.route = route;
-    best.usd = usd;
-    best.usdEnd = usd * route.price / best.b.ask;
-    best.gain = best.usdEnd - usd;
+    if (!best) return null;
+    best.usd = state.usdStart > 0 ? state.usdStart : 1000;
+    best.usdEnd = best.usd * best.s.bid / best.b.ask;
+    best.gain = best.usdEnd - best.usd;
     return best;
   }
 
@@ -1262,7 +960,7 @@
     var above = best.pct >= Number(state.alertThr) / 100;
     if (!above) { state.wasAbove = false; return; }
 
-    var key = best.b.key + "|" + best.route.key;
+    var key = best.s.key + "|" + best.b.key;
     var now = Date.now();
     var fire = false;
     if (!state.wasAbove) {
@@ -1277,33 +975,147 @@
     state.lastAlertPct = best.pct;
     state.lastAlertAt = now;
     var text = "Arbitraje " + signedPct(best.pct) + ": con " + nf0.format(best.usd) + " USD ganás " + nf2.format(best.gain) +
-      " USD. Vendé vía " + best.route.name + " (" + best.route.coin + ") a $ " + nf2.format(best.route.price) +
+      " USD. Vendé en " + best.s.name + " a $ " + nf2.format(best.s.bid) +
       " y recomprá en " + best.b.name + " a $ " + nf2.format(best.b.ask) + ".";
     deliver(signedPct(best.pct), text, false);
   }
+
+  /* ---------- eventos ---------- */
+  function setTab(t) {
+    state.tab = t;
+    el.tabSell.setAttribute("aria-selected", t === "sell");
+    el.tabBuy.setAttribute("aria-selected", t === "buy");
+    el.tabArb.setAttribute("aria-selected", t === "arb");
+    savePrefs();
+    render();
+  }
+  el.tabSell.addEventListener("click", function () { setTab("sell"); });
+  el.tabBuy.addEventListener("click", function () { setTab("buy"); });
+  el.tabArb.addEventListener("click", function () { setTab("arb"); });
+  el.refresh.addEventListener("click", load);
+  el.interval.addEventListener("change", function () {
+    state.intervalSec = Number(el.interval.value);
+    savePrefs(); scheduleNext(); updateStatus();
+  });
+
+  // Filtros de plataformas
+  el.typeChips.addEventListener("change", function (ev) {
+    var cb = ev.target;
+    var t = cb && cb.getAttribute("data-type");
+    if (!t) return;
+    if (cb.checked) { delete state.typesOff[t]; } else { state.typesOff[t] = true; }
+    savePrefs(); updateProvCount(); render(); checkAlert();
+  });
+  el.provGrid.addEventListener("change", function (ev) {
+    var cb = ev.target;
+    var key = cb && cb.getAttribute("data-key");
+    if (!key) return;
+    if (cb.checked) { delete state.provHidden[key]; } else { state.provHidden[key] = true; }
+    savePrefs(); updateProvCount(); render(); checkAlert();
+  });
+  el.avail.addEventListener("change", function () {
+    state.avail = el.avail.value; savePrefs(); updateProvCount(); render(); checkAlert();
+  });
+  el.hideCond.addEventListener("change", function () {
+    state.hideCond = el.hideCond.checked; savePrefs(); updateProvCount(); render(); checkAlert();
+  });
+  el.provAll.addEventListener("click", function () {
+    state.provHidden = {}; savePrefs(); renderProviderList(); render(); checkAlert();
+  });
+  el.provNone.addEventListener("click", function () {
+    allProviders().forEach(function (p) { state.provHidden[p.key] = true; });
+    savePrefs(); renderProviderList(); render();
+  });
+  ["offFrom", "offTo", "otherFrom", "otherTo"].forEach(function (k) {
+    el[k].addEventListener("change", function () {
+      var v = Number(el[k].value);
+      if (el[k].value !== "" && v >= 0 && v <= 24) state[k] = v;
+      el[k].value = String(state[k]);
+      savePrefs(); refreshMarket(true);
+    });
+  });
+
+  // Arbitraje
+  el.usdStart.addEventListener("input", function () {
+    var v = Number(el.usdStart.value);
+    if (!(v > 0)) return;
+    state.usdStart = v;
+    savePrefs();
+    if (state.tab === "arb") renderArb();
+    checkAlert();
+  });
+  el.sellSel.addEventListener("change", function () {
+    state.sellKey = el.sellSel.value;
+    state.pairPick = null;
+    savePrefs();
+    renderArb();
+  });
+  el.arbBody.addEventListener("click", function (ev) {
+    var tr = ev.target;
+    while (tr && tr !== el.arbBody && tr.tagName !== "TR") tr = tr.parentNode;
+    var key = tr && tr.getAttribute && tr.getAttribute("data-key");
+    if (!key) return;
+    state.pairPick = key;
+    renderArb();
+  });
+
+  // Alertas
+  el.alertOn.addEventListener("change", function () {
+    state.alertOn = el.alertOn.checked;
+    if (state.alertOn) { primeAudio(); if (state.alertNotif) askNotifPermission(); }
+    state.wasAbove = false;
+    savePrefs();
+    updateAlertState();
+    if (state.alertOn) checkAlert();
+  });
+  el.alertThr.addEventListener("change", function () {
+    var v = Number(el.alertThr.value);
+    state.alertThr = v >= 0 ? v : 2;
+    el.alertThr.value = String(state.alertThr);
+    state.wasAbove = false;
+    savePrefs(); updateAlertState();
+    if (state.alertOn) checkAlert();
+  });
+  el.alertSound.addEventListener("change", function () { state.alertSound = el.alertSound.checked; if (state.alertSound) primeAudio(); savePrefs(); });
+  el.alertNotif.addEventListener("change", function () {
+    state.alertNotif = el.alertNotif.checked;
+    if (state.alertNotif) askNotifPermission();
+    savePrefs();
+  });
+  el.tgToken.addEventListener("change", function () { state.tgToken = el.tgToken.value; savePrefs(); });
+  el.tgChat.addEventListener("change", function () { state.tgChat = el.tgChat.value; savePrefs(); });
+  el.alertTest.addEventListener("click", function () {
+    state.tgToken = el.tgToken.value; state.tgChat = el.tgChat.value; savePrefs();
+    primeAudio();
+    if (state.alertNotif) askNotifPermission();
+    var problem = telegramSetupProblem();
+    if (problem) { el.alertMsg.textContent = problem + " Corregilo y volvé a probar."; }
+    else { el.alertMsg.textContent = "Enviando alerta de prueba…"; }
+    deliver("Prueba", "Prueba de alerta: así te va a llegar el aviso cuando aparezca un arbitraje por encima de tu umbral.", true);
+  });
 
   /* ---------- arranque ---------- */
   loadPrefs();
   el.interval.value = String(state.intervalSec);
   if (el.interval.value !== String(state.intervalSec)) { el.interval.value = "60"; state.intervalSec = 60; }
-  COINS.forEach(function (c) { el.coin[c].checked = !state.coinsOff[c]; });
   el.usdStart.value = String(state.usdStart);
   el.avail.value = state.avail;
-  ["offFrom", "offTo", "otherFrom", "otherTo"].forEach(function (k) { el[k].value = String(state[k]); });
-  updateMarketMsg();
   el.hideCond.checked = state.hideCond;
+  ["offFrom", "offTo", "otherFrom", "otherTo"].forEach(function (k) { el[k].value = String(state[k]); });
   el.alertOn.checked = state.alertOn;
   el.alertThr.value = String(state.alertThr);
   el.alertSound.checked = state.alertSound;
   el.alertNotif.checked = state.alertNotif;
   el.tgToken.value = state.tgToken;
   el.tgChat.value = state.tgChat;
-  updateAlertState();
   el.tabSell.setAttribute("aria-selected", state.tab === "sell");
   el.tabBuy.setAttribute("aria-selected", state.tab === "buy");
   el.tabArb.setAttribute("aria-selected", state.tab === "arb");
-  el.viewImplied.hidden = state.tab === "arb";
+  el.viewList.hidden = state.tab === "arb";
   el.viewArb.hidden = state.tab !== "arb";
+  updateAlertState();
+  updateMarketMsg();
+  loadHolidays();
   load();
   setInterval(tick, 1000);
 })();
