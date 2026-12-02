@@ -60,7 +60,7 @@
   <header>
     <div>
       <h1>Cortes de luz <span>en el AMBA</span></h1>
-      <p class="sub">Usuarios sin suministro de EDENOR y EDESUR, generación del SADI y temperatura. Fuentes públicas.</p>
+      <p class="sub">Usuarios sin suministro de EDENOR y EDESUR, generación del SADI y temperatura. Fuentes públicas.<span id="picos"></span></p>
     </div>
     <div class="pill"><span class="dot" id="punto"></span><span id="actualizado">Cargando…</span></div>
   </header>
@@ -96,7 +96,7 @@
   </div>
 
   <div class="card">
-    <h2>Las últimas 24 horas <small>usuarios sin luz · temperatura</small></h2>
+    <h2>Las últimas 24 horas <small>ENRE · usuarios fuera de servicio · temperatura</small></h2>
     <svg id="grafico" viewBox="0 0 900 260" preserveAspectRatio="none" role="img" aria-label="Evolución de cortes y temperatura"></svg>
     <div class="leyenda">
       <span><i style="background:var(--hot);border-radius:2px"></i>usuarios sin luz</span>
@@ -121,8 +121,9 @@
   </div>
 
   <footer>
-    Datos: mapa de cortes del <a href="https://www.enre.gov.ar/mapaCortes/index.html" target="_blank" rel="noopener">ENRE/ENREGE</a>
-    (se actualiza aproximadamente cada 6 minutos), <a href="https://api.cammesa.com/demanda-svc/swagger-ui.html" target="_blank" rel="noopener">CAMMESA</a>
+    Datos: serie de usuarios fuera de servicio y mapa de cortes del
+    <a href="https://sistemas-enre.github.io/?reporte=grafico" target="_blank" rel="noopener">ENRE/ENREGE</a>
+    (se actualiza cada 5 minutos), <a href="https://api.cammesa.com/demanda-svc/swagger-ui.html" target="_blank" rel="noopener">CAMMESA</a>
     y <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a>.
     Los cortes se cuentan como “activos” mientras figuran en el mapa. No es información oficial de tu distribuidora: verificá siempre con EDENOR/EDESUR.
   </footer>
@@ -178,25 +179,39 @@
   }
 
   // ---------- gráfico de 24 h ----------
-  function pintarGrafico(hist, meteo) {
+  function pintarGrafico(hist, ufs) {
     var svg = $("grafico");
     var W = 900, H = 260, pad = { l: 46, r: 44, t: 14, b: 26 };
     var ahora = Date.now();
     var desde = ahora - 24 * 3600 * 1000;
     var xs = function (t) { return pad.l + (W - pad.l - pad.r) * ((t - desde) / (ahora - desde)); };
 
-    var muestras = (hist || []).filter(function (h) { return h && h.t >= desde; });
+    // Fuente preferida: la serie oficial del ENRE (UFS), 24 h cada 5 minutos.
+    // Si todavía no llegó, se usa lo que fuimos juntando nosotros.
+    var muestras;
+    if (ufs && Array.isArray(ufs.serie) && ufs.serie.length > 2) {
+      var marcas = {};
+      (hist || []).forEach(function (h) { if (h && h.nuevos) marcas[Math.round(h.t / 300000)] = h.nuevos; });
+      muestras = ufs.serie.map(function (x) {
+        return {
+          t: x[0], total: (x[1] || 0) + (x[2] || 0), temp: x[3],
+          nuevos: marcas[Math.round(x[0] / 300000)] || 0
+        };
+      });
+    } else {
+      muestras = (hist || []).map(function (h) { return { t: h.t, total: h.total, temp: null, nuevos: h.nuevos }; });
+    }
+    muestras = muestras.filter(function (m) { return m && m.t >= desde; });
     if (muestras.length < 2) {
-      svg.innerHTML = '<text x="450" y="120" text-anchor="middle" fill="#93a1bd" font-size="13">Juntando datos… el gráfico se arma con las muestras de las próximas horas.</text>' +
-        '<text x="450" y="145" text-anchor="middle" fill="#5b6b8c" font-size="11">Se guarda una muestra cada 5 minutos (24 h de historial).</text>';
+      svg.innerHTML = '<text x="450" y="120" text-anchor="middle" fill="#93a1bd" font-size="13">Juntando datos…</text>' +
+        '<text x="450" y="145" text-anchor="middle" fill="#5b6b8c" font-size="11">El ENRE publica la serie cada 5 minutos.</text>';
       return;
     }
 
     var maxU = Math.max.apply(null, muestras.map(function (h) { return h.total || 0; }));
     maxU = Math.max(maxU * 1.15, 1000);
-    var temps = (meteo && meteo.times ? meteo.times : []).map(function (iso, i) {
-      return { t: Date.parse(iso), v: (meteo.temps || [])[i] };
-    }).filter(function (x) { return Number.isFinite(x.t) && Number.isFinite(x.v) && x.t >= desde - 3600000; });
+    var temps = muestras.filter(function (m) { return Number.isFinite(m.temp); })
+      .map(function (m) { return { t: m.t, v: m.temp }; });
     var tMin = temps.length ? Math.min.apply(null, temps.map(function (x) { return x.v; })) : 10;
     var tMax = temps.length ? Math.max.apply(null, temps.map(function (x) { return x.v; })) : 35;
     if (tMax - tMin < 4) { tMax = tMin + 4; }
@@ -316,10 +331,23 @@
     s += '<text x="' + (padL - 8) + '" y="' + (ysT(minT) + 4) + '" text-anchor="end" fill="#5cb8ff" font-size="10">' + Math.round(minT) + "°</text>";
 
     var linea = function (serie, color, ancho, dash, campo) {
-      var pts = (serie || []).filter(function (x) { return Number.isFinite(campo === "temp" ? x[2] : x[1]); });
-      if (pts.length < 2) return "";
-      var d = pts.map(function (x, i) {
-        return (i ? "L" : "M") + xs(x[0]) + "," + (campo === "temp" ? ysT(x[2]) : ys(x[1]));
+      // Se ordena por hora del día y se descartan los puntos que caen fuera de la
+      // jornada: CAMMESA cierra cada serie con un punto a las 00:00 del día siguiente,
+      // que si no se filtra dibuja una raya horizontal de punta a punta.
+      var pts = (serie || [])
+        .filter(function (x) { return Number.isFinite(campo === "temp" ? x[2] : x[1]); })
+        .map(function (x) { return { f: frac(x[0]), v: campo === "temp" ? x[2] : x[1] }; })
+        .filter(function (p) { return p.f >= 0 && p.f < 0.999; })
+        .sort(function (a, b) { return a.f - b.f; });
+      var limpios = [];
+      pts.forEach(function (p) {
+        if (!limpios.length || (p.f - limpios[limpios.length - 1].f) > 0.0005) limpios.push(p);
+      });
+      if (limpios.length < 2) return "";
+      var d = limpios.map(function (p, i) {
+        var x = padL + (W - padL - padR) * p.f;
+        var y = campo === "temp" ? ysT(p.v) : ys(p.v);
+        return (i ? "L" : "M") + x + "," + y;
       }).join(" ");
       return '<path d="' + d + '" fill="none" stroke="' + color + '" stroke-width="' + ancho + '"' +
         (dash ? ' stroke-dasharray="' + dash + '"' : "") + ' stroke-linejoin="round"/>';
@@ -381,9 +409,13 @@
     $("kGen").textContent = d.demanda && d.demanda.hoy && d.demanda.hoy.length ? nf.format(d.demanda.hoy[d.demanda.hoy.length - 1][1]) : "—";
     $("kTemp").textContent = d.meteo && Number.isFinite(d.meteo.actual) ? nf1.format(d.meteo.actual) + "°" : "—";
     $("actualizado").textContent = r.at ? "ENRE: " + (r.obtenido || "") + " · actualizado " + hace(r.at) : "sin datos";
+    if (d.ufs) {
+      $("picos").textContent = " · Pico de hoy: EDESUR " + nf.format(d.ufs.picoEds || 0) + " a las " + (d.ufs.horaPicoEds || "—") +
+        " · EDENOR " + nf.format(d.ufs.picoEdn || 0) + " a las " + (d.ufs.horaPicoEdn || "—");
+    }
     pintarMapa(d.puntos || []);
     pintarDemanda(d.demanda);
-    pintarGrafico(d.hist, d.meteo);
+    pintarGrafico(d.hist, d.ufs);
     pintarTabla(d.puntos || []);
     pintarGeneracion(d.generacion);
   }
