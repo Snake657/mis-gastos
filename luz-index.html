@@ -37,6 +37,7 @@
   .leyenda{display:flex;gap:14px;flex-wrap:wrap;font-size:.78rem;color:var(--muted);margin-top:10px}
   .leyenda i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:5px}
   #grafico{width:100%;height:260px;display:block}
+  #demanda{width:100%;height:430px;display:block}
   .tabla{width:100%;border-collapse:collapse;font-size:.86rem}
   .tabla th{text-align:left;color:var(--muted);font-weight:600;font-size:.75rem;text-transform:uppercase;letter-spacing:.06em;padding:6px 8px;border-bottom:1px solid var(--line)}
   .tabla td{padding:7px 8px;border-bottom:1px solid rgba(38,49,79,.6)}
@@ -69,7 +70,7 @@
     <div class="kpi edenor"><div class="n" id="kEdenor">—</div><div class="l">EDENOR</div></div>
     <div class="kpi edesur"><div class="n" id="kEdesur">—</div><div class="l">EDESUR</div></div>
     <div class="kpi"><div class="n" id="kEventos">—</div><div class="l">cortes activos</div></div>
-    <div class="kpi"><div class="n" id="kGen">—</div><div class="l">MW generación</div></div>
+    <div class="kpi"><div class="n" id="kGen">—</div><div class="l">MW demanda</div></div>
     <div class="kpi"><div class="n" id="kTemp">—</div><div class="l">temperatura</div></div>
   </div>
 
@@ -80,6 +81,17 @@
       <span><i style="background:var(--edenor)"></i>EDENOR</span>
       <span><i style="background:var(--edesur)"></i>EDESUR</span>
       <span>El tamaño del círculo es la cantidad de usuarios afectados</span>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Demanda del sistema <small>CAMMESA · MW por hora · hoy vs. ayer vs. semana anterior</small></h2>
+    <svg id="demanda" viewBox="0 0 900 430" preserveAspectRatio="none" role="img" aria-label="Demanda eléctrica del SADI por hora"></svg>
+    <div class="leyenda">
+      <span><i style="background:#ff5c5c;border-radius:2px"></i>Hoy</span>
+      <span><i style="background:#3ddc97;border-radius:2px"></i>Ayer</span>
+      <span><i style="background:#5cb8ff;border-radius:2px"></i>Semana anterior</span>
+      <span>Abajo, la temperatura de cada jornada</span>
     </div>
   </div>
 
@@ -129,9 +141,9 @@
   function iniciarMapa() {
     if (mapa) return mapa;
     mapa = L.map("mapa", { zoomControl: true, attributionControl: true }).setView([-34.63, -58.5], 10);
-    L.tileLayer("https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png", {
-      maxZoom: 18, subdomains: "abcd",
-      attribution: '&copy; OpenStreetMap &copy; CARTO'
+    L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      maxZoom: 19,
+      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>'
     }).addTo(mapa);
     capa = L.layerGroup().addTo(mapa);
     return mapa;
@@ -255,6 +267,75 @@
     }).join("");
   }
 
+  // ---------- demanda del sistema (CAMMESA) ----------
+  function inicioDiaBA(ms) {
+    var b = new Date(ms - 3 * 3600 * 1000);
+    return Date.UTC(b.getUTCFullYear(), b.getUTCMonth(), b.getUTCDate(), 3, 0, 0);
+  }
+
+  function pintarDemanda(dem) {
+    var svg = $("demanda");
+    if (!dem || !dem.hoy || dem.hoy.length < 3) {
+      svg.innerHTML = '<text x="450" y="200" text-anchor="middle" fill="#93a1bd" font-size="13">Sin datos de demanda todavía.</text>';
+      return;
+    }
+    var ult = dem.hoy[dem.hoy.length - 1][0];
+    var W = 900, H = 430, topH = 290, botT = 320, botH = 90;
+    var padL = 58, padR = 16, padT = 14;
+    var frac = function (t) { return (t - inicioDiaBA(t)) / 86400000; };
+    var xs = function (t) { return padL + (W - padL - padR) * frac(t); };
+
+    var todas = [].concat(dem.semana || [], dem.ayer || [], dem.hoy || []);
+    var vals = todas.map(function (x) { return x[1]; }).filter(Number.isFinite);
+    var minY = Math.min.apply(null, vals), maxY = Math.max.apply(null, vals);
+    var margen = (maxY - minY) * 0.1 || 500;
+    minY = Math.floor((minY - margen) / 1000) * 1000;
+    maxY = Math.ceil((maxY + margen) / 1000) * 1000;
+    var ys = function (v) { return topH - (topH - padT) * ((v - minY) / (maxY - minY)); };
+
+    var temps = todas.map(function (x) { return x[2]; }).filter(Number.isFinite);
+    var minT = temps.length ? Math.min.apply(null, temps) : 10;
+    var maxT = temps.length ? Math.max.apply(null, temps) : 30;
+    var ysT = function (v) { return botT + botH - botH * ((v - minT) / Math.max(1, maxT - minT)); };
+
+    var s = "";
+    for (var k = 0; k <= 5; k++) {
+      var v = minY + (maxY - minY) * k / 5, y = ys(v);
+      s += '<line x1="' + padL + '" y1="' + y + '" x2="' + (W - padR) + '" y2="' + y + '" stroke="#26314f" stroke-dasharray="' + (k ? "3 5" : "0") + '"/>';
+      s += '<text x="' + (padL - 8) + '" y="' + (y + 4) + '" text-anchor="end" fill="#93a1bd" font-size="10">' + nf.format(v) + "</text>";
+    }
+    for (var h = 0; h <= 24; h += 2) {
+      var x = padL + (W - padL - padR) * (h / 24);
+      s += '<line x1="' + x + '" y1="' + padT + '" x2="' + x + '" y2="' + topH + '" stroke="#1d2743"/>';
+      s += '<line x1="' + x + '" y1="' + botT + '" x2="' + x + '" y2="' + (botT + botH) + '" stroke="#1d2743"/>';
+      s += '<text x="' + x + '" y="' + (H - 6) + '" text-anchor="middle" fill="#5b6b8c" font-size="10">' + String(h).padStart(2, "0") + "h</text>";
+    }
+    s += '<text x="' + (padL - 8) + '" y="' + (ysT(maxT) + 4) + '" text-anchor="end" fill="#5cb8ff" font-size="10">' + Math.round(maxT) + "°</text>";
+    s += '<text x="' + (padL - 8) + '" y="' + (ysT(minT) + 4) + '" text-anchor="end" fill="#5cb8ff" font-size="10">' + Math.round(minT) + "°</text>";
+
+    var linea = function (serie, color, ancho, dash, campo) {
+      var pts = (serie || []).filter(function (x) { return Number.isFinite(campo === "temp" ? x[2] : x[1]); });
+      if (pts.length < 2) return "";
+      var d = pts.map(function (x, i) {
+        return (i ? "L" : "M") + xs(x[0]) + "," + (campo === "temp" ? ysT(x[2]) : ys(x[1]));
+      }).join(" ");
+      return '<path d="' + d + '" fill="none" stroke="' + color + '" stroke-width="' + ancho + '"' +
+        (dash ? ' stroke-dasharray="' + dash + '"' : "") + ' stroke-linejoin="round"/>';
+    };
+    s += linea(dem.semana, "#5cb8ff", 1.6);
+    s += linea(dem.ayer, "#3ddc97", 1.6);
+    s += linea(dem.hoy, "#ff5c5c", 2.2);
+    s += linea(dem.semana, "#5cb8ff", 1.2, "3 3", "temp");
+    s += linea(dem.ayer, "#3ddc97", 1.2, "3 3", "temp");
+    s += linea(dem.hoy, "#ff5c5c", 1.6, "", "temp");
+
+    var ultimo = dem.hoy[dem.hoy.length - 1];
+    s += '<circle cx="' + xs(ultimo[0]) + '" cy="' + ys(ultimo[1]) + '" r="4" fill="#ff5c5c" stroke="#0b1020" stroke-width="1.5"/>' +
+      '<text x="' + (xs(ultimo[0]) - 8) + '" y="' + (ys(ultimo[1]) - 10) + '" text-anchor="end" fill="#ff8a8a" font-size="11">' +
+      nf.format(ultimo[1]) + " MW</text>";
+    svg.innerHTML = s;
+  }
+
   // ---------- generación ----------
   function pintarGeneracion(g) {
     if (!g) { $("mix").innerHTML = '<p class="vacio">Sin datos de generación.</p>'; return; }
@@ -295,10 +376,11 @@
     $("kEdenor").textContent = nf.format(r.edenor || 0);
     $("kEdesur").textContent = nf.format(r.edesur || 0);
     $("kEventos").textContent = nf.format((d.puntos || []).length);
-    $("kGen").textContent = d.generacion ? nf.format(d.generacion.sumTotal) : "—";
+    $("kGen").textContent = d.demanda && d.demanda.hoy && d.demanda.hoy.length ? nf.format(d.demanda.hoy[d.demanda.hoy.length - 1][1]) : "—";
     $("kTemp").textContent = d.meteo && Number.isFinite(d.meteo.actual) ? nf1.format(d.meteo.actual) + "°" : "—";
     $("actualizado").textContent = r.at ? "ENRE: " + (r.obtenido || "") + " · actualizado " + hace(r.at) : "sin datos";
     pintarMapa(d.puntos || []);
+    pintarDemanda(d.demanda);
     pintarGrafico(d.hist, d.meteo);
     pintarTabla(d.puntos || []);
     pintarGeneracion(d.generacion);
