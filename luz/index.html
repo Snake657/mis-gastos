@@ -107,7 +107,7 @@
 
   <div class="grid2">
     <div class="card">
-      <h2>Por barrio / partido <small>usuarios afectados</small></h2>
+      <h2>Por barrio / partido <small><span id="sumaMapa">—</span></small></h2>
       <table class="tabla" id="tabla">
         <thead><tr><th>Partido</th><th>Cortes</th><th class="num">Usuarios</th></tr></thead>
         <tbody id="tablaBody"><tr><td colspan="3" class="vacio">Cargando…</td></tr></tbody>
@@ -274,6 +274,8 @@
     });
     var filas = Object.keys(por).map(function (k) { return { partido: k, ...por[k] }; })
       .sort(function (a, b) { return b.usuarios - a.usuarios; }).slice(0, 14);
+    var totalPuntos = (puntos || []).reduce(function (a, p) { return a + (p.usuarios || 0); }, 0);
+    $("sumaMapa").textContent = "mapa del ENRE: " + nf.format(totalPuntos) + " usuarios en " + (puntos || []).length + " cortes";
     if (!filas.length) { $("tablaBody").innerHTML = '<tr><td colspan="3" class="vacio">Sin cortes para mostrar.</td></tr>'; return; }
     $("tablaBody").innerHTML = filas.map(function (f) {
       var tags = Object.keys(f.empresas).map(function (e) {
@@ -399,6 +401,17 @@
     return "hace " + Math.round(min / 60) + " h";
   }
 
+  // Antigüedad del dato según la hora que informa el ENRE ("20:30 hs"),
+  // no según cuándo lo bajamos nosotros.
+  function edadDato(obtenido) {
+    var m = /(\d{1,2}):(\d{2})/.exec(obtenido || "");
+    if (!m) return null;
+    var b = new Date(Date.now() - 3 * 3600 * 1000);
+    var t = Date.UTC(b.getUTCFullYear(), b.getUTCMonth(), b.getUTCDate(), +m[1], +m[2]) + 3 * 3600 * 1000;
+    if (t > Date.now() + 5 * 60000) t -= 86400000;
+    return Math.max(0, Math.round((Date.now() - t) / 60000));
+  }
+
   function pintar(d) {
     var r = d.resumen || {};
     var total = (r.edenor || 0) + (r.edesur || 0);
@@ -408,7 +421,9 @@
     $("kEventos").textContent = nf.format((d.puntos || []).length);
     $("kGen").textContent = d.demanda && d.demanda.hoy && d.demanda.hoy.length ? nf.format(d.demanda.hoy[d.demanda.hoy.length - 1][1]) : "—";
     $("kTemp").textContent = d.meteo && Number.isFinite(d.meteo.actual) ? nf1.format(d.meteo.actual) + "°" : "—";
-    $("actualizado").textContent = r.at ? "ENRE: " + (r.obtenido || "") + " · actualizado " + hace(r.at) : "sin datos";
+    $("actualizado").textContent = r.obtenido
+      ? "ENRE " + r.obtenido + (function () { var e = edadDato(r.obtenido); return e === null ? "" : " · hace " + (e < 1 ? "menos de 1" : e) + " min"; })()
+      : "sin datos";
     if (d.ufs) {
       $("picos").textContent = " · Pico de hoy: EDESUR " + nf.format(d.ufs.picoEds || 0) + " a las " + (d.ufs.horaPicoEds || "—") +
         " · EDENOR " + nf.format(d.ufs.picoEdn || 0) + " a las " + (d.ufs.horaPicoEdn || "—");
@@ -432,7 +447,8 @@
   }
 
   cargar();
-  setInterval(cargar, 60000);
+  setInterval(cargar, 20000);
+  document.addEventListener("visibilitychange", function () { if (!document.hidden) cargar(); });
 })();
 </script>
 </body>
