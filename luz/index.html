@@ -107,7 +107,7 @@
 
   <div class="grid2">
     <div class="card">
-      <h2>Por partido <small>usuarios afectados</small></h2>
+      <h2>Por barrio / partido <small>usuarios afectados</small></h2>
       <table class="tabla" id="tabla">
         <thead><tr><th>Partido</th><th>Cortes</th><th class="num">Usuarios</th></tr></thead>
         <tbody id="tablaBody"><tr><td colspan="3" class="vacio">Cargando…</td></tr></tbody>
@@ -160,7 +160,8 @@
         radius: r, color: color, weight: 1.5, opacity: .95,
         fillColor: color, fillOpacity: .38
       }).bindPopup(
-        "<b>" + esc(p.partido) + (p.localidad && p.localidad !== "S/D" ? " · " + esc(p.localidad) : "") + "</b><br>" +
+        "<b>" + esc(p.zona || p.partido) + (p.zona && p.partido && p.zona !== p.partido ? " · " + esc(p.partido) : "") + "</b><br>" +
+        (p.localidad && p.localidad !== p.zona && p.localidad !== "S/D" ? esc(p.localidad) + "<br>" : "") +
         p.empresa + " · " + (p.tipo === "MTAT" ? "media/alta tensión" : "baja tensión") + "<br>" +
         "Usuarios afectados: <b>" + nf.format(p.usuarios || 0) + "</b>"
       ).addTo(capa);
@@ -249,7 +250,7 @@
   function pintarTabla(puntos) {
     var por = {};
     (puntos || []).forEach(function (p) {
-      var k = p.partido || "S/D";
+      var k = p.zona || p.partido || "S/D";
       por[k] = por[k] || { usuarios: 0, cortes: 0, empresas: {} };
       por[k].usuarios += p.usuarios || 0;
       por[k].cortes += 1;
