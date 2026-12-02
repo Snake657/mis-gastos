@@ -1,0 +1,23 @@
+# canuto-luz — monitor de cortes de luz y generación
+#
+# Deploy:
+#   npx wrangler deploy
+#   npx wrangler secret put PANEL_TOKEN
+#   npx wrangler secret put TELEGRAM_TOKEN
+#   npx wrangler secret put TELEGRAM_CHAT
+
+name = "canuto-luz"
+main = "src/index.js"
+compatibility_date = "2025-09-01"
+workers_dev = true
+
+[observability]
+enabled = true
+
+# Cada minuto: baja ENRE + CAMMESA, guarda histórico y evalúa alertas.
+[triggers]
+crons = ["* * * * *"]
+
+[[kv_namespaces]]
+binding = "LUZ"
+id = "6061b6df629e443394ff7327c2c7c408"
