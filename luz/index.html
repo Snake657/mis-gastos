@@ -163,7 +163,8 @@
         "<b>" + esc(p.zona || p.partido) + (p.zona && p.partido && p.zona !== p.partido ? " · " + esc(p.partido) : "") + "</b><br>" +
         (p.localidad && p.localidad !== p.zona && p.localidad !== "S/D" ? esc(p.localidad) + "<br>" : "") +
         p.empresa + " · " + (p.tipo === "MTAT" ? "media/alta tensión" : "baja tensión") + "<br>" +
-        "Usuarios afectados: <b>" + nf.format(p.usuarios || 0) + "</b>"
+        "Usuarios afectados: <b>" + nf.format(p.usuarios || 0) + "</b>" +
+        (p.geo ? "<br><i style='color:#93a1bd;font-size:.72rem'>Ubicación estimada por coordenadas</i>" : "")
       ).addTo(capa);
     });
     if (conDatos.length) mapa.fitBounds(L.latLngBounds(conDatos.map(function (p) { return [p.lat, p.lng]; })).pad(0.15));
