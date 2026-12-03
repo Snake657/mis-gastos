@@ -36,7 +36,7 @@
   .leaflet-container{background:#0e1526;font-family:inherit}
   .leyenda{display:flex;gap:14px;flex-wrap:wrap;font-size:.78rem;color:var(--muted);margin-top:10px}
   .leyenda i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:5px}
-  #grafico{width:100%;height:260px;display:block}
+  #grafico{width:100%;height:260px;display:block;cursor:crosshair;touch-action:pan-y}
   #demanda{width:100%;height:430px;display:block;cursor:crosshair;touch-action:pan-y}
   .chart-tip{position:absolute;pointer-events:none;background:#0b1226;border:1px solid #33436b;border-radius:10px;
              padding:8px 10px;font-size:.78rem;line-height:1.45;color:#e6ecf7;box-shadow:0 8px 22px rgba(0,0,0,.45);
@@ -71,6 +71,12 @@
   .reg-vacio{color:var(--muted);font-size:.85rem;padding:10px 0}
   .reg-dia-linea{font-size:.82rem;color:#c3cee2;padding:7px 0;border-top:1px solid rgba(38,49,79,.5);margin-top:10px}
   .reg-dia-linea b{color:var(--txt)}
+  .reg-detalle{margin-top:12px}
+  .reg-detalle summary{cursor:pointer;font-size:.82rem;color:#7fb2ff;padding:6px 0;list-style:none}
+  .reg-detalle summary::-webkit-details-marker{display:none}
+  .reg-detalle summary::before{content:"▸ ";color:var(--muted)}
+  .reg-detalle[open] summary::before{content:"▾ "}
+  .reg-detalle .tabla{margin-top:8px}
   .tabla td.activo{color:var(--hot);font-weight:600}
   @media(max-width:600px){.reg-item{grid-template-columns:46px 1fr auto;gap:8px;font-size:.8rem}.reg-item .dur{display:none}}
   .resumen{background:linear-gradient(180deg,var(--panel2),var(--panel));border:1px solid var(--line);
@@ -150,7 +156,10 @@
 
   <div class="card">
     <h2>Las últimas 24 horas <small>ENRE · usuarios fuera de servicio · temperatura</small></h2>
-    <svg id="grafico" viewBox="0 0 900 260" preserveAspectRatio="none" role="img" aria-label="Evolución de cortes y temperatura"></svg>
+    <div class="chart-wrap" id="cortesWrap" style="position:relative">
+      <svg id="grafico" viewBox="0 0 900 260" preserveAspectRatio="none" role="img" aria-label="Evolución de cortes y temperatura"></svg>
+      <div class="chart-tip" id="cortesTip"></div>
+    </div>
     <div class="leyenda">
       <span><i style="background:var(--hot);border-radius:2px"></i>usuarios sin luz</span>
       <span><i style="background:var(--cold);border-radius:2px"></i>temperatura (°C)</span>
@@ -325,7 +334,71 @@
       s += '<circle cx="' + xs(m.t) + '" cy="' + ys(m.total || 0) + '" r="3.5" fill="#ffd166" stroke="#0b1020" stroke-width="1"/>';
     });
 
+    s += '<g id="cruzC" opacity="0">' +
+      '<line id="cruzCLinea" x1="0" y1="' + pad.t + '" x2="0" y2="' + (H - pad.b) + '" stroke="#ffd166" stroke-width="1" stroke-dasharray="3 3"/>' +
+      '<circle id="cruzCPunto" cx="0" cy="0" r="4" fill="#ffd166" stroke="#0b1020" stroke-width="1.5"/>' +
+      "</g>";
     svg.innerHTML = s;
+    cortesDatos = { muestras: muestras, serie: (ufs && ufs.serie) || [], desde: desde, ahora: ahora, maxU: maxU };
+  }
+
+  var cortesDatos = null;
+
+  function moverCruzCortes(ev) {
+    var svg = $("grafico");
+    if (!cortesDatos || !cortesDatos.muestras || cortesDatos.muestras.length < 2) return;
+    var rect = svg.getBoundingClientRect();
+    if (!rect.width) return;
+    var clienteX = ev.touches && ev.touches[0] ? ev.touches[0].clientX : ev.clientX;
+    var xSvg = (clienteX - rect.left) / rect.width * 900;
+    var d = cortesDatos;
+    var padL = 46, padR = 44, W = 900, H = 260, padB = 26, top = 14;
+    if (xSvg < padL || xSvg > W - padR) { ocultarCruzCortes(); return; }
+    var t = d.desde + (xSvg - padL) / (W - padL - padR) * (d.ahora - d.desde);
+    var mejor = null, mejorD = 1e9;
+    d.muestras.forEach(function (m) {
+      var dif = Math.abs(m.t - t);
+      if (dif < mejorD) { mejorD = dif; mejor = m; }
+    });
+    if (!mejor) return;
+    var xm = padL + (W - padL - padR) * ((mejor.t - d.desde) / (d.ahora - d.desde));
+    var ym = H - padB - (H - padB - top) * ((mejor.total || 0) / d.maxU);
+    var cruz = $("cruzC");
+    if (!cruz) return;
+    cruz.setAttribute("opacity", "1");
+    $("cruzCLinea").setAttribute("x1", xm);
+    $("cruzCLinea").setAttribute("x2", xm);
+    $("cruzCPunto").setAttribute("cx", xm);
+    $("cruzCPunto").setAttribute("cy", ym);
+
+    var sf = (d.serie || []).reduce(function (acc, x) {
+      if (Math.abs(x[0] - mejor.t) < 150000) return x;
+      return acc;
+    }, null);
+    var hh = new Date(mejor.t - 3 * 3600 * 1000).toISOString().slice(11, 16);
+    var tip = $("cortesTip");
+    var html = "<b>" + hh + "</b>" +
+      '<div class="fila"><span>Total</span><span>' + nf.format(mejor.total || 0) + "</span></div>";
+    if (sf) {
+      html += '<div class="fila"><span>EDENOR</span><span>' + nf.format(sf[2] || 0) + "</span></div>" +
+        '<div class="fila"><span>EDESUR</span><span>' + nf.format(sf[1] || 0) + "</span></div>";
+    }
+    if (Number.isFinite(mejor.temp)) html += '<div class="fila"><span>Temp.</span><span>' + nf1.format(mejor.temp) + "°</span></div>";
+    tip.innerHTML = html;
+    tip.style.display = "block";
+    var wrap = $("cortesWrap").getBoundingClientRect();
+    var w = tip.offsetWidth || 130;
+    var left = clienteX - wrap.left + 14;
+    if (left + w > wrap.width - 4) left = clienteX - wrap.left - w - 14;
+    tip.style.left = Math.max(4, left) + "px";
+    tip.style.top = Math.max(4, ym * (rect.height / 260) - 8) + "px";
+  }
+
+  function ocultarCruzCortes() {
+    var cruz = $("cruzC");
+    if (cruz) cruz.setAttribute("opacity", "0");
+    var tip = $("cortesTip");
+    if (tip) tip.style.display = "none";
   }
 
   // ---------- tabla ----------
@@ -485,12 +558,24 @@
 
     var ayer = puntoCerca(demandaDatos.ayer, f);
     var sem = puntoCerca(demandaDatos.semana, f);
+    // la temperatura viene sólo en algunos puntos: se toma la más cercana
+    var tempP = p[2];
+    if (!Number.isFinite(tempP)) {
+      var mejorT = null, mejorDT = 1e9;
+      demandaDatos.hoy.forEach(function (x) {
+        if (!Number.isFinite(x[2])) return;
+        var dif = Math.abs(x[0] - p[0]);
+        if (dif < mejorDT) { mejorDT = dif; mejorT = x[2]; }
+      });
+      if (mejorDT < 45 * 60000) tempP = mejorT;
+    }
     var hh = new Date(p[0] - 3 * 3600 * 1000).toISOString().slice(11, 16);
     var tip = $("demandaTip");
     tip.innerHTML = "<b>" + hh + "</b>" +
       '<div class="fila"><span>Hoy</span><span>' + nf.format(p[1]) + " MW</span></div>" +
       (ayer ? '<div class="fila"><span>Ayer</span><span>' + nf.format(ayer[1]) + " MW</span></div>" : "") +
-      (sem ? '<div class="fila"><span>Sem. ant.</span><span>' + nf.format(sem[1]) + " MW</span></div>" : "");
+      (sem ? '<div class="fila"><span>Sem. ant.</span><span>' + nf.format(sem[1]) + " MW</span></div>" : "") +
+      (Number.isFinite(tempP) ? '<div class="fila"><span>Temp.</span><span>' + nf1.format(tempP) + "°</span></div>" : "");
     tip.style.display = "block";
     var wrap = $("demandaWrap").getBoundingClientRect();
     var w = tip.offsetWidth || 130;
@@ -603,6 +688,21 @@
         esc(d.zona) + " con " + nf.format(d.max) + (d.dur > 60000 ? " (" + duracion(d.dur) + ")" : "") + "</div>";
     });
     if (!dias.length) html += '<div class="reg-vacio">Todavía no hay cortes terminados registrados.</div>';
+
+    // Detalle de los cortes ya resueltos (replegable, para no ocupar lugar)
+    if (terminados.length) {
+      var lista = terminados.slice().sort(function (a, b) { return b.desde - a.desde; }).slice(0, 30);
+      html += '<details class="reg-detalle"><summary>Ver los ' + nf.format(terminados.length) + ' cortes terminados</summary>' +
+        '<table class="tabla"><thead><tr><th>Zona</th><th>Inicio</th><th class="num">Duró</th><th class="num">Usuarios</th></tr></thead><tbody>';
+      lista.forEach(function (e) {
+        var empresa = e.empresa === "EDENOR" ? "edn" : "eds";
+        html += "<tr><td>" + esc(e.zona || e.partido || "S/D") +
+          (e.empresa ? ' <span class="tag ' + empresa + '">' + esc(e.empresa) + "</span>" : "") +
+          "</td><td>" + cuando(e.desde) + '</td><td class="num">' + duracion((e.hasta || e.desde) - e.desde) +
+          '</td><td class="num">' + nf.format(e.usuarios || 0) + "</td></tr>";
+      });
+      html += "</tbody></table></details>";
+    }
 
     caja.innerHTML = html;
     $("regSub").textContent = "Activos: " + nf.format(activos.length) + " en " + Object.keys(grupos).length +
@@ -719,6 +819,15 @@
     svgDem.addEventListener("touchstart", moverCruz, { passive: true });
     svgDem.addEventListener("touchmove", moverCruz, { passive: true });
     svgDem.addEventListener("touchend", ocultarCruz);
+  }
+
+  var svgCor = document.getElementById("grafico");
+  if (svgCor) {
+    svgCor.addEventListener("mousemove", moverCruzCortes);
+    svgCor.addEventListener("mouseleave", ocultarCruzCortes);
+    svgCor.addEventListener("touchstart", moverCruzCortes, { passive: true });
+    svgCor.addEventListener("touchmove", moverCruzCortes, { passive: true });
+    svgCor.addEventListener("touchend", ocultarCruzCortes);
   }
 })();
 </script>
