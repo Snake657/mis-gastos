@@ -53,6 +53,16 @@
   footer{color:var(--muted);font-size:.78rem;margin-top:28px;border-top:1px solid var(--line);padding-top:14px}
   footer a{color:#7fb2ff}
   .vacio{color:var(--muted);font-size:.85rem;padding:18px;text-align:center}
+  .reg-dia{font-size:.72rem;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);margin:14px 0 6px;font-weight:700}
+  .reg-dia:first-child{margin-top:0}
+  .reg-item{display:grid;grid-template-columns:52px 1fr auto 78px;gap:10px;align-items:baseline;padding:7px 0;border-bottom:1px solid rgba(38,49,79,.55);font-size:.86rem}
+  .reg-item .hora{color:var(--muted);font-variant-numeric:tabular-nums}
+  .reg-item .zona{font-weight:600}
+  .reg-item .u{text-align:right;font-variant-numeric:tabular-nums;font-weight:700}
+  .reg-item .dur{color:var(--muted);font-size:.75rem;text-align:right}
+  .reg-item.activo .dur{color:var(--hot);font-weight:600}
+  .reg-vacio{color:var(--muted);font-size:.85rem;padding:10px 0}
+  @media(max-width:600px){.reg-item{grid-template-columns:46px 1fr auto;gap:8px;font-size:.8rem}.reg-item .dur{display:none}}
   .resumen{background:linear-gradient(180deg,var(--panel2),var(--panel));border:1px solid var(--line);
            border-left:5px solid var(--muted);border-radius:16px;padding:16px 18px;margin:18px 0 0}
   .resumen .r-estado{font-size:.76rem;letter-spacing:.1em;text-transform:uppercase;font-weight:700;color:var(--muted)}
@@ -133,6 +143,14 @@
       <span><i style="background:var(--cold);border-radius:2px"></i>temperatura (°C)</span>
       <span><i style="background:var(--acc);border-radius:50%"></i>corte nuevo</span>
     </div>
+  </div>
+
+  <div class="card">
+    <h2>Registro de eventos <small id="regSub">—</small></h2>
+    <div class="fila-filtros">
+      <label class="chip"><input type="checkbox" id="soloGrandes"> Sólo los grandes (+500 usuarios)</label>
+    </div>
+    <div id="registro"></div>
   </div>
 
   <div class="grid2">
@@ -406,6 +424,59 @@
     svg.innerHTML = s;
   }
 
+  // ---------- registro de eventos ----------
+  var ultimoRegistro = null;
+
+  function duracion(ms) {
+    var m = Math.round(ms / 60000);
+    if (m < 1) return "menos de 1 min";
+    if (m < 60) return m + " min";
+    var h = Math.floor(m / 60), r = m % 60;
+    return h + " h" + (r ? " " + r : "");
+  }
+
+  function pintarRegistro(reg) {
+    if (reg) ultimoRegistro = reg;
+    var caja = $("registro");
+    var datos = ultimoRegistro;
+    if (!datos) { caja.innerHTML = '<div class="reg-vacio">Cargando…</div>'; return; }
+    var soloGrandes = $("soloGrandes").checked;
+    var items = [].concat(datos.activos || [], datos.terminados || []);
+    items.sort(function (a, b) { return b.desde - a.desde; });
+    if (soloGrandes) items = items.filter(function (e) { return (e.usuarios || 0) >= 500; });
+    items = items.slice(0, 60);
+    if (!items.length) {
+      caja.innerHTML = '<div class="reg-vacio">' + (soloGrandes
+        ? "No hubo eventos de más de 500 usuarios."
+        : "Todavía no hay eventos registrados. Los cortes se guardan cuando dejan de figurar en el mapa del ENRE.") + "</div>";
+      $("regSub").textContent = "—";
+      return;
+    }
+    var html = "", dia = "";
+    var hoyBA = new Date(Date.now() - 3 * 3600 * 1000).toISOString().slice(0, 10);
+    var ayerBA = new Date(Date.now() - 27 * 3600 * 1000).toISOString().slice(0, 10);
+    items.forEach(function (e) {
+      var d = new Date(e.desde - 3 * 3600 * 1000);
+      var clave = d.toISOString().slice(0, 10);
+      if (clave !== dia) {
+        dia = clave;
+        var etq = clave === hoyBA ? "Hoy" : clave === ayerBA ? "Ayer" : clave.split("-").reverse().join("/");
+        html += '<div class="reg-dia">' + etq + "</div>";
+      }
+      var hora = d.toISOString().slice(11, 16);
+      var dur = e.activo ? "sigue" : duracion((e.hasta || e.desde) - e.desde);
+      var empresa = e.empresa === "EDENOR" ? "edn" : "eds";
+      html += '<div class="reg-item' + (e.activo ? " activo" : "") + '">' +
+        '<span class="hora">' + hora + "</span>" +
+        '<span class="zona">' + esc(e.zona || e.partido || "S/D") +
+        ' <span class="tag ' + empresa + '">' + esc(e.empresa || "") + "</span></span>" +
+        '<span class="u">' + nf.format(e.usuarios || 0) + "</span>" +
+        '<span class="dur">' + dur + "</span></div>";
+    });
+    caja.innerHTML = html;
+    $("regSub").textContent = items.length + " eventos · horarios del ENRE";
+  }
+
   // ---------- generación ----------
   function pintarGeneracion(g) {
     if (!g) { $("mix").innerHTML = '<p class="vacio">Sin datos de generación.</p>'; return; }
@@ -427,8 +498,15 @@
         '<span class="num" style="font-variant-numeric:tabular-nums">' + nf.format(x[1]) + " MW · " + Math.round(100 * x[1] / total) + "%</span></div>";
     }).join("");
     $("mix").innerHTML = barra + detalle;
-    $("genNota").textContent = "Total " + nf.format(total) + " MW · dato de las " + (g.fecha ? new Date(g.fecha).toLocaleTimeString("es-AR", { hour: "2-digit", minute: "2-digit" }) : "—");
-    $("genHora").textContent = g.fecha ? "actualizado " + hace(Date.parse(g.fecha)) : "";
+    var edad = g.at ? Math.round((Date.now() - g.at) / 60000) : null;
+    var hora = g.fecha ? new Date(g.fecha).toLocaleTimeString("es-AR", { hour: "2-digit", minute: "2-digit" }) : "—";
+    if (edad !== null && edad > 15) {
+      $("genNota").innerHTML = '<b style="color:#fbbf24">CAMMESA no está publicando generación completa</b> · último dato válido de las ' + hora + " (hace " + edad + " min)";
+      $("genHora").textContent = "dato con " + edad + " min";
+    } else {
+      $("genNota").textContent = "Total " + nf.format(total) + " MW · dato de las " + hora;
+      $("genHora").textContent = g.fecha ? "actualizado " + hace(Date.parse(g.fecha)) : "";
+    }
   }
 
   function hace(ms) {
@@ -482,6 +560,7 @@
     pintarDemanda(d.demanda);
     pintarGrafico(d.hist, d.ufs);
     pintarTabla(d.puntos || []);
+    pintarRegistro(d.registro);
     pintarGeneracion(d.generacion);
   }
 
@@ -499,6 +578,7 @@
   cargar();
   setInterval(cargar, 20000);
   document.addEventListener("visibilitychange", function () { if (!document.hidden) cargar(); });
+  document.getElementById("soloGrandes").addEventListener("change", function () { pintarRegistro(); });
 })();
 </script>
 </body>
