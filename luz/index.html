@@ -62,6 +62,9 @@
   .reg-item .dur{color:var(--muted);font-size:.75rem;text-align:right}
   .reg-item.activo .dur{color:var(--hot);font-weight:600}
   .reg-vacio{color:var(--muted);font-size:.85rem;padding:10px 0}
+  .reg-dia-linea{font-size:.82rem;color:#c3cee2;padding:7px 0;border-top:1px solid rgba(38,49,79,.5);margin-top:10px}
+  .reg-dia-linea b{color:var(--txt)}
+  .tabla td.activo{color:var(--hot);font-weight:600}
   @media(max-width:600px){.reg-item{grid-template-columns:46px 1fr auto;gap:8px;font-size:.8rem}.reg-item .dur{display:none}}
   .resumen{background:linear-gradient(180deg,var(--panel2),var(--panel));border:1px solid var(--line);
            border-left:5px solid var(--muted);border-radius:16px;padding:16px 18px;margin:18px 0 0}
@@ -442,9 +445,7 @@
     if (!datos) { caja.innerHTML = '<div class="reg-vacio">Cargando…</div>'; return; }
     var soloGrandes = $("soloGrandes").checked;
     var items = [].concat(datos.activos || [], datos.terminados || []);
-    items.sort(function (a, b) { return b.desde - a.desde; });
     if (soloGrandes) items = items.filter(function (e) { return (e.usuarios || 0) >= 500; });
-    items = items.slice(0, 60);
     if (!items.length) {
       caja.innerHTML = '<div class="reg-vacio">' + (soloGrandes
         ? "No hubo eventos de más de 500 usuarios."
@@ -452,29 +453,68 @@
       $("regSub").textContent = "—";
       return;
     }
-    var html = "", dia = "";
-    var hoyBA = new Date(Date.now() - 3 * 3600 * 1000).toISOString().slice(0, 10);
-    var ayerBA = new Date(Date.now() - 27 * 3600 * 1000).toISOString().slice(0, 10);
-    items.forEach(function (e) {
-      var d = new Date(e.desde - 3 * 3600 * 1000);
-      var clave = d.toISOString().slice(0, 10);
-      if (clave !== dia) {
-        dia = clave;
-        var etq = clave === hoyBA ? "Hoy" : clave === ayerBA ? "Ayer" : clave.split("-").reverse().join("/");
-        html += '<div class="reg-dia">' + etq + "</div>";
-      }
-      var hora = d.toISOString().slice(11, 16);
-      var dur = e.activo ? "sigue" : duracion((e.hasta || e.desde) - e.desde);
-      var empresa = e.empresa === "EDENOR" ? "edn" : "eds";
-      html += '<div class="reg-item' + (e.activo ? " activo" : "") + '">' +
-        '<span class="hora">' + hora + "</span>" +
-        '<span class="zona">' + esc(e.zona || e.partido || "S/D") +
-        ' <span class="tag ' + empresa + '">' + esc(e.empresa || "") + "</span></span>" +
-        '<span class="u">' + nf.format(e.usuarios || 0) + "</span>" +
-        '<span class="dur">' + dur + "</span></div>";
+    var fecha = function (ms) { return new Date(ms - 3 * 3600 * 1000).toISOString().slice(0, 10); };
+    var hoyBA = fecha(Date.now());
+    var ayerBA = fecha(Date.now() - 86400000);
+
+    var deHoy = items.filter(function (e) { return fecha(e.desde) === hoyBA; });
+    var previos = items.filter(function (e) { return fecha(e.desde) !== hoyBA; });
+
+    // Hoy: una fila por zona (junta los cortes chicos repetidos)
+    var grupos = {};
+    deHoy.forEach(function (e) {
+      var zona = e.zona || e.partido || "S/D";
+      var k = zona + "|" + (e.empresa || "");
+      var g = grupos[k] || (grupos[k] = { zona: zona, empresa: e.empresa || "", cortes: 0, max: 0, desde: e.desde, hasta: null, activo: false });
+      g.cortes++;
+      g.max = Math.max(g.max, e.usuarios || 0);
+      g.desde = Math.min(g.desde, e.desde);
+      if (e.activo) g.activo = true;
+      if (e.hasta) g.hasta = Math.max(g.hasta || 0, e.hasta);
     });
+    var filas = Object.keys(grupos).map(function (k) { return grupos[k]; })
+      .sort(function (a, b) { return b.max - a.max; });
+
+    var html = "";
+    if (filas.length) {
+      html += '<table class="tabla"><thead><tr><th>Zona</th><th class="num">Cortes</th><th class="num">Usuarios</th><th>Horario</th></tr></thead><tbody>';
+      filas.slice(0, 10).forEach(function (g) {
+        var hora = new Date(g.desde - 3 * 3600 * 1000).toISOString().slice(11, 16);
+        var fin = g.activo ? "sigue" : (g.hasta ? new Date(g.hasta - 3 * 3600 * 1000).toISOString().slice(11, 16) : hora);
+        var ventana = fin === hora ? hora : hora + " → " + fin;
+        var empresa = g.empresa === "EDENOR" ? "edn" : "eds";
+        html += "<tr><td>" + esc(g.zona) +
+          (g.empresa ? ' <span class="tag ' + empresa + '">' + esc(g.empresa) + "</span>" : "") +
+          '</td><td class="num">' + nf.format(g.cortes) +
+          '</td><td class="num">' + nf.format(g.max) +
+          '</td><td class="' + (g.activo ? "activo" : "") + '">' + ventana + "</td></tr>";
+      });
+      html += "</tbody></table>";
+      if (filas.length > 10) html += '<div class="reg-vacio">y ' + (filas.length - 10) + " zonas más…</div>";
+    } else {
+      html += '<div class="reg-vacio">Sin cortes registrados hoy.</div>';
+    }
+
+    // Días anteriores: una línea por día
+    if (previos.length) {
+      var porDia = {};
+      previos.forEach(function (e) {
+        var k = fecha(e.desde);
+        var d = porDia[k] || (porDia[k] = { cortes: 0, max: 0, zona: "" });
+        d.cortes++;
+        if ((e.usuarios || 0) > d.max) { d.max = e.usuarios || 0; d.zona = e.zona || e.partido || "S/D"; }
+      });
+      Object.keys(porDia).sort().reverse().slice(0, 5).forEach(function (k) {
+        var d = porDia[k];
+        var etq = k === ayerBA ? "Ayer" : k.split("-").reverse().slice(0, 2).join("/");
+        html += '<div class="reg-dia-linea"><b>' + etq + "</b> · " + nf.format(d.cortes) + " cortes · el mayor: " +
+          esc(d.zona) + " con " + nf.format(d.max) + "</div>";
+      });
+    }
+
     caja.innerHTML = html;
-    $("regSub").textContent = items.length + " eventos · horarios del ENRE";
+    var nZonas = Object.keys(grupos).length;
+    $("regSub").textContent = "Hoy: " + nf.format(deHoy.length) + " cortes en " + nZonas + " zonas";
   }
 
   // ---------- generación ----------
