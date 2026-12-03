@@ -53,6 +53,28 @@
   footer{color:var(--muted);font-size:.78rem;margin-top:28px;border-top:1px solid var(--line);padding-top:14px}
   footer a{color:#7fb2ff}
   .vacio{color:var(--muted);font-size:.85rem;padding:18px;text-align:center}
+  .resumen{background:linear-gradient(180deg,var(--panel2),var(--panel));border:1px solid var(--line);
+           border-left:5px solid var(--muted);border-radius:16px;padding:16px 18px;margin:18px 0 0}
+  .resumen .r-estado{font-size:.76rem;letter-spacing:.1em;text-transform:uppercase;font-weight:700;color:var(--muted)}
+  .resumen .r-estado small{font-size:.7rem;letter-spacing:.04em;text-transform:none;font-weight:500;color:var(--muted);opacity:.8;margin-left:6px}
+  .resumen .r-grande{font-size:1.9rem;font-weight:800;letter-spacing:-.6px;line-height:1.1;margin:3px 0 8px}
+  .resumen .r-grande span{font-size:.9rem;font-weight:600;color:var(--muted);letter-spacing:0}
+  .resumen .r-linea{font-size:.85rem;color:#c3cee2;margin-top:4px;display:flex;gap:7px}
+  .resumen .r-linea:empty{display:none}
+  .resumen .r-linea i{font-style:normal;color:var(--muted);flex:none}
+  .resumen.nivel-bajo{border-left-color:#3ddc97}
+  .resumen.nivel-bajo .r-estado{color:#3ddc97}
+  .resumen.nivel-normal{border-left-color:#5cb8ff}
+  .resumen.nivel-normal .r-estado{color:#5cb8ff}
+  .resumen.nivel-alto{border-left-color:#fbbf24}
+  .resumen.nivel-alto .r-estado{color:#fbbf24}
+  .resumen.nivel-muy_alto{border-left-color:#ff5c5c}
+  .resumen.nivel-muy_alto .r-estado{color:#ff5c5c}
+  @media(max-width:600px){
+    .resumen{padding:14px 14px}
+    .resumen .r-grande{font-size:1.55rem}
+    .resumen .r-linea{font-size:.8rem}
+  }
 </style>
 </head>
 <body>
@@ -64,6 +86,14 @@
     </div>
     <div class="pill"><span class="dot" id="punto"></span><span id="actualizado">Cargando…</span></div>
   </header>
+
+  <div id="resumen" class="resumen">
+    <div class="r-estado"><span id="rTitulo">Cargando…</span><small id="rTipo"></small></div>
+    <div class="r-grande"><span id="rUsuarios">—</span> <span>usuarios sin luz</span></div>
+    <div class="r-linea" id="rContexto"></div>
+    <div class="r-linea" id="rDemanda"></div>
+    <div class="r-linea" id="rClima"></div>
+  </div>
 
   <div class="kpis">
     <div class="kpi total"><div class="n" id="kTotal">—</div><div class="l">sin luz (total)</div></div>
@@ -161,7 +191,12 @@
         radius: r, color: color, weight: 1.5, opacity: .95,
         fillColor: color, fillOpacity: .38
       }).bindPopup(
-        "<b>" + esc(p.zona || p.partido) + (p.zona && p.partido && p.zona !== p.partido ? " · " + esc(p.partido) : "") + "</b><br>" +
+        "<b>" + (function () {
+          var n = p.zona || p.partido;
+          if (/^CAPITAL/i.test(p.partido || "") && n && n !== "CAPITAL") return esc(n) + " (CABA)";
+          if (p.zona && p.partido && p.zona !== p.partido) return esc(n) + " · " + esc(p.partido);
+          return esc(n);
+        })() + "</b><br>" +
         (p.localidad && p.localidad !== p.zona && p.localidad !== "S/D" ? esc(p.localidad) + "<br>" : "") +
         p.empresa + " · " + (p.tipo === "MTAT" ? "media/alta tensión" : "baja tensión") + "<br>" +
         "Usuarios afectados: <b>" + nf.format(p.usuarios || 0) + "</b>" +
@@ -268,7 +303,8 @@
     (puntos || []).forEach(function (p) {
       var k = p.zona || p.partido || "S/D";
       if (k === "CAPITAL") k = "CAPITAL (sin barrio)";
-      por[k] = por[k] || { usuarios: 0, cortes: 0, empresas: {} };
+      por[k] = por[k] || { usuarios: 0, cortes: 0, empresas: {}, caba: false };
+      por[k].caba = por[k].caba || /^CAPITAL/i.test(p.partido || "");
       por[k].usuarios += p.usuarios || 0;
       por[k].cortes += 1;
       por[k].empresas[p.empresa] = true;
@@ -282,7 +318,8 @@
       var tags = Object.keys(f.empresas).map(function (e) {
         return '<span class="tag ' + (e === "EDENOR" ? "edn" : "eds") + '">' + e + "</span>";
       }).join("");
-      return "<tr><td>" + esc(f.partido) + tags + '</td><td class="num">' + nf.format(f.cortes) +
+      var caba = f.caba && !/^(CAPITAL|CABA)/i.test(f.partido) ? ' <span class="tag bt">CABA</span>' : "";
+      return "<tr><td>" + esc(f.partido) + caba + tags + '</td><td class="num">' + nf.format(f.cortes) +
         '</td><td class="num">' + nf.format(f.usuarios) + "</td></tr>";
     }).join("");
   }
@@ -415,6 +452,18 @@
 
   function pintar(d) {
     var r = d.resumen || {};
+    // recuadro de situación
+    var rt = d.resumenTexto;
+    if (rt) {
+      $("resumen").className = "resumen nivel-" + (rt.nivel || "normal");
+      $("rTitulo").textContent = rt.titulo || "";
+      $("rTipo").textContent = rt.tipoTexto ? "· " + rt.tipoTexto : "";
+      $("rUsuarios").textContent = nf.format(rt.usuarios || 0);
+      $("rContexto").innerHTML = [rt.refTexto, rt.zonaTop ? "foco en " + esc(rt.zonaTop.nombre) : ""]
+        .filter(Boolean).map(function (x) { return "<i>▸</i>" + x; }).join("");
+      $("rDemanda").innerHTML = rt.lineaDemanda ? "<i>▸</i>" + esc(rt.lineaDemanda) : "";
+      $("rClima").innerHTML = rt.lineaClima ? "<i>▸</i>" + esc(rt.lineaClima) : "";
+    }
     var total = (r.edenor || 0) + (r.edesur || 0);
     $("kTotal").textContent = nf.format(total);
     $("kEdenor").textContent = nf.format(r.edenor || 0);
