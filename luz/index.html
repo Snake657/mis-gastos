@@ -465,10 +465,11 @@
     activos.forEach(function (e) {
       var zona = e.zona || e.partido || "S/D";
       var k = zona + "|" + (e.empresa || "");
-      var g = grupos[k] || (grupos[k] = { zona: zona, empresa: e.empresa || "", cortes: 0, max: 0, desde: e.desde });
+      var g = grupos[k] || (grupos[k] = { zona: zona, empresa: e.empresa || "", cortes: 0, max: 0, desde: e.desde, ultimo: e.desde });
       g.cortes++;
       g.max = Math.max(g.max, e.usuarios || 0);
       g.desde = Math.min(g.desde, e.desde);
+      g.ultimo = Math.max(g.ultimo, e.desde);
     });
     var filas = Object.keys(grupos).map(function (k) { return grupos[k]; })
       .sort(function (a, b) { return b.max - a.max; });
@@ -478,12 +479,14 @@
       html += '<table class="tabla"><thead><tr><th>Zona (activos)</th><th class="num">Cortes</th><th class="num">Máx. usuarios</th><th>Desde</th></tr></thead><tbody>';
       filas.slice(0, 10).forEach(function (g) {
         var hora = new Date(g.desde - 3 * 3600 * 1000).toISOString().slice(11, 16);
+        var ultima = new Date(g.ultimo - 3 * 3600 * 1000).toISOString().slice(11, 16);
+        var nuevo = (g.ultimo - g.desde) > 30 * 60000 ? '<br><small style="color:var(--muted)">nuevo ' + ultima + "</small>" : "";
         var empresa = g.empresa === "EDENOR" ? "edn" : "eds";
         html += "<tr><td>" + esc(g.zona) +
           (g.empresa ? ' <span class="tag ' + empresa + '">' + esc(g.empresa) + "</span>" : "") +
           '</td><td class="num">' + nf.format(g.cortes) +
           '</td><td class="num">' + nf.format(g.max) +
-          '</td><td class="activo">' + hora + " → sigue</td></tr>";
+          '</td><td class="activo">' + hora + " → sigue" + nuevo + "</td></tr>";
       });
       html += "</tbody></table>";
       if (filas.length > 10) html += '<div class="reg-vacio">y ' + (filas.length - 10) + " zonas más…</div>";
