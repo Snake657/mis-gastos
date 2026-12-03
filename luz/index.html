@@ -36,8 +36,8 @@
   .leaflet-container{background:#0e1526;font-family:inherit}
   .leyenda{display:flex;gap:14px;flex-wrap:wrap;font-size:.78rem;color:var(--muted);margin-top:10px}
   .leyenda i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:5px}
-  #grafico{width:100%;height:260px;display:block;cursor:crosshair;touch-action:pan-y}
-  #demanda{width:100%;height:430px;display:block;cursor:crosshair;touch-action:pan-y}
+  #grafico{width:100%;height:260px;display:block;cursor:crosshair;touch-action:pan-y pinch-zoom}
+  #demanda{width:100%;height:430px;display:block;cursor:crosshair;touch-action:pan-y pinch-zoom}
   .chart-tip{position:absolute;pointer-events:none;background:#0b1226;border:1px solid #33436b;border-radius:10px;
              padding:8px 10px;font-size:.78rem;line-height:1.45;color:#e6ecf7;box-shadow:0 8px 22px rgba(0,0,0,.45);
              display:none;z-index:5;min-width:118px}
@@ -45,6 +45,11 @@
   .chart-tip .fila{display:flex;justify-content:space-between;gap:12px}
   .chart-tip .fila span:last-child{font-variant-numeric:tabular-nums;font-weight:600}
   .tag.nuevo{background:rgba(255,209,102,.2);color:#ffd166;font-weight:700}
+  .rangos{display:flex;gap:6px;margin:0 0 10px;flex-wrap:wrap}
+  .rangos button{background:#0b1020;color:var(--muted);border:1px solid var(--line);border-radius:999px;
+                 padding:5px 12px;font-size:.78rem;cursor:pointer;font-family:inherit}
+  .rangos button:hover{border-color:#3b4c77;color:var(--txt)}
+  .rangos button.on{background:rgba(92,184,255,.16);border-color:#5cb8ff;color:#9dd2ff;font-weight:600}
   .tabla{width:100%;border-collapse:collapse;font-size:.86rem}
   .tabla th{text-align:left;color:var(--muted);font-weight:600;font-size:.75rem;text-transform:uppercase;letter-spacing:.06em;padding:6px 8px;border-bottom:1px solid var(--line)}
   .tabla td{padding:7px 8px;border-bottom:1px solid rgba(38,49,79,.6)}
@@ -142,6 +147,12 @@
 
   <div class="card">
     <h2>Demanda del sistema <small>CAMMESA · MW por hora · hoy vs. ayer vs. semana anterior</small></h2>
+    <div class="rangos" data-chart="demanda">
+      <button data-h="24" class="on">24 h</button>
+      <button data-h="12">12 h</button>
+      <button data-h="6">6 h</button>
+      <button data-h="3">3 h</button>
+    </div>
     <div class="chart-wrap" id="demandaWrap" style="position:relative">
       <svg id="demanda" viewBox="0 0 900 430" preserveAspectRatio="none" role="img" aria-label="Demanda eléctrica del SADI por hora"></svg>
       <div class="chart-tip" id="demandaTip"></div>
@@ -155,7 +166,13 @@
   </div>
 
   <div class="card">
-    <h2>Las últimas 24 horas <small>ENRE · usuarios fuera de servicio · temperatura</small></h2>
+    <h2>Las últimas <span id="tituloCortes">24</span> horas <small>ENRE · usuarios fuera de servicio · temperatura</small></h2>
+    <div class="rangos" data-chart="cortes">
+      <button data-h="24" class="on">24 h</button>
+      <button data-h="12">12 h</button>
+      <button data-h="6">6 h</button>
+      <button data-h="3">3 h</button>
+    </div>
     <div class="chart-wrap" id="cortesWrap" style="position:relative">
       <svg id="grafico" viewBox="0 0 900 260" preserveAspectRatio="none" role="img" aria-label="Evolución de cortes y temperatura"></svg>
       <div class="chart-tip" id="cortesTip"></div>
@@ -258,7 +275,7 @@
     var svg = $("grafico");
     var W = 900, H = 260, pad = { l: 46, r: 44, t: 14, b: 26 };
     var ahora = Date.now();
-    var desde = ahora - 24 * 3600 * 1000;
+    var desde = ahora - rangoCortes * 3600 * 1000;
     var xs = function (t) { return pad.l + (W - pad.l - pad.r) * ((t - desde) / (ahora - desde)); };
 
     // Fuente preferida: la serie oficial del ENRE (UFS), 24 h cada 5 minutos.
@@ -304,12 +321,12 @@
     s += '<text x="' + (W - pad.r + 8) + '" y="' + (yt(tMax) + 4) + '" fill="#5cb8ff" font-size="10">' + nf1.format(tMax) + '°</text>';
     s += '<text x="' + (W - pad.r + 8) + '" y="' + (yt(tMin) + 4) + '" fill="#5cb8ff" font-size="10">' + nf1.format(tMin) + '°</text>';
 
-    // horas
+    // horas: ticks parejos según el rango elegido
     for (var h = 0; h <= 6; h++) {
-      var t = desde + h * 4 * 3600 * 1000;
+      var t = desde + (ahora - desde) * (h / 6);
       var x = xs(t);
       var d = new Date(t);
-      var lbl = String(d.getHours()).padStart(2, "0") + "h";
+      var lbl = String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0");
       s += '<line x1="' + x + '" y1="' + pad.t + '" x2="' + x + '" y2="' + (H - pad.b) + '" stroke="#1d2743" stroke-width="1"/>';
       s += '<text x="' + x + '" y="' + (H - 8) + '" text-anchor="middle" fill="#5b6b8c" font-size="10">' + lbl + '</text>';
     }
@@ -443,9 +460,13 @@
     var W = 900, H = 430, topH = 290, botT = 320, botH = 90;
     var padL = 58, padR = 16, padT = 14;
     var frac = function (t) { return (t - inicioDiaBA(t)) / 86400000; };
-    var xs = function (t) { return padL + (W - padL - padR) * frac(t); };
+    var hastaF = frac(Date.now());
+    var desdeF = Math.max(0, hastaF - rangoDemanda / 24);
+    if (hastaF - desdeF < 0.02) desdeF = Math.max(0, hastaF - 0.02);
+    var xs = function (t) { return padL + (W - padL - padR) * ((frac(t) - desdeF) / (hastaF - desdeF)); };
+    var enRango = function (t) { var f = frac(t); return f >= desdeF - 0.0008 && f <= hastaF + 0.0008; };
 
-    var todas = [].concat(dem.semana || [], dem.ayer || [], dem.hoy || []);
+    var todas = [].concat(dem.semana || [], dem.ayer || [], dem.hoy || []).filter(function (x) { return enRango(x[0]); });
     var vals = todas.map(function (x) { return x[1]; }).filter(Number.isFinite);
     var minY = Math.min.apply(null, vals), maxY = Math.max.apply(null, vals);
     var margen = (maxY - minY) * 0.1 || 500;
@@ -464,11 +485,14 @@
       s += '<line x1="' + padL + '" y1="' + y + '" x2="' + (W - padR) + '" y2="' + y + '" stroke="#26314f" stroke-dasharray="' + (k ? "3 5" : "0") + '"/>';
       s += '<text x="' + (padL - 8) + '" y="' + (y + 4) + '" text-anchor="end" fill="#93a1bd" font-size="10">' + nf.format(v) + "</text>";
     }
-    for (var h = 0; h <= 24; h += 2) {
-      var x = padL + (W - padL - padR) * (h / 24);
+    for (var i = 0; i <= 6; i++) {
+      var f2 = desdeF + (hastaF - desdeF) * (i / 6);
+      var x = padL + (W - padL - padR) * (i / 6);
+      var minu = Math.round(f2 * 1440);
+      var lbl = String(Math.floor(minu / 60) % 24).padStart(2, "0") + ":" + String(minu % 60).padStart(2, "0");
       s += '<line x1="' + x + '" y1="' + padT + '" x2="' + x + '" y2="' + topH + '" stroke="#1d2743"/>';
       s += '<line x1="' + x + '" y1="' + botT + '" x2="' + x + '" y2="' + (botT + botH) + '" stroke="#1d2743"/>';
-      s += '<text x="' + x + '" y="' + (H - 6) + '" text-anchor="middle" fill="#5b6b8c" font-size="10">' + String(h).padStart(2, "0") + "h</text>";
+      s += '<text x="' + x + '" y="' + (H - 6) + '" text-anchor="middle" fill="#5b6b8c" font-size="10">' + lbl + "</text>";
     }
     s += '<text x="' + (padL - 8) + '" y="' + (ysT(maxT) + 4) + '" text-anchor="end" fill="#5cb8ff" font-size="10">' + Math.round(maxT) + "°</text>";
     s += '<text x="' + (padL - 8) + '" y="' + (ysT(minT) + 4) + '" text-anchor="end" fill="#5cb8ff" font-size="10">' + Math.round(minT) + "°</text>";
@@ -480,7 +504,7 @@
       var pts = (serie || [])
         .filter(function (x) { return Number.isFinite(campo === "temp" ? x[2] : x[1]); })
         .map(function (x) { return { f: frac(x[0]), v: campo === "temp" ? x[2] : x[1] }; })
-        .filter(function (p) { return p.f >= 0 && p.f < 0.999; })
+        .filter(function (p) { return p.f >= desdeF - 0.0008 && p.f <= hastaF + 0.0008; })
         .sort(function (a, b) { return a.f - b.f; });
       var limpios = [];
       pts.forEach(function (p) {
@@ -512,7 +536,7 @@
       "</g>";
     svg.innerHTML = s;
     demandaDatos = dem;
-    demandaEscala = { minY: minY, maxY: maxY };
+    demandaEscala = { minY: minY, maxY: maxY, desdeF: desdeF, hastaF: hastaF };
   }
 
   // --- interactividad del gráfico de demanda ---
@@ -542,12 +566,12 @@
     if (!rect.width) return;
     var clienteX = ev.touches && ev.touches[0] ? ev.touches[0].clientX : ev.clientX;
     var xSvg = (clienteX - rect.left) / rect.width * 900;
-    var frac = (xSvg - 58) / (900 - 58 - 16);
-    frac = Math.max(0, Math.min(1, frac));
+    var esc = demandaEscala;
+    var frac = esc.desdeF + (xSvg - 58) / (900 - 58 - 16) * (esc.hastaF - esc.desdeF);
     var p = puntoCerca(demandaDatos.hoy, frac);
     if (!p) return;
     var f = fracDia(p[0]);
-    var xl = 58 + (900 - 58 - 16) * f;
+    var xl = 58 + (900 - 58 - 16) * ((f - esc.desdeF) / (esc.hastaF - esc.desdeF));
     var cruz = $("cruz");
     if (!cruz) return;
     cruz.setAttribute("opacity", "1");
@@ -594,6 +618,9 @@
 
   // ---------- registro de eventos ----------
   var ultimoRegistro = null;
+  var ultimoDatos = null;
+  var rangoDemanda = 24;
+  var rangoCortes = 24;
 
   function duracion(ms) {
     var m = Math.round(ms / 60000);
@@ -639,11 +666,12 @@
     activos.forEach(function (e) {
       var zona = e.zona || e.partido || "S/D";
       var k = zona + "|" + (e.empresa || "");
-      var g = grupos[k] || (grupos[k] = { zona: zona, empresa: e.empresa || "", cortes: 0, max: 0, desde: e.desde, ultimo: e.desde });
+      var g = grupos[k] || (grupos[k] = { zona: zona, empresa: e.empresa || "", cortes: 0, max: 0, desde: e.desde, ultimo: e.desde, caba: false });
       g.cortes++;
       g.max = Math.max(g.max, e.usuarios || 0);
       g.desde = Math.min(g.desde, e.desde);
       g.ultimo = Math.max(g.ultimo, e.desde);
+      g.caba = g.caba || /^CAPITAL/i.test(e.partido || "");
     });
     var filas = Object.keys(grupos).map(function (k) { return grupos[k]; })
       .sort(function (a, b) { return b.max - a.max; });
@@ -659,7 +687,7 @@
           : "";
         var empresa = g.empresa === "EDENOR" ? "edn" : "eds";
         var recien = (Date.now() - g.ultimo) < 15 * 60000 ? ' <span class="tag nuevo">NUEVO</span>' : "";
-        html += "<tr><td>" + esc(g.zona) + recien +
+        html += "<tr><td>" + esc(g.zona) + (g.caba ? " (CABA)" : "") + recien +
           (g.empresa ? ' <span class="tag ' + empresa + '">' + esc(g.empresa) + "</span>" : "") +
           '</td><td class="num">' + nf.format(g.cortes) +
           '</td><td class="num">' + nf.format(g.max) +
@@ -675,33 +703,56 @@
     var porDia = {};
     terminados.forEach(function (e) {
       var k = fecha(e.desde);
-      var d = porDia[k] || (porDia[k] = { cortes: 0, max: 0, zona: "", dur: 0 });
+      var d = porDia[k] || (porDia[k] = { cortes: 0, max: 0, zona: "", dur: 0, caba: false });
       d.cortes++;
       var dur = (e.hasta || e.desde) - e.desde;
-      if ((e.usuarios || 0) > d.max) { d.max = e.usuarios || 0; d.zona = e.zona || e.partido || "S/D"; d.dur = dur; }
+      if ((e.usuarios || 0) > d.max) {
+        d.max = e.usuarios || 0;
+        d.zona = e.zona || e.partido || "S/D";
+        d.dur = dur;
+        d.caba = /^CAPITAL/i.test(e.partido || "");
+      }
     });
     var dias = Object.keys(porDia).sort().reverse().slice(0, 5);
     dias.forEach(function (k) {
       var d = porDia[k];
       var etq = k === hoyBA ? "Hoy" : k === ayerBA ? "Ayer" : k.split("-").reverse().slice(0, 2).join("/");
       html += '<div class="reg-dia-linea"><b>' + etq + " (terminados)</b> · " + nf.format(d.cortes) + " cortes · el mayor: " +
-        esc(d.zona) + " con " + nf.format(d.max) + (d.dur > 60000 ? " (" + duracion(d.dur) + ")" : "") + "</div>";
+        esc(d.zona) + (d.caba ? " (CABA)" : "") + " con " + nf.format(d.max) + (d.dur > 60000 ? " (" + duracion(d.dur) + ")" : "") + "</div>";
     });
     if (!dias.length) html += '<div class="reg-vacio">Todavía no hay cortes terminados registrados.</div>';
 
-    // Detalle de los cortes ya resueltos (replegable, para no ocupar lugar)
+    // Detalle de los cortes ya resueltos: agrupado por zona (el ENRE publica un
+    // punto por cada tramo, así que un mismo problema aparece muchas veces).
     if (terminados.length) {
-      var lista = terminados.slice().sort(function (a, b) { return b.desde - a.desde; }).slice(0, 30);
-      html += '<details class="reg-detalle"><summary>Ver los ' + nf.format(terminados.length) + ' cortes terminados</summary>' +
-        '<table class="tabla"><thead><tr><th>Zona</th><th>Inicio</th><th class="num">Duró</th><th class="num">Usuarios</th></tr></thead><tbody>';
-      lista.forEach(function (e) {
-        var empresa = e.empresa === "EDENOR" ? "edn" : "eds";
-        html += "<tr><td>" + esc(e.zona || e.partido || "S/D") +
-          (e.empresa ? ' <span class="tag ' + empresa + '">' + esc(e.empresa) + "</span>" : "") +
-          "</td><td>" + cuando(e.desde) + '</td><td class="num">' + duracion((e.hasta || e.desde) - e.desde) +
-          '</td><td class="num">' + nf.format(e.usuarios || 0) + "</td></tr>";
+      var gruposT = {};
+      terminados.forEach(function (e) {
+        var zona = e.zona || e.partido || "S/D";
+        var k = zona + "|" + (e.empresa || "");
+        var g = gruposT[k] || (gruposT[k] = { zona: zona, empresa: e.empresa || "", cortes: 0, max: 0, ultimo: 0, desdeU: 0, hastaU: 0, caba: false });
+        g.cortes++;
+        g.max = Math.max(g.max, e.usuarios || 0);
+        g.caba = g.caba || /^CAPITAL/i.test(e.partido || "");
+        if (e.desde > g.ultimo) { g.ultimo = e.desde; g.desdeU = e.desde; g.hastaU = e.hasta || e.desde; }
       });
-      html += "</tbody></table></details>";
+      var listaT = Object.keys(gruposT).map(function (k) { return gruposT[k]; })
+        .sort(function (a, b) { return b.ultimo - a.ultimo; }).slice(0, 15);
+      var nZonasT = Object.keys(gruposT).length;
+      html += '<details class="reg-detalle"><summary>Ver los ' + nf.format(terminados.length) + " cortes terminados (en " +
+        nZonasT + " zonas)</summary>" +
+        '<table class="tabla"><thead><tr><th>Zona</th><th class="num">Cortes</th><th class="num">Máx.</th><th>Último</th></tr></thead><tbody>';
+      listaT.forEach(function (g) {
+        var empresa = g.empresa === "EDENOR" ? "edn" : "eds";
+        var dur = duracion(g.hastaU - g.desdeU);
+        html += "<tr><td>" + esc(g.zona) + (g.caba ? " (CABA)" : "") +
+          (g.empresa ? ' <span class="tag ' + empresa + '">' + esc(g.empresa) + "</span>" : "") +
+          '</td><td class="num">' + nf.format(g.cortes) +
+          '</td><td class="num">' + nf.format(g.max) +
+          "</td><td>" + cuando(g.desdeU) + " · " + dur + "</td></tr>";
+      });
+      html += "</tbody></table>";
+      if (nZonasT > 15) html += '<div class="reg-vacio">y ' + (nZonasT - 15) + " zonas más…</div>";
+      html += "</details>";
     }
 
     caja.innerHTML = html;
@@ -761,6 +812,7 @@
   }
 
   function pintar(d) {
+    ultimoDatos = d;
     var r = d.resumen || {};
     // recuadro de situación
     var rt = d.resumenTexto;
@@ -811,6 +863,26 @@
   setInterval(cargar, 20000);
   document.addEventListener("visibilitychange", function () { if (!document.hidden) cargar(); });
   document.getElementById("soloGrandes").addEventListener("change", function () { pintarRegistro(); });
+
+  // selector de rango (zoom) de los gráficos
+  document.querySelectorAll(".rangos").forEach(function (grupo) {
+    grupo.addEventListener("click", function (ev) {
+      var b = ev.target.closest ? ev.target.closest("button") : null;
+      if (!b) return;
+      var h = Number(b.getAttribute("data-h"));
+      var chart = grupo.getAttribute("data-chart");
+      grupo.querySelectorAll("button").forEach(function (x) { x.classList.toggle("on", x === b); });
+      if (chart === "demanda") {
+        rangoDemanda = h;
+        if (ultimoDatos) pintarDemanda(ultimoDatos.demanda);
+      } else {
+        rangoCortes = h;
+        var tit = $("tituloCortes");
+        if (tit) tit.textContent = h;
+        if (ultimoDatos) pintarGrafico(ultimoDatos.hist, ultimoDatos.ufs);
+      }
+    });
+  });
 
   var svgDem = document.getElementById("demanda");
   if (svgDem) {
