@@ -333,7 +333,7 @@
     var filas = Object.keys(por).map(function (k) { return { partido: k, ...por[k] }; })
       .sort(function (a, b) { return b.usuarios - a.usuarios; }).slice(0, 14);
     var totalPuntos = (puntos || []).reduce(function (a, p) { return a + (p.usuarios || 0); }, 0);
-    $("sumaMapa").textContent = "mapa del ENRE: " + nf.format(totalPuntos) + " usuarios en " + (puntos || []).length + " cortes";
+    $("sumaMapa").textContent = "mapa del ENRE: " + nf.format(totalPuntos) + " usuarios (suma de los puntos) en " + (puntos || []).length + " cortes";
     if (!filas.length) { $("tablaBody").innerHTML = '<tr><td colspan="3" class="vacio">Sin cortes para mostrar.</td></tr>'; return; }
     $("tablaBody").innerHTML = filas.map(function (f) {
       var tags = Object.keys(f.empresas).map(function (e) {
@@ -457,64 +457,60 @@
     var hoyBA = fecha(Date.now());
     var ayerBA = fecha(Date.now() - 86400000);
 
-    var deHoy = items.filter(function (e) { return fecha(e.desde) === hoyBA; });
-    var previos = items.filter(function (e) { return fecha(e.desde) !== hoyBA; });
+    // Los activos no se parten por día: un corte que arrancó ayer y sigue, sigue activo.
+    var activos = items.filter(function (e) { return e.activo; });
+    var terminados = items.filter(function (e) { return !e.activo; });
 
-    // Hoy: una fila por zona (junta los cortes chicos repetidos)
     var grupos = {};
-    deHoy.forEach(function (e) {
+    activos.forEach(function (e) {
       var zona = e.zona || e.partido || "S/D";
       var k = zona + "|" + (e.empresa || "");
-      var g = grupos[k] || (grupos[k] = { zona: zona, empresa: e.empresa || "", cortes: 0, max: 0, desde: e.desde, hasta: null, activo: false });
+      var g = grupos[k] || (grupos[k] = { zona: zona, empresa: e.empresa || "", cortes: 0, max: 0, desde: e.desde });
       g.cortes++;
       g.max = Math.max(g.max, e.usuarios || 0);
       g.desde = Math.min(g.desde, e.desde);
-      if (e.activo) g.activo = true;
-      if (e.hasta) g.hasta = Math.max(g.hasta || 0, e.hasta);
     });
     var filas = Object.keys(grupos).map(function (k) { return grupos[k]; })
       .sort(function (a, b) { return b.max - a.max; });
 
     var html = "";
     if (filas.length) {
-      html += '<table class="tabla"><thead><tr><th>Zona</th><th class="num">Cortes</th><th class="num">Usuarios</th><th>Horario</th></tr></thead><tbody>';
+      html += '<table class="tabla"><thead><tr><th>Zona (activos)</th><th class="num">Cortes</th><th class="num">Máx. usuarios</th><th>Desde</th></tr></thead><tbody>';
       filas.slice(0, 10).forEach(function (g) {
         var hora = new Date(g.desde - 3 * 3600 * 1000).toISOString().slice(11, 16);
-        var fin = g.activo ? "sigue" : (g.hasta ? new Date(g.hasta - 3 * 3600 * 1000).toISOString().slice(11, 16) : hora);
-        var ventana = fin === hora ? hora : hora + " → " + fin;
         var empresa = g.empresa === "EDENOR" ? "edn" : "eds";
         html += "<tr><td>" + esc(g.zona) +
           (g.empresa ? ' <span class="tag ' + empresa + '">' + esc(g.empresa) + "</span>" : "") +
           '</td><td class="num">' + nf.format(g.cortes) +
           '</td><td class="num">' + nf.format(g.max) +
-          '</td><td class="' + (g.activo ? "activo" : "") + '">' + ventana + "</td></tr>";
+          '</td><td class="activo">' + hora + " → sigue</td></tr>";
       });
       html += "</tbody></table>";
       if (filas.length > 10) html += '<div class="reg-vacio">y ' + (filas.length - 10) + " zonas más…</div>";
     } else {
-      html += '<div class="reg-vacio">Sin cortes registrados hoy.</div>';
+      html += '<div class="reg-vacio">Sin cortes activos ahora.</div>';
     }
 
-    // Días anteriores: una línea por día
-    if (previos.length) {
-      var porDia = {};
-      previos.forEach(function (e) {
-        var k = fecha(e.desde);
-        var d = porDia[k] || (porDia[k] = { cortes: 0, max: 0, zona: "" });
-        d.cortes++;
-        if ((e.usuarios || 0) > d.max) { d.max = e.usuarios || 0; d.zona = e.zona || e.partido || "S/D"; }
-      });
-      Object.keys(porDia).sort().reverse().slice(0, 5).forEach(function (k) {
-        var d = porDia[k];
-        var etq = k === ayerBA ? "Ayer" : k.split("-").reverse().slice(0, 2).join("/");
-        html += '<div class="reg-dia-linea"><b>' + etq + "</b> · " + nf.format(d.cortes) + " cortes · el mayor: " +
-          esc(d.zona) + " con " + nf.format(d.max) + "</div>";
-      });
-    }
+    // Días anteriores: sólo los cortes que ya terminaron, una línea por día
+    var porDia = {};
+    terminados.forEach(function (e) {
+      var k = fecha(e.desde);
+      var d = porDia[k] || (porDia[k] = { cortes: 0, max: 0, zona: "" });
+      d.cortes++;
+      if ((e.usuarios || 0) > d.max) { d.max = e.usuarios || 0; d.zona = e.zona || e.partido || "S/D"; }
+    });
+    var dias = Object.keys(porDia).sort().reverse().slice(0, 5);
+    dias.forEach(function (k) {
+      var d = porDia[k];
+      var etq = k === hoyBA ? "Hoy" : k === ayerBA ? "Ayer" : k.split("-").reverse().slice(0, 2).join("/");
+      html += '<div class="reg-dia-linea"><b>' + etq + " (terminados)</b> · " + nf.format(d.cortes) + " cortes · el mayor: " +
+        esc(d.zona) + " con " + nf.format(d.max) + "</div>";
+    });
+    if (!dias.length) html += '<div class="reg-vacio">Todavía no hay cortes terminados registrados.</div>';
 
     caja.innerHTML = html;
-    var nZonas = Object.keys(grupos).length;
-    $("regSub").textContent = "Hoy: " + nf.format(deHoy.length) + " cortes en " + nZonas + " zonas";
+    $("regSub").textContent = "Activos: " + nf.format(activos.length) + " en " + Object.keys(grupos).length +
+      " zonas · terminados: " + nf.format(terminados.length);
   }
 
   // ---------- generación ----------
