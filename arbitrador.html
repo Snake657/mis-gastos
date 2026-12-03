@@ -236,12 +236,20 @@
         <span class="hint">Telegram (opcional, llega al celular):</span>
         <input type="password" id="tgToken" placeholder="Token del bot" autocomplete="off">
         <input type="text" id="tgChat" placeholder="Chat ID" autocomplete="off">
+        <label><input type="checkbox" id="tgLocal"> Mandar también desde esta pestaña</label>
       </div>
       <p class="alert-msg" id="alertMsg"></p>
       <p class="hint">
         La alerta usa la mejor combinación entre las plataformas que tengas elegidas y que estén operando ahora, con los USD de la pestaña Arbitraje.
-        Solo funciona mientras esta página esté abierta (puede estar en otra pestaña). Se avisa cuando la ganancia cruza el umbral
-        y de nuevo si mejora o cambia la combinación, sin repetirse a cada actualización.
+        Se avisa cuando la ganancia cruza el umbral y de nuevo si mejora o cambia la combinación, sin repetirse a cada actualización.
+      </p>
+      <p class="hint">
+        <b>Mientras esta página esté abierta</b> el aviso sale acá: cartel, sonido y notificación del navegador.
+        <b>Para que llegue con la página cerrada</b>, el control tiene que correr fuera del navegador: un monitor en el servidor
+        (GitHub Actions) revisa cada 5 minutos y manda el mensaje a Telegram. La puesta en marcha está explicada en
+        <code>alerta/README.md</code> del repositorio.
+        Si ya tenés ese monitor andando, dejá “Mandar también desde esta pestaña” desmarcado, así no te llega todo dos veces.
+        El botón “Probar alerta” prueba Telegram igual, sirva o no esa casilla.
       </p>
     </div>
   </details>
@@ -341,7 +349,8 @@
     known: {},               // plataformas que ya vimos alguna vez (para detectar las nuevas)
     newPending: {},          // plataformas nuevas que el usuario todavía no vio ("Entendido")
     newPolicy: "include",    // include = se incluyen solas, off = quedan desmarcadas
-    typesOff: {},
+    typesOff: {},            // tipos de dólar desmarcados en esta página
+    tiposServidor: [],       // tipos excluidos en el panel del worker (se leen al cargar)
     avail: "open",           // open = solo los que operan ahora, 247 = solo 24/7, all = todos
     hideCond: false,
     offFrom: 10, offTo: 15,      // horario estimado de "Oficial" que no son 24/7
@@ -349,7 +358,7 @@
     holidays: {}, holidaysOk: {}, holidaysTry: {},
     lastMinute: "",
     alertOn: false, alertThr: 2, alertSound: true, alertNotif: true,
-    tgToken: "", tgChat: "",
+    tgToken: "", tgChat: "", tgLocal: false,
     wasAbove: false, lastAlertKey: "", lastAlertPct: 0, lastAlertAt: 0
   };
 
@@ -367,7 +376,7 @@
     arbBest: $("arbBest"), arbHead: $("arbHead"), arbBody: $("arbBody"), arbCount: $("arbCount"),
     alertOn: $("alertOn"), alertThr: $("alertThr"), alertSound: $("alertSound"), alertNotif: $("alertNotif"),
     alertTest: $("alertTest"), alertState: $("alertState"), alertMsg: $("alertMsg"),
-    tgToken: $("tgToken"), tgChat: $("tgChat"),
+    tgToken: $("tgToken"), tgChat: $("tgChat"), tgLocal: $("tgLocal"),
     banner: $("alertBanner"), bannerText: $("alertBannerText"), bannerTime: $("alertBannerTime"), bannerClose: $("alertBannerClose")
   };
 
@@ -382,7 +391,7 @@
         buyHidden: state.provHidden, known: state.known, newPending: state.newPending, newPolicy: state.newPolicy, typesOff: state.typesOff, avail: state.avail, hideCond: state.hideCond,
         offFrom: state.offFrom, offTo: state.offTo, otherFrom: state.otherFrom, otherTo: state.otherTo,
         alertOn: state.alertOn, alertThr: state.alertThr, alertSound: state.alertSound, alertNotif: state.alertNotif,
-        tgToken: state.tgToken, tgChat: state.tgChat
+        tgToken: state.tgToken, tgChat: state.tgChat, tgLocal: state.tgLocal
       }));
     } catch (e) { /* si el navegador no permite guardar, se sigue sin guardar */ }
   }
@@ -411,6 +420,7 @@
       if (typeof p.alertNotif === "boolean") state.alertNotif = p.alertNotif;
       if (typeof p.tgToken === "string") state.tgToken = p.tgToken;
       if (typeof p.tgChat === "string") state.tgChat = p.tgChat;
+      if (typeof p.tgLocal === "boolean") state.tgLocal = p.tgLocal;
     } catch (e) { /* ignorar */ }
   }
 
@@ -671,10 +681,20 @@
     var all = allProviders();
     var firstRun = Object.keys(state.known).length === 0;   // la primera vez no se avisa de nada
     var fresh = [];
+    // "MEP", "mep " y "Mep" son el mismo tipo: se compara sin mayúsculas ni espacios.
+    function tipoExcluido(t) {
+      var k = String(t || "").trim().toLowerCase();
+      if (!k) return false;
+      var lista = Object.keys(state.typesOff).concat(state.tiposServidor || []);
+      return lista.some(function (x) { return String(x).trim().toLowerCase() === k; });
+    }
     all.forEach(function (p) {
       if (state.known[p.key]) return;
       state.known[p.key] = true;
       if (firstRun) return;
+      // Si no te interesa ese tipo de dólar (MEP, CCL...), la plataforma nueva no se avisa
+      // ni se marca: no la vas a usar igual.
+      if (tipoExcluido(p.type)) return;
       fresh.push(p);
       state.newPending[p.key] = true;
       if (state.newPolicy === "off") state.provHidden[p.key] = true;
@@ -967,7 +987,10 @@
   function cleanToken() { return (state.tgToken || "").replace(/\s+/g, "").replace(/^bot/i, ""); }
   function cleanChat() { return (state.tgChat || "").replace(/\s+/g, ""); }
 
-  function sendTelegram(text) {
+  function sendTelegram(text, forzar) {
+    // Con el monitor del servidor andando, esta pestaña no manda nada:
+    // así no llegan dos mensajes por el mismo arbitraje.
+    if (!state.tgLocal && !forzar) return Promise.resolve("off");
     var token = cleanToken(), chat = cleanChat();
     if (!token || !chat) return Promise.resolve(null);
     // El token solo tiene letras, números, guion, guion bajo y dos puntos: va tal cual en el link.
@@ -1022,8 +1045,9 @@
     beep();
     browserNotify("Arbitraje de dólar", text);
     var skipTg = reportTelegram && telegramSetupProblem();
-    return (skipTg ? Promise.resolve("skip") : sendTelegram(text)).then(function (r) {
+    return (skipTg ? Promise.resolve("skip") : sendTelegram(text, reportTelegram ? true : false)).then(function (r) {
       if (r === "skip") return;
+      if (r === "off") return;
       if (reportTelegram) {
         if (r === null) el.alertMsg.textContent = "Alerta de prueba enviada. Telegram no está configurado.";
         else if (r.ok === true) el.alertMsg.textContent = "Alerta de prueba enviada, incluido Telegram.";
@@ -1193,6 +1217,13 @@
   });
   el.tgToken.addEventListener("change", function () { state.tgToken = el.tgToken.value; savePrefs(); });
   el.tgChat.addEventListener("change", function () { state.tgChat = el.tgChat.value; savePrefs(); });
+  el.tgLocal.addEventListener("change", function () {
+    state.tgLocal = el.tgLocal.checked;
+    savePrefs();
+    if (state.tgLocal && !cleanToken() && !cleanChat()) {
+      el.alertMsg.textContent = "Para mandar a Telegram desde acá, completá el token del bot y el Chat ID.";
+    }
+  });
   el.alertTest.addEventListener("click", function () {
     state.tgToken = el.tgToken.value; state.tgChat = el.tgChat.value; savePrefs();
     primeAudio();
@@ -1218,14 +1249,30 @@
   el.alertNotif.checked = state.alertNotif;
   el.tgToken.value = state.tgToken;
   el.tgChat.value = state.tgChat;
+  el.tgLocal.checked = state.tgLocal;
   el.tabSell.setAttribute("aria-selected", state.tab === "sell");
   el.tabBuy.setAttribute("aria-selected", state.tab === "buy");
   el.tabArb.setAttribute("aria-selected", state.tab === "arb");
   el.viewList.hidden = state.tab === "arb";
   el.viewArb.hidden = state.tab !== "arb";
+  /* ---------- tipos excluidos desde el panel del worker ---------- */
+  // La página y el panel del worker tienen cada uno su configuración. Para que no
+  // lleguen avisos de tipos que ya excluiste en el panel, se leen al cargar.
+  var WORKER_ESTADO = "https://vigia-arbitraje.lenzimartin.workers.dev/estado.json";
+  function cargarTiposDelServidor() {
+    fetch(WORKER_ESTADO, { cache: "no-store" })
+      .then(function (r) { return r.json(); })
+      .then(function (j) {
+        var t = j && j.config && j.config.tiposExcluidos;
+        if (Array.isArray(t)) state.tiposServidor = t;
+      })
+      .catch(function () { /* si no responde, queda la configuración local */ });
+  }
+
   updateAlertState();
   updateMarketMsg();
   loadHolidays();
+  cargarTiposDelServidor();
   load();
   setInterval(tick, 1000);
 })();
