@@ -438,6 +438,15 @@
     return h + " h" + (r ? " " + r : "");
   }
 
+  // Hora de inicio: si arrancó otro día, se muestra la fecha.
+  function cuando(ms) {
+    var d = new Date(ms - 3 * 3600 * 1000);
+    var f = d.toISOString().slice(0, 10);
+    var hoy = new Date(Date.now() - 3 * 3600 * 1000).toISOString().slice(0, 10);
+    var hh = d.toISOString().slice(11, 16);
+    return f === hoy ? hh : f.slice(8, 10) + "/" + f.slice(5, 7) + " " + hh;
+  }
+
   function pintarRegistro(reg) {
     if (reg) ultimoRegistro = reg;
     var caja = $("registro");
@@ -476,17 +485,19 @@
 
     var html = "";
     if (filas.length) {
-      html += '<table class="tabla"><thead><tr><th>Zona (activos)</th><th class="num">Cortes</th><th class="num">Máx. usuarios</th><th>Desde</th></tr></thead><tbody>';
+      html += '<table class="tabla"><thead><tr><th>Zona (activos)</th><th class="num">Cortes</th><th class="num">Máx. usuarios</th><th>Inicio · duración</th></tr></thead><tbody>';
       filas.slice(0, 10).forEach(function (g) {
-        var hora = new Date(g.desde - 3 * 3600 * 1000).toISOString().slice(11, 16);
-        var ultima = new Date(g.ultimo - 3 * 3600 * 1000).toISOString().slice(11, 16);
-        var nuevo = (g.ultimo - g.desde) > 30 * 60000 ? '<br><small style="color:var(--muted)">nuevo ' + ultima + "</small>" : "";
+        var nuevoEn = Date.now();
+        var inicio = cuando(g.desde) + " · " + duracion(nuevoEn - g.desde);
+        var extra = (g.ultimo - g.desde) > 30 * 60000
+          ? '<br><small style="color:var(--muted)">nuevo ' + cuando(g.ultimo) + " · " + duracion(nuevoEn - g.ultimo) + "</small>"
+          : "";
         var empresa = g.empresa === "EDENOR" ? "edn" : "eds";
         html += "<tr><td>" + esc(g.zona) +
           (g.empresa ? ' <span class="tag ' + empresa + '">' + esc(g.empresa) + "</span>" : "") +
           '</td><td class="num">' + nf.format(g.cortes) +
           '</td><td class="num">' + nf.format(g.max) +
-          '</td><td class="activo">' + hora + " → sigue" + nuevo + "</td></tr>";
+          '</td><td class="activo">' + inicio + extra + "</td></tr>";
       });
       html += "</tbody></table>";
       if (filas.length > 10) html += '<div class="reg-vacio">y ' + (filas.length - 10) + " zonas más…</div>";
@@ -498,16 +509,17 @@
     var porDia = {};
     terminados.forEach(function (e) {
       var k = fecha(e.desde);
-      var d = porDia[k] || (porDia[k] = { cortes: 0, max: 0, zona: "" });
+      var d = porDia[k] || (porDia[k] = { cortes: 0, max: 0, zona: "", dur: 0 });
       d.cortes++;
-      if ((e.usuarios || 0) > d.max) { d.max = e.usuarios || 0; d.zona = e.zona || e.partido || "S/D"; }
+      var dur = (e.hasta || e.desde) - e.desde;
+      if ((e.usuarios || 0) > d.max) { d.max = e.usuarios || 0; d.zona = e.zona || e.partido || "S/D"; d.dur = dur; }
     });
     var dias = Object.keys(porDia).sort().reverse().slice(0, 5);
     dias.forEach(function (k) {
       var d = porDia[k];
       var etq = k === hoyBA ? "Hoy" : k === ayerBA ? "Ayer" : k.split("-").reverse().slice(0, 2).join("/");
       html += '<div class="reg-dia-linea"><b>' + etq + " (terminados)</b> · " + nf.format(d.cortes) + " cortes · el mayor: " +
-        esc(d.zona) + " con " + nf.format(d.max) + "</div>";
+        esc(d.zona) + " con " + nf.format(d.max) + (d.dur > 60000 ? " (" + duracion(d.dur) + ")" : "") + "</div>";
     });
     if (!dias.length) html += '<div class="reg-vacio">Todavía no hay cortes terminados registrados.</div>';
 
