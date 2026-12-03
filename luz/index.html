@@ -267,6 +267,7 @@
     var por = {};
     (puntos || []).forEach(function (p) {
       var k = p.zona || p.partido || "S/D";
+      if (k === "CAPITAL") k = "CAPITAL (sin barrio)";
       por[k] = por[k] || { usuarios: 0, cortes: 0, empresas: {} };
       por[k].usuarios += p.usuarios || 0;
       por[k].cortes += 1;
