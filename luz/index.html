@@ -148,8 +148,8 @@
   <div class="card">
     <h2>Demanda del sistema <small>CAMMESA · MW por hora · hoy vs. ayer vs. semana anterior</small></h2>
     <div class="rangos" data-chart="demanda">
-      <button data-h="24" class="on">24 h</button>
-      <button data-h="12">12 h</button>
+      <button data-h="0" class="on">24 h</button>
+      <button data-h="24">Día</button>
       <button data-h="6">6 h</button>
       <button data-h="3">3 h</button>
     </div>
@@ -158,7 +158,7 @@
       <div class="chart-tip" id="demandaTip"></div>
     </div>
     <div class="leyenda">
-      <span><i style="background:#ff5c5c;border-radius:2px"></i>Hoy</span>
+      <span><i style="background:#ff5c5c;border-radius:2px"></i>Hoy / últimas 24 h</span>
       <span><i style="background:#3ddc97;border-radius:2px"></i>Ayer</span>
       <span><i style="background:#5cb8ff;border-radius:2px"></i>Semana anterior</span>
       <span>Pasá el mouse o tocá el gráfico para ver los valores</span>
@@ -451,7 +451,99 @@
     return Date.UTC(b.getUTCFullYear(), b.getUTCMonth(), b.getUTCDate(), 3, 0, 0);
   }
 
-  function pintarDemanda(dem) {    var svg = $("demanda");
+  // Ventana móvil de 24 h: une la cola de ayer con lo que va de hoy.
+  function pintarDemandaRodante(dem) {
+    var svg = $("demanda");
+    var ahora = Date.now();
+    var desde = ahora - 24 * 3600 * 1000;
+    var serie = [];
+    (dem.ayer || []).forEach(function (x) { if (x[0] >= desde && x[0] < inicioDiaBA(ahora)) serie.push([x[0], x[1], x[2]]); });
+    (dem.hoy || []).forEach(function (x) { if (x[0] <= ahora) serie.push([x[0], x[1], x[2]]); });
+    serie.sort(function (a, b) { return a[0] - b[0]; });
+    if (serie.length < 3) { svg.innerHTML = '<text x="450" y="200" text-anchor="middle" fill="#93a1bd" font-size="13">Sin datos suficientes.</text>'; return; }
+    var W = 900, H = 430, topH = 290, botT = 320, botH = 90, padL = 58, padR = 16, padT = 14;
+    var xs = function (t) { return padL + (W - padL - padR) * ((t - desde) / (ahora - desde)); };
+    var vals = serie.map(function (x) { return x[1]; }).filter(Number.isFinite);
+    var minY = Math.min.apply(null, vals), maxY = Math.max.apply(null, vals);
+    var margen = (maxY - minY) * 0.1 || 500;
+    minY = Math.floor((minY - margen) / 1000) * 1000;
+    maxY = Math.ceil((maxY + margen) / 1000) * 1000;
+    var ys = function (v) { return topH - (topH - padT) * ((v - minY) / (maxY - minY)); };
+    var temps = serie.filter(function (x) { return Number.isFinite(x[2]); }).map(function (x) { return { t: x[0], v: x[2] }; });
+    var minT = temps.length ? Math.min.apply(null, temps.map(function (x) { return x.v; })) : 10;
+    var maxT = temps.length ? Math.max.apply(null, temps.map(function (x) { return x.v; })) : 30;
+    if (maxT - minT < 4) maxT = minT + 4;
+    var ysT = function (v) { return botT + botH - botH * ((v - minT) / Math.max(1, maxT - minT)); };
+    var s = "";
+    for (var k = 0; k <= 5; k++) {
+      var v = minY + (maxY - minY) * k / 5, y = ys(v);
+      s += '<line x1="' + padL + '" y1="' + y + '" x2="' + (W - padR) + '" y2="' + y + '" stroke="#26314f" stroke-dasharray="' + (k ? "3 5" : "0") + '"/>';
+      s += '<text x="' + (padL - 8) + '" y="' + (y + 4) + '" text-anchor="end" fill="#93a1bd" font-size="10">' + nf.format(v) + "</text>";
+    }
+    for (var i = 0; i <= 6; i++) {
+      var t = desde + (ahora - desde) * (i / 6), x = xs(t);
+      var d = new Date(t);
+      var lbl = String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0");
+      s += '<line x1="' + x + '" y1="' + padT + '" x2="' + x + '" y2="' + topH + '" stroke="#1d2743"/>';
+      s += '<line x1="' + x + '" y1="' + botT + '" x2="' + x + '" y2="' + (botT + botH) + '" stroke="#1d2743"/>';
+      s += '<text x="' + x + '" y="' + (H - 6) + '" text-anchor="middle" fill="#5b6b8c" font-size="10">' + lbl + "</text>";
+    }
+    s += '<text x="' + (padL - 8) + '" y="' + (ysT(maxT) + 4) + '" text-anchor="end" fill="#5cb8ff" font-size="10">' + Math.round(maxT) + "°</text>";
+    s += '<text x="' + (padL - 8) + '" y="' + (ysT(minT) + 4) + '" text-anchor="end" fill="#5cb8ff" font-size="10">' + Math.round(minT) + "°</text>";
+    s += '<defs><linearGradient id="gDem" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#ff5c5c" stop-opacity=".35"/><stop offset="100%" stop-color="#ff5c5c" stop-opacity=".02"/></linearGradient></defs>';
+    var dLinea = serie.map(function (x, j) { return (j ? "L" : "M") + xs(x[0]) + "," + ys(x[1]); }).join(" ");
+    s += '<path d="' + dLinea + " L" + xs(serie[serie.length - 1][0]) + "," + ys(minY) + " L" + xs(serie[0][0]) + "," + ys(minY) + ' Z" fill="url(#gDem)"/>';
+    s += '<path d="' + dLinea + '" fill="none" stroke="#ff5c5c" stroke-width="2"/>';
+    if (temps.length) {
+      s += '<path d="' + temps.map(function (x, j) { return (j ? "L" : "M") + xs(x.t) + "," + ysT(x.v); }).join(" ") + '" fill="none" stroke="#5cb8ff" stroke-width="1.6" stroke-dasharray="4 3"/>';
+    }
+    var ultimo = serie[serie.length - 1];
+    s += '<circle cx="' + xs(ultimo[0]) + '" cy="' + ys(ultimo[1]) + '" r="4" fill="#ff5c5c" stroke="#0b1020" stroke-width="1.5"/>' +
+      '<text x="' + (xs(ultimo[0]) - 8) + '" y="' + (ys(ultimo[1]) - 10) + '" text-anchor="end" fill="#ff8a8a" font-size="11">' + nf.format(ultimo[1]) + " MW</text>";
+    s += '<g id="cruzR" opacity="0"><line id="cruzRLinea" x1="0" y1="' + padT + '" x2="0" y2="' + topH + '" stroke="#ffd166" stroke-width="1" stroke-dasharray="3 3"/>' +
+      '<circle id="cruzRPunto" cx="0" cy="0" r="4.5" fill="#ffd166" stroke="#0b1020" stroke-width="1.5"/></g>';
+    svg.innerHTML = s;
+    rodanteDatos = { serie: serie, desde: desde, hasta: ahora, minY: minY, maxY: maxY, minT: minT, maxT: maxT };
+  }
+
+  var rodanteDatos = null;
+
+  function yRod(v) { return 290 - (290 - 14) * ((v - rodanteDatos.minY) / (rodanteDatos.maxY - rodanteDatos.minY)); }
+
+  function moverCruzRodante(ev) {
+    var svg = $("demanda");
+    if (!rodanteDatos || rodanteDatos.serie.length < 2) return;
+    var rect = svg.getBoundingClientRect();
+    if (!rect.width) return;
+    var clienteX = ev.touches && ev.touches[0] ? ev.touches[0].clientX : ev.clientX;
+    var xSvg = (clienteX - rect.left) / rect.width * 900;
+    var d = rodanteDatos;
+    if (xSvg < 58 || xSvg > 884) return;
+    var t = d.desde + (xSvg - 58) / (900 - 58 - 16) * (d.hasta - d.desde);
+    var mejor = null, mejorD = 1e9;
+    d.serie.forEach(function (x) { var dif = Math.abs(x[0] - t); if (dif < mejorD) { mejorD = dif; mejor = x; } });
+    if (!mejor) return;
+    var xm = 58 + (900 - 58 - 16) * ((mejor[0] - d.desde) / (d.hasta - d.desde));
+    var ym = yRod(mejor[1]);
+    $("cruzR").setAttribute("opacity", "1");
+    $("cruzRLinea").setAttribute("x1", xm); $("cruzRLinea").setAttribute("x2", xm);
+    $("cruzRPunto").setAttribute("cx", xm); $("cruzRPunto").setAttribute("cy", ym);
+    var hh = new Date(mejor[0] - 3 * 3600 * 1000);
+    var tip = $("demandaTip");
+    tip.innerHTML = "<b>" + String(hh.getHours()).padStart(2, "0") + ":" + String(hh.getMinutes()).padStart(2, "0") + "</b>" +
+      '<div class="fila"><span>Demanda</span><span>' + nf.format(mejor[1]) + " MW</span></div>" +
+      (Number.isFinite(mejor[2]) ? '<div class="fila"><span>Temp.</span><span>' + nf1.format(mejor[2]) + "°</span></div>" : "");
+    tip.style.display = "block";
+    var wrap = $("demandaWrap").getBoundingClientRect();
+    var w = tip.offsetWidth || 130;
+    var left = clienteX - wrap.left + 14;
+    if (left + w > wrap.width - 4) left = clienteX - wrap.left - w - 14;
+    tip.style.left = Math.max(4, left) + "px";
+    tip.style.top = Math.max(4, ym * (rect.height / 430) - 8) + "px";
+  }
+
+  function pintarDemanda(dem) {
+    if (rangoDemanda === 0) { pintarDemandaRodante(dem); return; }    var svg = $("demanda");
     if (!dem || !dem.hoy || dem.hoy.length < 3) {
       svg.innerHTML = '<text x="450" y="200" text-anchor="middle" fill="#93a1bd" font-size="13">Sin datos de demanda todavía.</text>';
       return;
@@ -560,6 +652,7 @@
   }
 
   function moverCruz(ev) {
+    if (rangoDemanda === 0) { moverCruzRodante(ev); return; }
     var svg = $("demanda");
     if (!demandaDatos || !demandaEscala || !demandaDatos.hoy || demandaDatos.hoy.length < 3) return;
     var rect = svg.getBoundingClientRect();
@@ -612,6 +705,8 @@
   function ocultarCruz() {
     var cruz = $("cruz");
     if (cruz) cruz.setAttribute("opacity", "0");
+    var cruzR = $("cruzR");
+    if (cruzR) cruzR.setAttribute("opacity", "0");
     var tip = $("demandaTip");
     if (tip) tip.style.display = "none";
   }
@@ -619,7 +714,7 @@
   // ---------- registro de eventos ----------
   var ultimoRegistro = null;
   var ultimoDatos = null;
-  var rangoDemanda = 24;
+  var rangoDemanda = 0;
   var rangoCortes = 24;
 
   function duracion(ms) {
