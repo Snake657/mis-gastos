@@ -512,7 +512,7 @@
       });
       if (limpios.length < 2) return "";
       var d = limpios.map(function (p, i) {
-        var x = padL + (W - padL - padR) * p.f;
+        var x = padL + (W - padL - padR) * ((p.f - desdeF) / (hastaF - desdeF));
         var y = campo === "temp" ? ysT(p.v) : ys(p.v);
         return (i ? "L" : "M") + x + "," + y;
       }).join(" ");
