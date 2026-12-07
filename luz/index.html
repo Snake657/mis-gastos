@@ -419,6 +419,7 @@
   }
 
   // ---------- tabla ----------
+  var totalesZona = {};   // zona -> usuarios sumados del mapa (para el registro de eventos)
   function pintarTabla(puntos) {
     var por = {};
     (puntos || []).forEach(function (p) {
@@ -430,6 +431,8 @@
       por[k].cortes += 1;
       por[k].empresas[p.empresa] = true;
     });
+    totalesZona = {};
+    Object.keys(por).forEach(function (k) { totalesZona[k] = por[k].usuarios; });
     var filas = Object.keys(por).map(function (k) { return { partido: k, ...por[k] }; })
       .sort(function (a, b) { return b.usuarios - a.usuarios; }).slice(0, 14);
     var totalPuntos = (puntos || []).reduce(function (a, p) { return a + (p.usuarios || 0); }, 0);
@@ -773,7 +776,7 @@
 
     var html = "";
     if (filas.length) {
-      html += '<table class="tabla"><thead><tr><th>Zona (activos)</th><th class="num">Cortes</th><th class="num">Máx. usuarios</th><th>Inicio · duración</th></tr></thead><tbody>';
+      html += '<table class="tabla"><thead><tr><th>Zona (activos)</th><th class="num">Cortes</th><th class="num">Usuarios</th><th>Inicio · duración</th></tr></thead><tbody>';
       filas.slice(0, 10).forEach(function (g) {
         var nuevoEn = Date.now();
         var inicio = cuando(g.desde) + " · " + duracion(nuevoEn - g.desde);
@@ -782,10 +785,14 @@
           : "";
         var empresa = g.empresa === "EDENOR" ? "edn" : "eds";
         var recien = (Date.now() - g.ultimo) < 15 * 60000 ? ' <span class="tag nuevo">NUEVO</span>' : "";
+        var totalZona = totalesZona[g.zona];
+        var celdaUsuarios = Number.isFinite(totalZona)
+          ? nf.format(totalZona) + '<br><small style="color:var(--muted)">el mayor: ' + nf.format(g.max) + "</small>"
+          : nf.format(g.max);
         html += "<tr><td>" + esc(g.zona) + (g.caba ? " (CABA)" : "") + recien +
           (g.empresa ? ' <span class="tag ' + empresa + '">' + esc(g.empresa) + "</span>" : "") +
           '</td><td class="num">' + nf.format(g.cortes) +
-          '</td><td class="num">' + nf.format(g.max) +
+          '</td><td class="num">' + celdaUsuarios +
           '</td><td class="activo">' + inicio + extra + "</td></tr>";
       });
       html += "</tbody></table>";
@@ -835,7 +842,7 @@
       var nZonasT = Object.keys(gruposT).length;
       html += '<details class="reg-detalle"><summary>Ver los ' + nf.format(terminados.length) + " cortes terminados (en " +
         nZonasT + " zonas)</summary>" +
-        '<table class="tabla"><thead><tr><th>Zona</th><th class="num">Cortes</th><th class="num">Máx.</th><th>Último</th></tr></thead><tbody>';
+        '<table class="tabla"><thead><tr><th>Zona</th><th class="num">Cortes</th><th class="num">El mayor</th><th>Último</th></tr></thead><tbody>';
       listaT.forEach(function (g) {
         var empresa = g.empresa === "EDENOR" ? "edn" : "eds";
         var dur = duracion(g.hastaU - g.desdeU);
@@ -852,7 +859,7 @@
 
     caja.innerHTML = html;
     $("regSub").textContent = "Activos: " + nf.format(activos.length) + " en " + Object.keys(grupos).length +
-      " zonas · terminados: " + nf.format(terminados.length);
+      " zonas · terminados: " + nf.format(terminados.length) + " · Usuarios = suma de la zona ahora";
   }
 
   // ---------- generación ----------
