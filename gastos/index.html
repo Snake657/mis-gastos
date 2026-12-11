@@ -540,6 +540,10 @@ nav{display:flex;align-items:center;justify-content:space-between;padding:14px 2
     <!-- Nombre después -->
     <div class="field"><label>Nombre del servicio</label><input id="f-nombre" type="text" placeholder="Ej: Tarjeta Visa, Expensas, Edenor…" autocomplete="off"/></div>
     <div class="field"><label>Fecha de vencimiento</label><input id="f-fecha" type="date" style="color-scheme:dark"/></div>
+    <div class="field" style="display:flex;align-items:flex-start;gap:8px;margin-top:-4px">
+      <input id="f-diahabil" type="checkbox" style="width:auto;margin-top:3px;accent-color:var(--violet)"/>
+      <label for="f-diahabil" style="margin:0;text-transform:none;letter-spacing:0;font-size:12px;color:var(--muted);line-height:1.4;cursor:pointer">Si ese día cae sábado, domingo o feriado, moverlo al día hábil siguiente</label>
+    </div>
     <div class="field"><label>¿Con qué frecuencia se repite?</label>
       <div class="freq-grid">
         <button class="freq-pill" data-val="unico" onclick="setFreq('unico')"><span class="freq-icon">🔹</span>Único</button>
@@ -769,6 +773,7 @@ function toggleTheme(){const html=document.documentElement,isDark=html.getAttrib
   actualizarUI(null);
   fetchDolar();
   irAlMesConGastos();render();
+  cargarFeriados();
   setTimeout(()=>ofrecerNotificaciones(),3000);
 })();
 
@@ -986,7 +991,26 @@ function aplicaEnMes(g,y,m){
   if(g.frecuencia==="unico")return y===oy&&m===om;
   return((y-oy)*12+(m-om))%(FREQ_INT[g.frecuencia]||1)===0;
 }
-function fechaEnMes(g,y,m){const orig=new Date(g.fechaOrigen+"T00:00:00"),dia=orig.getDate(),max=new Date(y,m+1,0).getDate();return y+"-"+pad(m+1)+"-"+pad(Math.min(dia,max));}
+// Feriados nacionales (los trae el worker), para mover vencimientos al día hábil.
+let feriados={};
+function cargarFeriados(){
+  const y=new Date().getFullYear();
+  fetch("https://canuto-luz.lenzimartin.workers.dev/feriados.json?desde="+(y-1)+"-01-01&hasta="+(y+1)+"-12-31")
+    .then(r=>r.json())
+    .then(j=>{if(j&&Array.isArray(j.dias)){feriados={};j.dias.forEach(d=>{feriados[d]=1;});render();}})
+    .catch(()=>{});
+}
+function esNoHabil(d){const dow=d.getDay();return dow===0||dow===6||!!feriados[d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate())];}
+function fechaEnMes(g,y,m){
+  const orig=new Date(g.fechaOrigen+"T00:00:00"),dia=orig.getDate(),max=new Date(y,m+1,0).getDate();
+  let d=new Date(y,m,Math.min(dia,max));
+  if(g.diaHabil){
+    let vueltas=0;
+    while(esNoHabil(d)&&vueltas<10){d.setDate(d.getDate()+1);vueltas++;}
+    if(d.getMonth()!==m){d=new Date(y,m+1,0);while(esNoHabil(d)&&d.getMonth()===m){d.setDate(d.getDate()-1);}}
+  }
+  return d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate());
+}
 function irAlMesConGastos(){
   if(irAlMesHecho||!gastos.length)return;
   const hoy=new Date(),hy=hoy.getFullYear(),hm=hoy.getMonth();
@@ -1106,6 +1130,7 @@ function openNew(){
   document.getElementById("f-fecha").value=mesActual.y+"-"+pad(mesActual.m+1)+"-01";
   document.getElementById("f-ars").value="";document.getElementById("f-usd").value="";
   document.getElementById("f-nota").value="";limpiarSubitemsForm();setFreq("mensual");
+  document.getElementById("f-diahabil").checked=false;
   document.getElementById("form-titulo").textContent="Nuevo gasto";
   document.getElementById("btn-guardar").textContent="Agregar gasto";
   document.getElementById("overlay-form").classList.add("show");
@@ -1120,6 +1145,7 @@ function openEdit(id){
   document.getElementById("f-ars").value=g.ars||"";document.getElementById("f-usd").value=g.usd||"";
   document.getElementById("f-nota").value=g.nota||"";
   limpiarSubitemsForm();(g.subitems||[]).forEach(s=>agregarSubitem(s.nombre,s.monto));
+  document.getElementById("f-diahabil").checked=!!g.diaHabil;
   setFreq(g.frecuencia||"mensual");
   document.getElementById("form-titulo").textContent="Editar gasto";
   document.getElementById("btn-guardar").textContent="Guardar cambios";
@@ -1134,16 +1160,17 @@ function saveGasto(){
   const nombre=document.getElementById("f-nombre").value.trim(),cat=document.getElementById("f-categoria").value;
   const fechaOrigen=document.getElementById("f-fecha").value,ars=document.getElementById("f-ars").value,usd=document.getElementById("f-usd").value;
   const nota=document.getElementById("f-nota").value.trim(),subitems=getSubitemsDelForm();
+  const diaHabil=document.getElementById("f-diahabil").checked;
   if(!nombre||!fechaOrigen)return;
   const gOrig=editId?gastos.find(g=>g.id===editId):null;
   const esRecurrente=gOrig&&gOrig.frecuencia!=="unico";
   if(editId&&esRecurrente){
-    editPendingData={nombre,cat,frecuencia:freqSel,fechaOrigen,ars,usd,nota,subitems};
+    editPendingData={nombre,cat,frecuencia:freqSel,fechaOrigen,ars,usd,nota,subitems,diaHabil};
     document.getElementById("edit-recur-mes").textContent=MESES[mesActual.m]+" "+mesActual.y;
     document.getElementById("overlay-edit-recur").classList.add("show");return;
   }
   const id=editId||String(Date.now());
-  const gasto={id,nombre,cat,frecuencia:freqSel,fechaOrigen,ars,usd,nota,subitems,excluidos:editId?(gOrig?.excluidos||{}):{} };
+  const gasto={id,nombre,cat,frecuencia:freqSel,fechaOrigen,ars,usd,nota,subitems,diaHabil,excluidos:editId?(gOrig?.excluidos||{}):{} };
 
   // Si es gasto NUEVO (no edición) y es recurrente y tiene importe → preguntar si replicar
   if(!editId&&freqSel!=="unico"&&(parseNum(ars)>0||parseNum(usd)>0)){
