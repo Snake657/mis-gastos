@@ -383,6 +383,23 @@ nav{display:flex;align-items:center;justify-content:space-between;padding:14px 2
 .tl-emoji{font-size:.95rem;flex-shrink:0;}
 .tl-name{font-family:'IBM Plex Mono',monospace;font-size:.72rem;font-weight:700;}
 .tl-desc{font-family:'IBM Plex Mono',monospace;font-size:.6rem;color:var(--muted2,#545870);margin-top:2px;}
+
+/* ── SUMADOR ── */
+.fab-suma{position:fixed;right:16px;bottom:96px;z-index:45;width:48px;height:48px;border-radius:50%;background:var(--surface);border:1px solid var(--border);color:var(--text);font-size:19px;font-weight:700;cursor:pointer;box-shadow:0 6px 24px var(--shadow);display:flex;align-items:center;justify-content:center;font-family:'IBM Plex Mono',monospace;transition:all .18s;}
+.fab-suma:active{transform:scale(.94);}
+.barra-suma{position:fixed;left:0;right:0;bottom:0;z-index:46;background:var(--surface);border-top:1px solid var(--border);padding:12px 16px 18px;transform:translateY(120%);transition:transform .25s cubic-bezier(.2,1,.4,1);box-shadow:0 -8px 32px var(--shadow);}
+.barra-suma.show{transform:translateY(0);}
+.bs-fila{display:flex;align-items:center;justify-content:space-between;gap:12px;max-width:480px;margin:0 auto;}
+.bs-total{font-family:'DM Mono',monospace;font-size:19px;font-weight:700;line-height:1.2;}
+.bs-sub{font-size:11px;color:var(--muted);margin-top:2px;}
+.bs-btns{display:flex;gap:8px;flex-shrink:0;}
+.bs-btn{padding:10px 14px;border-radius:10px;border:1.5px solid var(--border);background:transparent;color:var(--muted);font-size:13px;font-weight:600;font-family:inherit;cursor:pointer;}
+.bs-btn.primary{background:var(--violet);border-color:var(--violet);color:#fff;}
+.suma-check{display:none;flex-shrink:0;width:22px;height:22px;border-radius:50%;border:2px solid var(--violet);align-items:center;justify-content:center;font-size:11px;font-weight:700;color:transparent;margin-top:3px;}
+body.modo-suma .suma-check{display:flex;}
+body.modo-suma .pago-indicator{display:none;}
+.gasto-card.sel-suma .suma-check{background:var(--violet);color:#fff;}
+.gasto-card.sel-suma{border-color:var(--violet)!important;box-shadow:0 0 0 2px rgba(124,92,252,.3);}
 </style>
 </head>
 <body>
@@ -514,6 +531,21 @@ nav{display:flex;align-items:center;justify-content:space-between;padding:14px 2
 </div>
 
 <div class="list" id="lista"></div>
+
+<!-- Sumador de seleccionados -->
+<button class="fab-suma" id="fab-suma" onclick="toggleModoSuma()" title="Sumar gastos seleccionados">∑</button>
+<div class="barra-suma" id="barra-suma">
+  <div class="bs-fila">
+    <div>
+      <div class="bs-total" id="bs-total">$0</div>
+      <div class="bs-sub" id="bs-sub">Tocá las tarjetas que quieras sumar</div>
+    </div>
+    <div class="bs-btns">
+      <button class="bs-btn" onclick="limpiarSuma()">Limpiar</button>
+      <button class="bs-btn primary" onclick="toggleModoSuma()">Listo</button>
+    </div>
+  </div>
+</div>
 
 <!-- Modal Formulario -->
 <div class="overlay" id="overlay-form" onclick="if(event.target.id==='overlay-form')askDiscard()">
@@ -739,6 +771,9 @@ let pendingGasto=null; // Gasto pendiente de confirmar replicar
 let pagoGastoARS=0,pagoGastoHasARS=false,pagoGastoHasUSD=false;
 let currentUser=null,modoGuest=true,unsubscribe=null;
 let irAlMesHecho=false;
+// Sumador de gastos seleccionados
+let modoSuma=false;
+const sumaSel=new Set();
 
 // ── Formato ───────────────────────────────────────────────────────────────────
 function fmtARS(n){return "$"+Math.round(n).toLocaleString("es-AR",{maximumFractionDigits:0});}
@@ -1043,7 +1078,7 @@ function render(){
   const pagados=del.filter(g=>g._pago).sort((a,b)=>a._fecha.localeCompare(b._fecha));
 
   const lista=document.getElementById("lista");
-  if(!del.length){lista.innerHTML='<div class="empty"><div class="emoji">📭</div><p>Sin gastos para este mes</p><small>Tocá "Agregar gasto" para sumar uno</small></div>';return;}
+  if(!del.length){lista.innerHTML='<div class="empty"><div class="emoji">📭</div><p>Sin gastos para este mes</p><small>Tocá "Agregar gasto" para sumar uno</small></div>';renderSuma([]);return;}
 
   // Hint del check — primera vez
   const hintDone=localStorage.getItem("check-hint-done");
@@ -1095,7 +1130,9 @@ function render(){
     const notaHTML=g.nota?'<div style="font-size:11px;color:var(--muted2);margin-top:5px;font-style:italic">'+escHTML(g.nota)+'</div>':"";
 
     // Card clickeable para pago — botones edit/delete con stopPropagation
-    return '<div class="'+cardClass+'" onclick="abrirModalPago(\''+g.id+'\',\''+escHTML(g.nombre)+'\','+ars+','+usd+')">'
+    const seleccionada = modoSuma && sumaSel.has(g.id);
+    return '<div class="'+cardClass+(seleccionada?" sel-suma":"")+'" onclick="clickTarjeta(\''+g.id+'\',\''+escHTML(g.nombre)+'\','+ars+','+usd+')">'
+      +'<div class="suma-check">✓</div>'
       +'<div class="'+indicClass+'">'+indicIcon+'</div>'
       +'<div class="gasto-icon icon-'+cat+'">'+(CAT_ICONS[cat]||CAT_ICONS.otro)+'</div>'
       +'<div class="gasto-body"><div class="gasto-top"><span class="gasto-name">'+escHTML(g.nombre)+'</span>'+badge+'</div>'
@@ -1112,6 +1149,40 @@ function render(){
   lista.innerHTML=hintHTML
     +(pendientes.length?tituloGrupo("⏳ Pendientes ("+pendientes.length+")")+pendientes.map(filaGasto).join(""):"")
     +(pagados.length?tituloGrupo("✅ Pagados y tarjeteado ("+pagados.length+")",true)+pagados.map(filaGasto).join(""):"");
+  renderSuma(pendientes.concat(pagados));
+}
+
+// ── Sumador ───────────────────────────────────────────────────────────────────
+function toggleModoSuma(){
+  modoSuma=!modoSuma;
+  if(!modoSuma)sumaSel.clear();
+  document.body.classList.toggle("modo-suma",modoSuma);
+  render();
+}
+function limpiarSuma(){sumaSel.clear();render();}
+function clickTarjeta(id,nombre,ars,usd){
+  if(modoSuma){
+    if(sumaSel.has(id))sumaSel.delete(id);else sumaSel.add(id);
+    render();
+    return;
+  }
+  abrirModalPago(id,nombre,ars,usd);
+}
+function renderSuma(del){
+  const barra=document.getElementById("barra-suma"),fab=document.getElementById("fab-suma");
+  if(!barra)return;
+  barra.classList.toggle("show",modoSuma);
+  if(fab)fab.style.display=modoSuma?"none":"flex";
+  if(!modoSuma)return;
+  const sel=(del||[]).filter(g=>sumaSel.has(g.id));
+  const tot=document.getElementById("bs-total"),sub=document.getElementById("bs-sub");
+  if(!sel.length){tot.textContent="$0";sub.textContent="Tocá las tarjetas que quieras sumar";return;}
+  const ars=sel.reduce((s,g)=>s+parseNum(g.ars),0);
+  const usd=sel.reduce((s,g)=>s+parseNum(g.usd),0);
+  tot.textContent=fmtARS(ars)+(usd>0?" + "+fmtUSD(usd):"");
+  let extra="";
+  if(usd>0&&dolarBNA>0)extra=" · ≈ "+fmtARS(ars+usd*dolarBNA);
+  sub.textContent=sel.length+" seleccionado"+(sel.length===1?"":"s")+extra;
 }
 
 // ── Formulario ────────────────────────────────────────────────────────────────
