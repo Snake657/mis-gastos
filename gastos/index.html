@@ -1436,5 +1436,145 @@ window.addEventListener("appinstalled",()=>{document.getElementById("install-ban
 function doInstall(){document.getElementById("install-banner").classList.remove("show");if(deferredPrompt){deferredPrompt.prompt();deferredPrompt=null;}}
 function dismissInstall(){document.getElementById("install-banner").classList.remove("show");localStorage.setItem("pwa-dismissed","1");}
 </script>
+
+<!-- ════════════════════════════════════════════════════════════════════
+     ALERTAS DE VENCIMIENTOS POR TELEGRAM
+     Manda los vencimientos de los próximos 3 meses al bot y avisa
+     7, 3, 1 y 0 días antes, sólo si el servicio sigue sin pagar.
+     ════════════════════════════════════════════════════════════════════ -->
+<script>
+(function () {
+  var API = "https://canuto-luz.lenzimartin.workers.dev/gastos/sync";
+  var BOT = "Bot_arbitraje_canuto_bot";
+  var codigo = localStorage.getItem("gastos-tg-codigo") || null;
+  var vinculado = false;
+  var sincronizando = false;
+
+  function uid() {
+    if (window.currentUser && currentUser.uid) return currentUser.uid;
+    var g = localStorage.getItem("gastos-uid-anon");
+    if (!g) {
+      g = "anon-" + Math.random().toString(36).slice(2, 10);
+      localStorage.setItem("gastos-uid-anon", g);
+    }
+    return g;
+  }
+  function token(u) {
+    var k = "gastos-tg-token-" + u;
+    var t = localStorage.getItem(k);
+    if (!t) {
+      var b = new Uint8Array(16);
+      crypto.getRandomValues(b);
+      t = Array.prototype.map.call(b, function (x) { return ("0" + x.toString(16)).slice(-2); }).join("");
+      localStorage.setItem(k, t);
+    }
+    return t;
+  }
+
+  // Vencimientos del mes actual y los dos siguientes, con su estado de pago.
+  function armarItems() {
+    var out = [];
+    var hoy = new Date();
+    for (var k = 0; k < 3; k++) {
+      var d = new Date(hoy.getFullYear(), hoy.getMonth() + k, 1);
+      var y = d.getFullYear(), m = d.getMonth();
+      var del = (window.gastos || []).filter(function (g) { return aplicaEnMes(g, y, m); });
+      del.forEach(function (g) {
+        var p = getPago(g.id, y, m);
+        out.push({
+          id: String(g.id),
+          nombre: g.nombre || "Sin nombre",
+          cat: g.cat || "otro",
+          fecha: fechaEnMes(g, y, m),
+          ars: parseNum(g.ars),
+          usd: parseNum(g.usd),
+          pagado: !!p,
+        });
+      });
+    }
+    return out;
+  }
+
+  window.syncAlertasTg = function () {
+    if (sincronizando) return;
+    sincronizando = true;
+    var u = uid();
+    fetch(API, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ uid: u, token: token(u), items: armarItems() }),
+    })
+      .then(function (r) { return r.json(); })
+      .then(function (j) {
+        if (j && j.ok) {
+          codigo = j.codigo;
+          vinculado = !!j.vinculado;
+          localStorage.setItem("gastos-tg-codigo", codigo);
+          actualizarBoton();
+        }
+      })
+      .catch(function () {})
+      .then(function () { sincronizando = false; });
+  };
+
+  function actualizarBoton() {
+    var b = document.getElementById("btn-tg-gastos");
+    if (!b) return;
+    b.style.color = vinculado ? "var(--green)" : "var(--muted)";
+    b.title = vinculado ? "Alertas de vencimientos activas" : "Activar alertas por Telegram";
+  }
+
+  // Botón en la barra superior, antes del botón de tema.
+  function crearBoton() {
+    var nav = document.querySelector(".nav-right");
+    if (!nav || document.getElementById("btn-tg-gastos")) return;
+    var b = document.createElement("button");
+    b.className = "btn-icon";
+    b.id = "btn-tg-gastos";
+    b.title = "Activar alertas por Telegram";
+    b.setAttribute("onclick", "abrirAlertasTg()");
+    b.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>';
+    var tema = document.getElementById("btn-theme");
+    if (tema && tema.parentNode === nav) nav.insertBefore(b, tema);
+    else nav.appendChild(b);
+  }
+
+  window.abrirAlertasTg = function () {
+    syncAlertasTg();
+    var ya = document.getElementById("ov-tg");
+    if (ya) ya.remove();
+    var link = "https://t.me/" + BOT + "?start=" + (codigo || "");
+    var ov = document.createElement("div");
+    ov.className = "overlay"; ov.id = "ov-tg";
+    ov.setAttribute("onclick", "if(event.target.id==='ov-tg')this.classList.remove('show')");
+    ov.innerHTML =
+      '<div class="sheet">' +
+      '<div class="sheet-header"><span class="sheet-title">Alertas por Telegram</span>' +
+      '<button class="btn-icon" onclick="document.getElementById(\'ov-tg\').classList.remove(\'show\')">' +
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button></div>' +
+      '<p style="font-size:13px;color:var(--muted);line-height:1.55;margin-bottom:16px">' +
+      'Te aviso cuando venza un servicio y todavía <b>no esté pagado</b>: 7 días antes, 3 días antes, 1 día antes y el mismo día.' +
+      '</p>' +
+      '<div style="background:var(--surface2);border:1px solid var(--border);border-radius:12px;padding:16px;text-align:center;margin-bottom:14px">' +
+      '<div style="font-size:10px;text-transform:uppercase;letter-spacing:.1em;color:var(--muted2);margin-bottom:6px">Tu código</div>' +
+      '<div style="font-family:\'DM Mono\',monospace;font-size:26px;font-weight:700;letter-spacing:.12em;color:var(--violet)">' + (codigo || "······") + '</div>' +
+      '</div>' +
+      '<a href="' + link + '" target="_blank" style="display:flex;align-items:center;justify-content:center;gap:8px;background:var(--violet);color:#fff;text-decoration:none;border-radius:var(--radius);padding:14px;font-size:15px;font-weight:700;margin-bottom:10px">' +
+      'Abrir Telegram</a>' +
+      '<p style="font-size:12px;color:var(--muted2);text-align:center;line-height:1.6;margin-bottom:12px">' +
+      'Si no abre solo, buscá <b>@' + BOT + '</b> y mandale:<br><span style="font-family:DM Mono,monospace;color:var(--text)">/vincular ' + (codigo || "······") + '</span>' +
+      '</p>' +
+      '<button class="btn-cancel" style="width:100%" onclick="syncAlertasTg();document.getElementById(\'ov-tg\').classList.remove(\'show\');showToast(\'Datos enviados al bot\')">Ya lo vinculé</button>' +
+      '</div>';
+    document.body.appendChild(ov);
+    setTimeout(function () { ov.classList.add("show"); }, 10);
+  };
+
+  // Arranque: botón, primer sync y refresco cada 5 minutos mientras la página esté abierta.
+  setTimeout(function () { crearBoton(); syncAlertasTg(); }, 2500);
+  setInterval(syncAlertasTg, 5 * 60 * 1000);
+  window.addEventListener("focus", syncAlertasTg);
+})();
+</script>
 </body>
 </html>
