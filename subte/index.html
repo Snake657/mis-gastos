@@ -2427,9 +2427,24 @@ async function initInterrupciones() {
   const loadingEl = $('int-loading');
   const contentEl = $('int-content');
   try {
-    const r = await fetch('/subte/data.json', { cache: 'no-store' });
-    if (!r.ok) throw new Error('HTTP ' + r.status);
-    INT_DATA = await r.json();
+    // Los incidentes los sirve el worker (se actualizan solos). Si falla,
+    // se usa el archivo estático como respaldo.
+    const fuentes = [
+      'https://canuto-subte.lenzimartin.workers.dev/stats.json',
+      '/subte/data.json',
+    ];
+    let error = null;
+    for (const url of fuentes) {
+      try {
+        const r = await fetch(url, { cache: 'no-store' });
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        INT_DATA = await r.json();
+        break;
+      } catch (e) {
+        error = e;
+      }
+    }
+    if (!INT_DATA) throw error || new Error('sin datos');
 
     _intLineasOn = new Set(INT_DATA.lineas_disponibles);
     _intTiposOn = new Set(Object.keys(INT_DATA.tipos));
