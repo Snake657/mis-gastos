@@ -1450,8 +1450,15 @@ function dismissInstall(){document.getElementById("install-banner").classList.re
   var vinculado = false;
   var sincronizando = false;
 
+  // OJO: en la página, `gastos` y `currentUser` se declaran con `let`, así que
+  // NO existen como window.gastos. Hay que leerlos como variables globales.
+  // Se usa try/catch por si el bloque corre antes de que se inicialicen.
+  function listaGastos() { try { return gastos || []; } catch (e) { return []; } }
+  function usuarioActual() { try { return currentUser || null; } catch (e) { return null; } }
+
   function uid() {
-    if (window.currentUser && currentUser.uid) return currentUser.uid;
+    var u = usuarioActual();
+    if (u && u.uid) return u.uid;
     var g = localStorage.getItem("gastos-uid-anon");
     if (!g) {
       g = "anon-" + Math.random().toString(36).slice(2, 10);
@@ -1478,7 +1485,7 @@ function dismissInstall(){document.getElementById("install-banner").classList.re
     for (var k = 0; k < 3; k++) {
       var d = new Date(hoy.getFullYear(), hoy.getMonth() + k, 1);
       var y = d.getFullYear(), m = d.getMonth();
-      var del = (window.gastos || []).filter(function (g) { return aplicaEnMes(g, y, m); });
+      var del = listaGastos().filter(function (g) { return aplicaEnMes(g, y, m); });
       del.forEach(function (g) {
         var p = getPago(g.id, y, m);
         out.push({
@@ -1570,8 +1577,21 @@ function dismissInstall(){document.getElementById("install-banner").classList.re
     setTimeout(function () { ov.classList.add("show"); }, 10);
   };
 
-  // Arranque: botón, primer sync y refresco cada 5 minutos mientras la página esté abierta.
-  setTimeout(function () { crearBoton(); syncAlertasTg(); }, 2500);
+  // Arranque: botón a los 2 s y sync en cuanto haya gastos cargados.
+  // La página trae los gastos de Firestore de forma asíncrona: si se sincroniza
+  // demasiado pronto, la lista está vacía. Se reintenta hasta 12 segundos.
+  setTimeout(function () {
+    crearBoton();
+    if (listaGastos().length > 0) { syncAlertasTg(); return; }
+    var intentos = 0;
+    var id = setInterval(function () {
+      intentos++;
+      if (listaGastos().length > 0 || intentos >= 12) {
+        clearInterval(id);
+        syncAlertasTg();
+      }
+    }, 1000);
+  }, 2000);
   setInterval(syncAlertasTg, 5 * 60 * 1000);
   window.addEventListener("focus", syncAlertasTg);
 })();
