@@ -766,6 +766,7 @@
     .fuente-badge.emova { background: rgba(34,211,238,0.12); color: #22d3ee; border-color: rgba(34,211,238,0.3); }
     .fuente-badge.basubte { background: rgba(251,191,36,0.12); color: #fbbf24; border-color: rgba(251,191,36,0.3); }
     .fuente-badge.ambas { background: rgba(34,197,94,0.12); color: #22c55e; border-color: rgba(34,197,94,0.3); }
+    .fuente-badge.gcba { background: rgba(167,139,250,0.12); color: #a78bfa; border-color: rgba(167,139,250,0.3); }
     .fuente-badge:hover { filter: brightness(1.2); }
     .int-tweet-link {
       display: inline-block;
@@ -2366,7 +2367,8 @@ function intRenderDetail() {
   function renderFuentes(inc) {
     const origen = inc.fuente_origen || 'Emova_arg';
     let badge = '';
-    if (origen === 'ambas') badge = `<span class="fuente-badge ambas" title="Confirmado por Emova y BAsubte">✓ Ambas</span>`;
+    if (origen === 'gcba') badge = `<span class="fuente-badge gcba" title="Alerta de la API GTFS-RT del GCBA">GCBA</span>`;
+    else if (origen === 'ambas') badge = `<span class="fuente-badge ambas" title="Confirmado por Emova y BAsubte">✓ Ambas</span>`;
     else if (origen === 'basubte') badge = `<span class="fuente-badge basubte" title="Solo BAsubte">BA</span>`;
     else badge = `<span class="fuente-badge emova" title="Solo Emova">E</span>`;
     let links = '';
@@ -2378,7 +2380,12 @@ function intRenderDetail() {
       }).join('');
       if (inc.fuentes.length > 6) links += `<span class="int-tweet-link" style="cursor:default">+${inc.fuentes.length - 6}</span>`;
     }
-    return badge + (links ? '<div style="margin-top:4px">' + links + '</div>' : '');
+    let texto = '';
+    if (inc.texto) {
+      const esc = String(inc.texto).replace(/&/g, '&amp;').replace(/</g, '&lt;');
+      texto = `<div style="margin-top:4px;font-size:0.66rem;color:var(--text3);line-height:1.4;max-width:320px">${esc}</div>`;
+    }
+    return badge + (links ? '<div style="margin-top:4px">' + links + '</div>' : '') + texto;
   }
 
   let html = `<div class="detail-header"><div class="detail-title">${titulo}</div><div class="detail-summary">${resumen}</div></div>`;
@@ -2420,9 +2427,24 @@ async function initInterrupciones() {
   const loadingEl = $('int-loading');
   const contentEl = $('int-content');
   try {
-    const r = await fetch('/subte/data.json', { cache: 'no-store' });
-    if (!r.ok) throw new Error('HTTP ' + r.status);
-    INT_DATA = await r.json();
+    // Los incidentes los sirve el worker (se actualizan solos). Si falla,
+    // se usa el archivo estático como respaldo.
+    const fuentes = [
+      'https://canuto-subte.lenzimartin.workers.dev/stats.json',
+      '/subte/data.json',
+    ];
+    let error = null;
+    for (const url of fuentes) {
+      try {
+        const r = await fetch(url, { cache: 'no-store' });
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        INT_DATA = await r.json();
+        break;
+      } catch (e) {
+        error = e;
+      }
+    }
+    if (!INT_DATA) throw error || new Error('sin datos');
 
     _intLineasOn = new Set(INT_DATA.lineas_disponibles);
     _intTiposOn = new Set(Object.keys(INT_DATA.tipos));
