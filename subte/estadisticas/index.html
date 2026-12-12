@@ -892,6 +892,29 @@
       color: var(--text2);
     }
 
+    /* ── PULSO (última incorporación) + TENDENCIA ── */
+    .pulso {
+      display: flex; align-items: center; gap: 8px;
+      font-family: 'IBM Plex Mono', monospace; font-size: 0.7rem;
+      color: var(--text2);
+      background: var(--surface2);
+      border-radius: 7px; padding: 7px 11px;
+      margin-bottom: 4px;
+    }
+    .pulso-dot {
+      width: 8px; height: 8px; border-radius: 50%;
+      background: var(--green); flex-shrink: 0;
+      animation: pulso 2s ease-in-out infinite;
+    }
+    .pulso-dot.frio { background: var(--text3); animation: none; }
+    @keyframes pulso {
+      0%, 100% { opacity: 1; box-shadow: 0 0 0 0 rgba(74,222,128,.5); }
+      50% { opacity: .6; box-shadow: 0 0 0 5px rgba(74,222,128,0); }
+    }
+    .cambio-pos { color: var(--red); font-weight: 700; }
+    .cambio-neg { color: var(--green); font-weight: 700; }
+    .cambio-neu { color: var(--text3); }
+
     /* ── INT LOADING ── */
     .int-loading {
       text-align: center;
@@ -1122,6 +1145,46 @@
             </div>
             <div class="line-chips" id="filter-tipo" hidden></div>
           </div>
+        </div>
+      </div>
+
+      <!-- TENENCIA: ¿MEJORÓ O EMPEORÓ? -->
+      <div class="section">
+        <div class="section-header">
+          <div>
+            <div class="section-title">📈 ¿El servicio mejoró o empeoró?</div>
+            <div class="section-desc">
+              Cuántos incidentes hubo por mes y cuánto pesaron. El <strong>índice de gravedad</strong> pondera cada evento:
+              una interrupción un lunes a las 9 pesa mucho más que una demora un domingo a la madrugada.
+            </div>
+          </div>
+          <div class="int-range-tabs" id="tend-vista">
+            <button type="button" class="int-range-tab active" data-tv="cantidad">Cantidad</button>
+            <button type="button" class="int-range-tab" data-tv="gravedad">Gravedad</button>
+          </div>
+        </div>
+
+        <div class="pulso" id="pulso">
+          <span class="pulso-dot" id="pulso-dot"></span>
+          <span id="pulso-txt">—</span>
+          <span style="margin-left:auto;color:var(--text3)" id="pulso-extra"></span>
+        </div>
+
+        <div class="int-chart-wrap" style="height:260px;margin-top:10px">
+          <canvas id="chart-tend"></canvas>
+        </div>
+
+        <div style="margin-top:16px">
+          <div class="filter-label">Por línea · últimos 12 meses vs. los 12 anteriores</div>
+          <div class="inc-table-wrap">
+            <table class="inc-table" id="tabla-tend">
+              <thead><tr>
+                <th>Línea</th><th>12m anteriores</th><th>últimos 12m</th><th>Cambio</th><th>Tendencia</th>
+              </tr></thead>
+              <tbody></tbody>
+            </table>
+          </div>
+          <div class="int-nota" style="margin-top:8px">Se compara el mismo período y con los mismos filtros de día y horario, para que la comparación sea justa.</div>
         </div>
       </div>
 
@@ -2410,10 +2473,189 @@ function intRenderDetail() {
   panel.innerHTML = html;
 }
 
+// ═══════════════════════════════════════════════════════════════════
+// TENDENCIA — ¿el servicio mejoró o empeoró?
+// ═══════════════════════════════════════════════════════════════════
+let _tendVista = 'cantidad';
+
+// Índice de gravedad: no es lo mismo una demora un domingo a las 3 que una
+// interrupción un lunes a las 9. Pondera tipo, día, horario y duración.
+function intPesoEvento(i) {
+  const porTipo = { inicio_paro: 4, inicio_interrumpido: 4, inicio_limitado: 3, inicio_estacion_cerrada: 2, inicio_demora: 1 };
+  const base = porTipo[i.tipo] || 1;
+  const d = intParseFecha(i.fecha);
+  const dow = d.getDay();
+  const h = parseInt(String(i.hora || '12').split(':')[0], 10);
+  const finde = dow === 0 || dow === 6;
+  const pico = (h >= 7 && h < 11) || (h >= 16 && h < 20);
+  const nocturno = h < 6 || h >= 23;
+  let f = 1;
+  if (finde) f = 0.5;
+  else if (pico) f = 1.5;
+  else if (nocturno) f = 0.4;
+  const dur = i.duracion_min == null ? 30 : Math.min(i.duracion_min, 180);
+  return base * f * (1 + dur / 180);
+}
+
+function haceCuanto(iso) {
+  const ms = Date.now() - Date.parse(iso);
+  if (!isFinite(ms) || ms < 0) return 'recién';
+  const min = Math.floor(ms / 60000);
+  if (min < 1) return 'recién';
+  if (min < 60) return 'hace ' + min + ' min';
+  const h = Math.floor(min / 60);
+  if (h < 24) return 'hace ' + h + ' h';
+  const d = Math.floor(h / 24);
+  return 'hace ' + d + (d === 1 ? ' día' : ' días');
+}
+
+function intRenderPulso() {
+  const txt = $('pulso-txt'), extra = $('pulso-extra'), dot = $('pulso-dot');
+  if (!txt) return;
+  const rev = INT_DATA.revisado;
+  const ult = INT_DATA.last_update;
+  const msRev = rev ? Date.now() - Date.parse(rev) : Infinity;
+  const msUlt = ult ? Date.now() - Date.parse(ult) : Infinity;
+  const alDia = msRev < 30 * 60000;
+  if (dot) dot.classList.toggle('frio', !alDia);
+  const partes = [];
+  partes.push('Revisado ' + (rev ? haceCuanto(rev) : '—'));
+  partes.push('último incidente ' + (ult ? haceCuanto(ult) : '—'));
+  txt.innerHTML = '<strong style="color:var(--text)">' + partes.join(' · ') + '</strong>' + (alDia ? ' · el registro está al día' : '');
+  if (extra) extra.textContent = (INT_DATA.incidentes || []).length + ' incidentes';
+}
+
+function intRenderTendencia() {
+  const incs = intInciActivos();
+  const fin = intParseFecha(INT_DATA.rango_cubierto.hasta);
+  const meses = [];
+  for (let k = 23; k >= 0; k--) {
+    const d = new Date(fin.getFullYear(), fin.getMonth() - k, 1);
+    meses.push(d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'));
+  }
+  const porMes = {};
+  for (const i of incs) {
+    const m = i.fecha.slice(0, 7);
+    porMes[m] = (porMes[m] || 0) + (_tendVista === 'gravedad' ? intPesoEvento(i) : 1);
+  }
+  const datos = meses.map((m) => Math.round((porMes[m] || 0) * 10) / 10);
+  // media móvil de 3 meses
+  const tend = datos.map((_, k) => {
+    if (k < 2) return null;
+    return Math.round(((datos[k] + datos[k - 1] + datos[k - 2]) / 3) * 10) / 10;
+  });
+
+  const labels = meses.map((m) => {
+    const [y, mm] = m.split('-');
+    return INT_MESES_ES[Number(mm) - 1] + ' ' + y.slice(2);
+  });
+
+  const el = $('chart-tend');
+  if (!el) return;
+  const ctx = el.getContext('2d');
+  const previo = Chart.getChart('chart-tend');
+  if (previo) previo.destroy();
+
+  new Chart(ctx, {
+    data: {
+      labels,
+      datasets: [
+        {
+          type: 'bar',
+          label: _tendVista === 'gravedad' ? 'Gravedad del mes' : 'Incidentes',
+          data: datos,
+          backgroundColor: 'rgba(45,212,191,.45)',
+          borderColor: '#2dd4bf',
+          borderWidth: 1,
+          borderRadius: 2,
+        },
+        {
+          type: 'line',
+          label: 'Tendencia (3 meses)',
+          data: tend,
+          borderColor: '#fbbf24',
+          borderWidth: 2,
+          pointRadius: 0,
+          tension: .35,
+          spanGaps: false,
+        },
+      ],
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      animation: false,
+      interaction: { mode: 'index', intersect: false },
+      plugins: {
+        legend: { display: true, position: 'bottom', labels: { color: '#a8a8b3', font: { family: "'IBM Plex Mono',monospace", size: 9 }, boxWidth: 9, padding: 8 } },
+        tooltip: {
+          backgroundColor: 'rgba(15,15,20,.95)',
+          borderColor: 'rgba(80,80,100,.5)',
+          borderWidth: 1,
+          titleFont: { family: "'IBM Plex Mono',monospace", size: 11 },
+          bodyFont: { family: "'IBM Plex Mono',monospace", size: 11 },
+          callbacks: {
+            label: (c) => c.dataset.label + ': ' + (c.parsed.y == null ? '—' : c.parsed.y),
+          },
+        },
+      },
+      scales: {
+        x: { ticks: { color: '#9090a0', font: { family: "'IBM Plex Mono',monospace", size: 9 }, maxRotation: 0, autoSkip: true, maxTicksLimit: 8 }, grid: { display: false } },
+        y: { beginAtZero: true, ticks: { color: '#9090a0', font: { family: "'IBM Plex Mono',monospace", size: 9 } }, grid: { color: 'rgba(80,80,100,.1)' } },
+      },
+    },
+  });
+
+  intRenderTablaTendencia();
+}
+
+function intRenderTablaTendencia() {
+  const tb = document.querySelector('#tabla-tend tbody');
+  if (!tb) return;
+  const incs = (INT_DATA.incidentes || []).filter((i) => intPasaFiltroDow(i.fecha) && intPasaFiltroHora(i.hora));
+  const fin = intParseFecha(INT_DATA.rango_cubierto.hasta);
+  const ym = (d) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
+  const desde = new Date(fin.getFullYear(), fin.getMonth() - 11, 1);   // últimos 12 meses
+  const hastaAnt = new Date(fin.getFullYear(), fin.getMonth() - 12, 1); // fin del período anterior
+  const desdeAnt = new Date(fin.getFullYear(), fin.getMonth() - 23, 1);
+
+  const peso = (i) => (_tendVista === 'gravedad' ? intPesoEvento(i) : 1);
+  const filas = [];
+  for (const linea of INT_DATA.lineas_disponibles) {
+    let a = 0, b = 0;
+    for (const i of incs) {
+      if (i.linea !== linea) continue;
+      const m = i.fecha.slice(0, 7);
+      if (m >= ym(desdeAnt) && m <= ym(hastaAnt)) a += peso(i);
+      else if (m >= ym(desde) && m <= ym(fin)) b += peso(i);
+    }
+    const pctCambio = a > 0 ? ((b - a) / a) * 100 : (b > 0 ? 100 : 0);
+    filas.push({ linea, a, b, pctCambio });
+  }
+  filas.sort((x, y) => y.b - x.b);
+
+  tb.innerHTML = filas.map((f) => {
+    const cls = f.pctCambio > 5 ? 'cambio-pos' : f.pctCambio < -5 ? 'cambio-neg' : 'cambio-neu';
+    const flecha = f.pctCambio > 5 ? '▲' : f.pctCambio < -5 ? '▼' : '●';
+    const txt = (f.pctCambio > 0 ? '+' : '') + Math.round(f.pctCambio) + '%';
+    const veredicto = f.pctCambio > 5 ? 'empeoró' : f.pctCambio < -5 ? 'mejoró' : 'igual';
+    const color = INT_DATA.colores[f.linea] || '#888';
+    return `<tr>
+      <td><span class="badge" style="border-color:${color};color:${color}">L.${f.linea}</span></td>
+      <td>${Math.round(f.a * 10) / 10}</td>
+      <td>${Math.round(f.b * 10) / 10}</td>
+      <td class="${cls}">${flecha} ${txt}</td>
+      <td style="color:var(--text3)">${veredicto}</td>
+    </tr>`;
+  }).join('');
+}
+
 function intRenderAll() {
   intRenderChips();
   intRenderTipoChips();
   intRenderFilterSummary();
+  intRenderPulso();
+  intRenderTendencia();
   intRenderHeatmap();
   intRenderTimeline();
   intRenderDowHora();
@@ -2483,6 +2725,14 @@ async function initInterrupciones() {
         btn.classList.add('active');
         _intTlVista = btn.dataset.vista;
         intRenderTimeline();
+      });
+    });
+    document.querySelectorAll('#tend-vista .int-range-tab').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('#tend-vista .int-range-tab').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        _tendVista = btn.dataset.tv;
+        intRenderTendencia();
       });
     });
     document.querySelectorAll('#filter-dow .int-range-tab').forEach(btn => {
