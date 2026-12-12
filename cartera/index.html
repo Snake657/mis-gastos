@@ -141,6 +141,7 @@ footer{text-align:center;padding:26px 16px 0;font-family:'IBM Plex Mono',monospa
   <div class="head">
     <h1>Mi cartera</h1>
     <p id="sub">Cargá tus tenencias y seguí cómo evolucionan</p>
+    <p id="sesion" style="font-family:'IBM Plex Mono',monospace;font-size:.64rem;color:var(--text3);margin-top:6px"></p>
   </div>
 
   <div class="banner" id="banner"></div>
@@ -302,6 +303,7 @@ async function guardarNube() {
     await db.collection('usuarios').doc(usuario.uid).collection('cartera').doc('posiciones').set(estado);
     mostrarBanner('');
     setSync('ok');
+    pintarSesion('guardado en la nube');
   } catch (e) {
     setSync('err');
     mostrarBanner('Firestore rechazó el guardado (' + (e.code || e.message) + '). Los datos quedan en este dispositivo. Publicá esta regla en Firebase → Firestore → Reglas: match /usuarios/{uid}/cartera/{doc} { allow read, write: if request.auth.uid == uid; }');
@@ -317,10 +319,12 @@ async function cargarNube() {
     if (d.exists) {
       const x = d.data();
       estado = { lotes: x.lotes || [], efectivo: x.efectivo || { ars: 0, usd: 0 }, fci: x.fci || [] };
+      pintarSesion('nube: ' + estado.lotes.length + ' activos');
     } else {
       // No hay nada en la nube: si tengo datos locales, los subo (por si antes
       // falló por permisos y ahora ya están habilitados).
       const hayLocal = estado.lotes.length || estado.efectivo.ars || estado.efectivo.usd || estado.fci.length;
+      pintarSesion(hayLocal ? 'nube vacía · subiendo ' + estado.lotes.length + ' activos' : 'nube vacía');
       if (hayLocal) await guardarNube();
       else setSync('ok');
     }
@@ -329,6 +333,13 @@ async function cargarNube() {
     setSync('err');
     mostrarBanner('No pude leer la nube (' + (e.code || e.message) + '). Uso los datos de este dispositivo. Revisá que la regla de Firestore para /usuarios/{uid}/cartera esté publicada.');
   }
+}
+
+function pintarSesion(extra) {
+  const el = document.getElementById('sesion');
+  if (!el) return;
+  if (!usuario) { el.textContent = 'Sin cuenta · los datos quedan en este dispositivo'; return; }
+  el.textContent = (usuario.email || 'cuenta conectada') + (extra ? ' · ' + extra : '');
 }
 
 function setSync(tipo) {
@@ -692,6 +703,7 @@ auth.onAuthStateChanged(async (u) => {
   } else {
     av.style.backgroundImage = ''; av.textContent = '👤'; av.title = 'Conectar con Google';
     setSync('guest');
+    pintarSesion('');
   }
   cargarLocal();
   await refrescar();
