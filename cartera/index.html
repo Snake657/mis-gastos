@@ -74,6 +74,7 @@ nav{display:flex;align-items:center;justify-content:space-between;padding:14px 1
 .tab td{padding:8px 6px;border-top:1px solid var(--border);text-align:right;color:var(--text2)}
 .tab td:first-child{text-align:left;color:var(--text);font-weight:600}
 .tab tr:hover td{background:rgba(255,255,255,.02)}
+@media(max-width:480px){.col-cant{display:none}}
 .chip{display:inline-block;font-size:.52rem;padding:1px 5px;border-radius:4px;margin-left:4px;vertical-align:middle}
 .chip-c{background:rgba(45,212,191,.15);color:var(--teal)}
 .chip-a{background:rgba(167,139,250,.15);color:var(--violet)}
@@ -165,7 +166,7 @@ footer{text-align:center;padding:26px 16px 0;font-family:'IBM Plex Mono',monospa
   <div class="sec" id="sec-act" style="display:none">
     <div class="sec-h"><div class="sec-t">Activos</div><button class="sec-a" onclick="abrirLote()">+ Agregar</button></div>
     <table class="tab" id="tabla">
-      <thead><tr><th>Activo</th><th>Cant.</th><th>Precio</th><th>Valor USD</th><th>%</th><th></th></tr></thead>
+      <thead><tr><th>Activo</th><th class="col-cant">Cant.</th><th>Precio</th><th>Valor USD</th><th>Result.</th><th>%</th><th></th></tr></thead>
       <tbody></tbody>
     </table>
   </div>
@@ -201,8 +202,9 @@ footer{text-align:center;padding:26px 16px 0;font-family:'IBM Plex Mono',monospa
     </div>
     <div class="f2">
       <div class="f"><label>Cantidad</label><input id="l-cant" type="number" min="0" step="any" placeholder="0"/></div>
-      <div class="f"><label>Fecha de compra</label><input id="l-fecha" type="date"/></div>
+      <div class="f"><label>Precio pagado ($)</label><input id="l-precio" type="number" min="0" step="any" placeholder="opcional"/></div>
     </div>
+    <div class="f"><label>Fecha de compra</label><input id="l-fecha" type="date"/></div>
     <div class="f"><label>Tipo</label>
       <select id="l-tipo"><option value="cedear">CEDEAR</option><option value="accion">Acción argentina</option></select>
     </div>
@@ -243,7 +245,7 @@ footer{text-align:center;padding:26px 16px 0;font-family:'IBM Plex Mono',monospa
     <div class="sheet-h"><div class="sheet-t">Cómo se calcula</div><button class="btn-icon" onclick="cerrar('ov-ayuda')">✕</button></div>
     <div style="font-size:.82rem;color:var(--text2);line-height:1.65">
       <p style="margin-bottom:10px"><b style="color:var(--text)">Valor total</b>: cada activo por su último precio, más el efectivo y los FCI. Se muestra en dólares al CCL del día.</p>
-      <p style="margin-bottom:10px"><b style="color:var(--text)">Invertido</b>: lo que valía cada lote al cierre del día que lo compraste. No tenés que cargar el precio: se toma del histórico.</p>
+      <p style="margin-bottom:10px"><b style="color:var(--text)">Invertido</b>: la cantidad por el <b>precio que pagaste</b>. Si dejás el precio vacío, se usa el cierre del día de la compra.</p>
       <p style="margin-bottom:10px"><b style="color:var(--text)">Resultado</b>: la diferencia entre el valor de hoy y lo invertido, en dólares.</p>
       <p style="margin-bottom:10px"><b style="color:var(--text)">Evolución</b>: cuánto valía tu cartera cada rueda, sumando cada lote desde su fecha.</p>
       <p><b style="color:var(--text)">FCI</b>: se toma el valor que cargás a mano, así que actualizalo cuando quieras.</p>
@@ -377,9 +379,10 @@ function valorLote(l) {
   return l.cantidad * p;           // en ARS
 }
 function costoLote(l) {
+  // Si cargaste el precio pagado, manda ese. Si no, el cierre del día de compra.
+  if (Number(l.precio) > 0) return l.cantidad * Number(l.precio);
   const mapa = historicos[l.ticker];
-  const p = cierreEn(mapa, l.fecha);
-  return l.cantidad * p;           // en ARS, al cierre del día de compra
+  return l.cantidad * cierreEn(mapa, l.fecha);   // en ARS
 }
 
 function calcular() {
@@ -390,9 +393,9 @@ function calcular() {
   for (const l of estado.lotes) {
     const v = valorLote(l);
     valorARS += v;
-    const p = cierreEn(historicos[l.ticker], l.fecha);
-    costoARS += l.cantidad * p;
-    detalle.push({ ...l, precio: precioDe(l.ticker, l.tipo), valor: v, costo: l.cantidad * p });
+    const costo = costoLote(l);
+    costoARS += costo;
+    detalle.push({ ...l, precio: precioDe(l.ticker, l.tipo), valor: v, costo });
   }
 
   // efectivo
@@ -462,13 +465,16 @@ function render() {
     const totalVal = c.detalle.reduce((s, d) => s + d.valor, 0) || 1;
     document.querySelector('#tabla tbody').innerHTML = c.detalle.map((d, i) => {
       const pct = (d.valor / totalVal) * 100;
-      return `<tr>
+      const res = (d.valor - d.costo) / (ccl || 1);
+      const col = res >= 0 ? 'var(--green)' : 'var(--red)';
+      return `<tr style="cursor:pointer" onclick="abrirLote(${i})">
         <td>${d.ticker}<span class="chip ${d.tipo === 'accion' ? 'chip-a' : 'chip-c'}">${d.tipo === 'accion' ? 'AR' : 'CED'}</span></td>
-        <td>${fNum(d.cantidad)}</td>
+        <td class="col-cant">${fNum(d.cantidad)}</td>
         <td>$${fNum(d.precio)}</td>
         <td>${fUSD(d.valor / (ccl || 1))}</td>
+        <td style="color:${col}">${res >= 0 ? '+' : ''}${Math.round(res).toLocaleString('es-AR')}</td>
         <td>${pct.toFixed(1)}%</td>
-        <td><button class="del" onclick="borrarLote(${i})">✕</button></td>
+        <td><button class="del" onclick="event.stopPropagation();borrarLote(${i})">✕</button></td>
       </tr>`;
     }).join('');
   } else secAct.style.display = 'none';
@@ -559,13 +565,21 @@ function abrir(id) { document.getElementById(id).classList.add('show'); }
 function cerrar(id) { document.getElementById(id).classList.remove('show'); }
 function abrirAyuda() { abrir('ov-ayuda'); }
 
-function abrirLote() {
-  document.getElementById('l-ticker').value = '';
-  document.getElementById('l-cant').value = '';
-  document.getElementById('l-fecha').value = hoy();
-  document.getElementById('l-aviso').textContent = '';
+let editando = null;
+
+function abrirLote(i) {
+  editando = (typeof i === 'number') ? i : null;
+  const l = editando !== null ? estado.lotes[editando] : null;
+  document.getElementById('l-ticker').value = l ? l.ticker : '';
+  document.getElementById('l-cant').value = l ? l.cantidad : '';
+  document.getElementById('l-precio').value = l && l.precio ? l.precio : '';
+  document.getElementById('l-fecha').value = l ? l.fecha : hoy();
+  document.getElementById('l-tipo').value = l ? l.tipo : 'cedear';
+  document.getElementById('l-aviso').textContent = l ? 'Editando ' + l.ticker : '';
+  document.querySelector('#ov-lote .sheet-t').textContent = l ? 'Editar tenencia' : 'Agregar tenencia';
+  document.querySelector('#ov-lote .btn-save').textContent = l ? 'Guardar cambios' : 'Agregar';
   abrir('ov-lote');
-  filtrarTickers();
+  if (!l) filtrarTickers();
 }
 function filtrarTickers() {
   const q = document.getElementById('l-ticker').value.trim().toUpperCase();
@@ -591,11 +605,15 @@ function elegirTicker(t, tipo) {
 async function guardarLote() {
   const ticker = document.getElementById('l-ticker').value.trim().toUpperCase();
   const cantidad = parseFloat(document.getElementById('l-cant').value) || 0;
+  const precio = parseFloat(document.getElementById('l-precio').value) || 0;
   const fecha = document.getElementById('l-fecha').value || hoy();
   const tipo = document.getElementById('l-tipo').value;
   if (!ticker || !(cantidad > 0)) { document.getElementById('l-aviso').textContent = 'Completá el ticker y la cantidad.'; return; }
   if (!precioDe(ticker, tipo)) { document.getElementById('l-aviso').textContent = 'No encuentro ese ticker. Elegilo de la lista.'; return; }
-  estado.lotes.push({ ticker, cantidad, fecha, tipo });
+  const lote = { ticker, cantidad, precio: precio > 0 ? precio : null, fecha, tipo };
+  if (editando !== null) estado.lotes[editando] = lote;
+  else estado.lotes.push(lote);
+  editando = null;
   cerrar('ov-lote');
   guardarLocal();
   await guardarNube();
