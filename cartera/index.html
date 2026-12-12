@@ -29,6 +29,10 @@ nav{display:flex;align-items:center;justify-content:space-between;padding:14px 1
 .avatar{width:32px;height:32px;border-radius:50%;background:var(--surface2);border:1px solid var(--border2);display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:700;cursor:pointer;overflow:hidden;background-size:cover;background-position:center}
 .btn-icon{width:32px;height:32px;border-radius:9px;background:var(--surface2);border:1px solid var(--border);color:var(--text2);display:flex;align-items:center;justify-content:center;cursor:pointer}
 .btn-icon svg{width:15px;height:15px}
+.sync-chip{font-family:'IBM Plex Mono',monospace;font-size:.58rem;font-weight:600;padding:4px 8px;border-radius:99px;background:var(--surface2);border:1px solid var(--border);color:var(--text3);white-space:nowrap;cursor:default}
+.sync-chip.ok{color:var(--green);border-color:rgba(74,222,128,.35);background:rgba(74,222,128,.1)}
+.sync-chip.err{color:var(--red);border-color:rgba(248,113,113,.35);background:rgba(248,113,113,.1)}
+.sync-chip.local{color:var(--text3)}
 
 /* encabezado */
 .head{padding:22px 0 6px}
@@ -125,6 +129,7 @@ footer{text-align:center;padding:26px 16px 0;font-family:'IBM Plex Mono',monospa
 <nav>
   <a class="nav-logo" href="/"><span>canuto</span>.ar</a>
   <div class="nav-right">
+    <span id="sync" class="sync-chip" title="Estado de sincronización">—</span>
     <button class="btn-icon" onclick="abrirAyuda()" title="Cómo se calcula">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 015.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
     </button>
@@ -296,8 +301,10 @@ async function guardarNube() {
   try {
     await db.collection('usuarios').doc(usuario.uid).collection('cartera').doc('posiciones').set(estado);
     mostrarBanner('');
+    setSync('ok');
   } catch (e) {
-    mostrarBanner('No pude guardar en la nube: ' + (e.code || e.message) + '. Los datos quedan en este dispositivo. Para sincronizar, agregá en Firestore la regla: match /usuarios/{uid}/{doc=**} { allow read, write: if request.auth.uid == uid; }');
+    setSync('err');
+    mostrarBanner('Firestore rechazó el guardado (' + (e.code || e.message) + '). Los datos quedan en este dispositivo. Publicá esta regla en Firebase → Firestore → Reglas: match /usuarios/{uid}/cartera/{doc} { allow read, write: if request.auth.uid == uid; }');
   } finally {
     guardando = false;
   }
@@ -315,10 +322,21 @@ async function cargarNube() {
       // falló por permisos y ahora ya están habilitados).
       const hayLocal = estado.lotes.length || estado.efectivo.ars || estado.efectivo.usd || estado.fci.length;
       if (hayLocal) await guardarNube();
+      else setSync('ok');
     }
+    setSync('ok');
   } catch (e) {
-    mostrarBanner('No pude leer la nube (' + (e.code || e.message) + '). Uso los datos de este dispositivo.');
+    setSync('err');
+    mostrarBanner('No pude leer la nube (' + (e.code || e.message) + '). Uso los datos de este dispositivo. Revisá que la regla de Firestore para /usuarios/{uid}/cartera esté publicada.');
   }
+}
+
+function setSync(tipo) {
+  const el = document.getElementById('sync');
+  if (!el) return;
+  if (tipo === 'guest') { el.className = 'sync-chip local'; el.textContent = 'sólo este dispositivo'; el.title = 'Entrá con Google para ver lo mismo en la PC y el celular'; }
+  else if (tipo === 'ok') { el.className = 'sync-chip ok'; el.textContent = '☁️ sincronizado'; el.title = 'Guardado en la nube con tu cuenta'; }
+  else { el.className = 'sync-chip err'; el.textContent = '⚠️ sin nube'; el.title = 'Firestore rechaza el guardado: revisá las reglas'; }
 }
 
 function mostrarBanner(txt) {
@@ -673,6 +691,7 @@ auth.onAuthStateChanged(async (u) => {
     await cargarNube();
   } else {
     av.style.backgroundImage = ''; av.textContent = '👤'; av.title = 'Conectar con Google';
+    setSync('guest');
   }
   cargarLocal();
   await refrescar();
