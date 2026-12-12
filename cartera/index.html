@@ -291,8 +291,16 @@ function guardarLocal() {
 }
 function cargarLocal() {
   try {
-    const raw = localStorage.getItem(KEY + (usuario ? '-' + usuario.uid : ''));
-    if (raw) estado = Object.assign({ lotes: [], efectivo: { ars: 0, usd: 0 }, fci: [] }, JSON.parse(raw));
+    const clave = KEY + (usuario ? '-' + usuario.uid : '');
+    let raw = localStorage.getItem(clave);
+    // Si entré recién con Google, puede haber datos cargados como invitado.
+    if (!raw && usuario) raw = localStorage.getItem(KEY);
+    if (raw) {
+      const x = JSON.parse(raw);
+      if (x && (x.lotes || x.efectivo || x.fci)) {
+        estado = Object.assign({ lotes: [], efectivo: { ars: 0, usd: 0 }, fci: [] }, x);
+      }
+    }
   } catch (e) {}
 }
 
@@ -301,6 +309,7 @@ async function guardarNube() {
   guardando = true;
   try {
     await db.collection('usuarios').doc(usuario.uid).collection('cartera').doc('posiciones').set(estado);
+    try { localStorage.removeItem(KEY); } catch (e) {}   // ya migrado a la cuenta
     mostrarBanner('');
     setSync('ok');
     pintarSesion('guardado en la nube');
@@ -699,13 +708,16 @@ auth.onAuthStateChanged(async (u) => {
     av.style.backgroundImage = u.photoURL ? 'url(' + u.photoURL + ')' : '';
     av.textContent = u.photoURL ? '' : (u.displayName || 'U').charAt(0).toUpperCase();
     av.title = u.email || '';
-    await cargarNube();
   } else {
     av.style.backgroundImage = ''; av.textContent = '👤'; av.title = 'Conectar con Google';
     setSync('guest');
     pintarSesion('');
   }
+  // 1) primero lo que hay en este dispositivo (incluido lo cargado como invitado)
   cargarLocal();
+  render();
+  // 2) después la nube: si existe manda; si está vacía, sube lo local
+  if (u) await cargarNube();
   await refrescar();
 });
 
