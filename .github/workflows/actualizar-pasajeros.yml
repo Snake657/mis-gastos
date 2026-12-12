@@ -1,0 +1,38 @@
+name: Actualizar pasajeros del subte
+
+# Corre todos los días, pero antes de descargar compara la firma del archivo de
+# SBASE: si no cambió, termina en segundos sin bajar los 68 MB.
+on:
+  schedule:
+    - cron: "0 12 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  actualizar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Agregar meses nuevos
+        run: node scripts/actualizar-pasajeros.mjs
+        env:
+          RUTA_PASAJEROS: subte/pasajeros.json
+
+      - name: Guardar cambios
+        run: |
+          git config user.name "canuto-bot"
+          git config user.email "bot@canuto.ar"
+          if git diff --quiet subte/pasajeros.json; then
+            echo "Sin cambios."
+          else
+            git add subte/pasajeros.json
+            git commit -m "pasajeros: actualización automática $(date +%F)"
+            git push
+          fi
