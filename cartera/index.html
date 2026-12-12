@@ -310,6 +310,11 @@ async function cargarNube() {
     if (d.exists) {
       const x = d.data();
       estado = { lotes: x.lotes || [], efectivo: x.efectivo || { ars: 0, usd: 0 }, fci: x.fci || [] };
+    } else {
+      // No hay nada en la nube: si tengo datos locales, los subo (por si antes
+      // falló por permisos y ahora ya están habilitados).
+      const hayLocal = estado.lotes.length || estado.efectivo.ars || estado.efectivo.usd || estado.fci.length;
+      if (hayLocal) await guardarNube();
     }
   } catch (e) {
     mostrarBanner('No pude leer la nube (' + (e.code || e.message) + '). Uso los datos de este dispositivo.');
