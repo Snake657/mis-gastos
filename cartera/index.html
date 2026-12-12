@@ -1,0 +1,680 @@
+<!DOCTYPE html>
+<html lang="es" data-theme="dark">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<meta name="theme-color" content="#0d0f14"/>
+<title>Mi Cartera — canuto.ar</title>
+<meta name="description" content="Seguimiento de cartera: CEDEARs, acciones argentinas, dólares, pesos y FCI. Valor actual, rendimiento y evolución en dólares."/>
+<link rel="preconnect" href="https://fonts.googleapis.com"/>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600;700&family=IBM+Plex+Sans:wght@300;400;500;600;700&display=swap" rel="stylesheet"/>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<style>
+:root{
+  --bg:#0d0f14; --surface:#13161e; --surface2:#1a1e28; --border:#232736; --border2:#2d3245;
+  --text:#e8eaf0; --text2:#a8adc0; --text3:#767b91;
+  --green:#4ade80; --red:#f87171; --teal:#2dd4bf; --violet:#a78bfa; --orange:#fb923c; --yellow:#fbbf24;
+  --radius:14px;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--text);font-family:'IBM Plex Sans',system-ui,sans-serif;-webkit-font-smoothing:antialiased;padding-bottom:40px}
+a{color:var(--teal);text-decoration:none}
+.wrap{max-width:860px;margin:0 auto;padding:0 16px}
+
+/* nav */
+nav{display:flex;align-items:center;justify-content:space-between;padding:14px 16px;border-bottom:1px solid var(--border);position:sticky;top:0;background:rgba(13,15,20,.94);backdrop-filter:blur(12px);z-index:50}
+.nav-logo{font-family:'IBM Plex Mono',monospace;font-weight:700;font-size:.95rem;color:var(--text);letter-spacing:-.03em}
+.nav-logo span{color:var(--green)}
+.nav-right{display:flex;align-items:center;gap:8px}
+.avatar{width:32px;height:32px;border-radius:50%;background:var(--surface2);border:1px solid var(--border2);display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:700;cursor:pointer;overflow:hidden;background-size:cover;background-position:center}
+.btn-icon{width:32px;height:32px;border-radius:9px;background:var(--surface2);border:1px solid var(--border);color:var(--text2);display:flex;align-items:center;justify-content:center;cursor:pointer}
+.btn-icon svg{width:15px;height:15px}
+
+/* encabezado */
+.head{padding:22px 0 6px}
+.head h1{font-size:1.45rem;font-weight:600;letter-spacing:-.02em}
+.head p{color:var(--text3);font-size:.82rem;margin-top:4px}
+
+/* tarjeta principal */
+.hero{background:linear-gradient(135deg,rgba(45,212,191,.10),rgba(34,211,238,.04));border:1px solid rgba(45,212,191,.30);border-radius:18px;padding:20px;margin-top:16px}
+.hero .lbl{font-family:'IBM Plex Mono',monospace;font-size:.62rem;letter-spacing:.12em;text-transform:uppercase;color:var(--teal);margin-bottom:6px}
+.hero .big{font-family:'IBM Plex Mono',monospace;font-size:clamp(1.9rem,7vw,2.6rem);font-weight:700;letter-spacing:-.03em;line-height:1.05}
+.hero .ars{font-family:'IBM Plex Mono',monospace;font-size:.9rem;color:var(--text2);margin-top:6px}
+.hero .var{display:inline-flex;align-items:center;gap:6px;margin-top:10px;font-family:'IBM Plex Mono',monospace;font-size:.78rem;font-weight:600;padding:3px 9px;border-radius:6px}
+.pos{color:var(--green);background:rgba(74,222,128,.12)}
+.neg{color:var(--red);background:rgba(248,113,113,.12)}
+.neu{color:var(--text3);background:var(--surface2)}
+
+/* kpis */
+.kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:12px}
+.kpi{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:12px}
+.kpi .l{font-family:'IBM Plex Mono',monospace;font-size:.55rem;letter-spacing:.08em;text-transform:uppercase;color:var(--text3);margin-bottom:5px}
+.kpi .v{font-family:'IBM Plex Mono',monospace;font-size:.95rem;font-weight:600}
+.kpi .s{font-family:'IBM Plex Mono',monospace;font-size:.6rem;color:var(--text3);margin-top:2px}
+
+/* secciones */
+.sec{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:16px;margin-top:14px}
+.sec-h{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;gap:10px}
+.sec-t{font-size:.9rem;font-weight:600}
+.sec-a{font-family:'IBM Plex Mono',monospace;font-size:.66rem;color:var(--text3);background:transparent;border:1px solid var(--border);border-radius:7px;padding:5px 10px;cursor:pointer}
+.sec-a:hover{border-color:var(--border2);color:var(--text)}
+
+/* composición */
+.comp{display:flex;flex-direction:column;gap:7px}
+.comp-row{display:flex;align-items:center;gap:8px;font-family:'IBM Plex Mono',monospace;font-size:.72rem}
+.comp-t{width:64px;flex-shrink:0;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.comp-bar{flex:1;height:8px;background:var(--surface2);border-radius:4px;overflow:hidden}
+.comp-fill{height:100%;border-radius:4px}
+.comp-p{width:52px;text-align:right;color:var(--text2);flex-shrink:0}
+
+/* tabla */
+.tab{width:100%;border-collapse:collapse;font-family:'IBM Plex Mono',monospace;font-size:.72rem}
+.tab th{text-align:right;font-size:.55rem;letter-spacing:.08em;text-transform:uppercase;color:var(--text3);padding:0 6px 8px;font-weight:600}
+.tab th:first-child{text-align:left}
+.tab td{padding:8px 6px;border-top:1px solid var(--border);text-align:right;color:var(--text2)}
+.tab td:first-child{text-align:left;color:var(--text);font-weight:600}
+.tab tr:hover td{background:rgba(255,255,255,.02)}
+.chip{display:inline-block;font-size:.52rem;padding:1px 5px;border-radius:4px;margin-left:4px;vertical-align:middle}
+.chip-c{background:rgba(45,212,191,.15);color:var(--teal)}
+.chip-a{background:rgba(167,139,250,.15);color:var(--violet)}
+.del{background:transparent;border:none;color:var(--text3);cursor:pointer;font-size:.85rem;padding:0 2px}
+.del:hover{color:var(--red)}
+
+/* efectivo / fci */
+.fila{display:flex;align-items:center;justify-content:space-between;padding:9px 0;border-top:1px solid var(--border);font-family:'IBM Plex Mono',monospace;font-size:.76rem}
+.fila:first-child{border-top:none}
+.fila .n{color:var(--text)}
+.fila .m{color:var(--text2)}
+.fila .s{font-size:.62rem;color:var(--text3)}
+
+/* botones */
+.btn-add{width:100%;margin-top:14px;padding:14px;border-radius:var(--radius);background:var(--teal);color:#08211d;border:none;font-size:.95rem;font-weight:700;font-family:inherit;cursor:pointer}
+.btn-ghost{background:transparent;border:1px solid var(--border);color:var(--text2);border-radius:9px;padding:9px 14px;font-size:.8rem;font-weight:600;font-family:inherit;cursor:pointer}
+
+/* modales */
+.ov{position:fixed;inset:0;background:rgba(0,0,0,.7);backdrop-filter:blur(6px);display:none;align-items:flex-end;justify-content:center;z-index:100}
+.ov.show{display:flex}
+.sheet{background:var(--surface);border:1px solid var(--border);border-radius:20px 20px 0 0;width:100%;max-width:480px;padding:20px 20px 34px;max-height:92vh;overflow-y:auto}
+@media(min-width:600px){.ov{align-items:center}.sheet{border-radius:20px}}
+.sheet-h{display:flex;justify-content:space-between;align-items:center;margin-bottom:16px}
+.sheet-t{font-size:1rem;font-weight:700}
+.f{margin-bottom:12px}
+.f label{display:block;font-size:.62rem;font-weight:600;text-transform:uppercase;letter-spacing:.08em;color:var(--text3);margin-bottom:5px}
+.f input,.f select{width:100%;background:var(--surface2);border:1px solid var(--border);border-radius:9px;padding:11px 12px;color:var(--text);font-size:.95rem;font-family:inherit;-webkit-appearance:none}
+.f input:focus,.f select:focus{outline:none;border-color:var(--teal)}
+.f2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.btn-save{width:100%;padding:14px;border-radius:12px;background:var(--teal);color:#08211d;border:none;font-size:.95rem;font-weight:700;font-family:inherit;cursor:pointer;margin-top:6px}
+.sug{position:relative}
+.sug-list{position:absolute;left:0;right:0;top:100%;background:var(--surface2);border:1px solid var(--border2);border-radius:9px;max-height:180px;overflow-y:auto;z-index:10;display:none}
+.sug-list.show{display:block}
+.sug-item{padding:9px 12px;font-family:'IBM Plex Mono',monospace;font-size:.76rem;cursor:pointer;display:flex;justify-content:space-between}
+.sug-item:hover{background:rgba(45,212,191,.1)}
+
+/* estado */
+.msg{font-size:.78rem;color:var(--text3);text-align:center;padding:30px 10px;line-height:1.6}
+.banner{margin-top:12px;padding:11px 13px;border-radius:10px;font-size:.76rem;line-height:1.5;display:none}
+.banner.show{display:block}
+.banner.warn{background:rgba(251,191,36,.1);border:1px solid rgba(251,191,36,.3);color:var(--yellow)}
+.chart{height:220px;margin-top:4px}
+footer{text-align:center;padding:26px 16px 0;font-family:'IBM Plex Mono',monospace;font-size:.6rem;color:var(--text3)}
+</style>
+</head>
+<body>
+
+<nav>
+  <a class="nav-logo" href="/"><span>canuto</span>.ar</a>
+  <div class="nav-right">
+    <button class="btn-icon" onclick="abrirAyuda()" title="Cómo se calcula">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 015.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+    </button>
+    <div class="avatar" id="avatar" onclick="loginGoogle()" title="Conectar con Google">👤</div>
+  </div>
+</nav>
+
+<div class="wrap">
+  <div class="head">
+    <h1>Mi cartera</h1>
+    <p id="sub">Cargá tus tenencias y seguí cómo evolucionan</p>
+  </div>
+
+  <div class="banner" id="banner"></div>
+
+  <div class="hero">
+    <div class="lbl">Valor total</div>
+    <div class="big" id="total-usd">—</div>
+    <div class="ars" id="total-ars">—</div>
+    <div class="var neu" id="var">—</div>
+  </div>
+
+  <div class="kpis">
+    <div class="kpi"><div class="l">Invertido</div><div class="v" id="k-inv">—</div><div class="s" id="k-inv-s">costo</div></div>
+    <div class="kpi"><div class="l">Resultado</div><div class="v" id="k-res">—</div><div class="s" id="k-res-s">—</div></div>
+    <div class="kpi"><div class="l">Dólar CCL</div><div class="v" id="k-ccl">—</div><div class="s" id="k-ccl-s">—</div></div>
+  </div>
+
+  <div class="sec" id="sec-comp" style="display:none">
+    <div class="sec-h"><div class="sec-t">Composición</div><div class="sec-a" id="comp-total"></div></div>
+    <div class="comp" id="comp"></div>
+  </div>
+
+  <div class="sec" id="sec-evo" style="display:none">
+    <div class="sec-h"><div class="sec-t">Evolución</div><div class="sec-a" id="evo-rango">en USD</div></div>
+    <div class="chart"><canvas id="chart"></canvas></div>
+  </div>
+
+  <div class="sec" id="sec-act" style="display:none">
+    <div class="sec-h"><div class="sec-t">Activos</div><button class="sec-a" onclick="abrirLote()">+ Agregar</button></div>
+    <table class="tab" id="tabla">
+      <thead><tr><th>Activo</th><th>Cant.</th><th>Precio</th><th>Valor USD</th><th>%</th><th></th></tr></thead>
+      <tbody></tbody>
+    </table>
+  </div>
+
+  <div class="sec" id="sec-cash">
+    <div class="sec-h"><div class="sec-t">Efectivo</div><button class="sec-a" onclick="abrirEfectivo()">Editar</button></div>
+    <div id="cash-lista"></div>
+  </div>
+
+  <div class="sec" id="sec-fci" style="display:none">
+    <div class="sec-h"><div class="sec-t">FCI</div><button class="sec-a" onclick="abrirFci()">+ Agregar</button></div>
+    <div id="fci-lista"></div>
+  </div>
+
+  <button class="btn-add" onclick="abrirLote()">Agregar activo</button>
+
+  <div class="msg" id="vacio">Todavía no cargaste nada.<br/>Empezá agregando un CEDEAR, una acción o tus dólares.</div>
+
+  <footer>
+    canuto.ar · cotizaciones de data912 y argentinaDatos · se actualizan solas<br/>
+    Los precios pueden tener demora. No es asesoramiento financiero.
+  </footer>
+</div>
+
+<!-- modal: lote -->
+<div class="ov" id="ov-lote">
+  <div class="sheet">
+    <div class="sheet-h"><div class="sheet-t">Agregar tenencia</div><button class="btn-icon" onclick="cerrar('ov-lote')">✕</button></div>
+    <div class="f sug">
+      <label>Ticker</label>
+      <input id="l-ticker" placeholder="AAPL, GGAL, KO…" autocomplete="off" oninput="filtrarTickers()"/>
+      <div class="sug-list" id="sug"></div>
+    </div>
+    <div class="f2">
+      <div class="f"><label>Cantidad</label><input id="l-cant" type="number" min="0" step="any" placeholder="0"/></div>
+      <div class="f"><label>Fecha de compra</label><input id="l-fecha" type="date"/></div>
+    </div>
+    <div class="f"><label>Tipo</label>
+      <select id="l-tipo"><option value="cedear">CEDEAR</option><option value="accion">Acción argentina</option></select>
+    </div>
+    <div class="msg" style="padding:0 0 10px;text-align:left;font-size:.7rem" id="l-aviso"></div>
+    <button class="btn-save" onclick="guardarLote()">Agregar</button>
+  </div>
+</div>
+
+<!-- modal: efectivo -->
+<div class="ov" id="ov-cash">
+  <div class="sheet">
+    <div class="sheet-h"><div class="sheet-t">Efectivo</div><button class="btn-icon" onclick="cerrar('ov-cash')">✕</button></div>
+    <div class="f2">
+      <div class="f"><label>Pesos (ARS)</label><input id="c-ars" type="number" min="0" step="any" placeholder="0"/></div>
+      <div class="f"><label>Dólares (USD)</label><input id="c-usd" type="number" min="0" step="any" placeholder="0"/></div>
+    </div>
+    <button class="btn-save" onclick="guardarEfectivo()">Guardar</button>
+  </div>
+</div>
+
+<!-- modal: fci -->
+<div class="ov" id="ov-fci">
+  <div class="sheet">
+    <div class="sheet-h"><div class="sheet-t">Fondo común</div><button class="btn-icon" onclick="cerrar('ov-fci')">✕</button></div>
+    <div class="f"><label>Nombre</label><input id="f-nombre" placeholder="FCI Renta Fija"/></div>
+    <div class="f2">
+      <div class="f"><label>Valor actual</label><input id="f-valor" type="number" min="0" step="any" placeholder="0"/></div>
+      <div class="f"><label>Moneda</label><select id="f-moneda"><option value="usd">USD</option><option value="ars">ARS</option></select></div>
+    </div>
+    <div class="f"><label>Fecha de compra</label><input id="f-fecha" type="date"/></div>
+    <button class="btn-save" onclick="guardarFci()">Agregar</button>
+  </div>
+</div>
+
+<!-- modal: ayuda -->
+<div class="ov" id="ov-ayuda">
+  <div class="sheet">
+    <div class="sheet-h"><div class="sheet-t">Cómo se calcula</div><button class="btn-icon" onclick="cerrar('ov-ayuda')">✕</button></div>
+    <div style="font-size:.82rem;color:var(--text2);line-height:1.65">
+      <p style="margin-bottom:10px"><b style="color:var(--text)">Valor total</b>: cada activo por su último precio, más el efectivo y los FCI. Se muestra en dólares al CCL del día.</p>
+      <p style="margin-bottom:10px"><b style="color:var(--text)">Invertido</b>: lo que valía cada lote al cierre del día que lo compraste. No tenés que cargar el precio: se toma del histórico.</p>
+      <p style="margin-bottom:10px"><b style="color:var(--text)">Resultado</b>: la diferencia entre el valor de hoy y lo invertido, en dólares.</p>
+      <p style="margin-bottom:10px"><b style="color:var(--text)">Evolución</b>: cuánto valía tu cartera cada rueda, sumando cada lote desde su fecha.</p>
+      <p><b style="color:var(--text)">FCI</b>: se toma el valor que cargás a mano, así que actualizalo cuando quieras.</p>
+    </div>
+    <button class="btn-save" style="margin-top:16px" onclick="cerrar('ov-ayuda')">Entendido</button>
+  </div>
+</div>
+
+<script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore-compat.js"></script>
+<script>
+const API = 'https://canuto-cartera.lenzimartin.workers.dev';
+const KEY = 'canuto-cartera-v1';
+
+firebase.initializeApp({apiKey:"AIzaSyD6BbHd5K6UNaevJx5MO9JiVc2XLgKczxM",authDomain:"gastos-fijos-886cc.firebaseapp.com",projectId:"gastos-fijos-886cc",storageBucket:"gastos-fijos-886cc.firebasestorage.app",messagingSenderId:"340666288060",appId:"1:340666288060:web:867278822516383328cdb9"});
+const auth = firebase.auth();
+const db = firebase.firestore();
+
+// ── estado ────────────────────────────────────────────────────────────────
+let estado = { lotes: [], efectivo: { ars: 0, usd: 0 }, fci: [] };
+let cot = null;            // cotizaciones
+let ccl = 0;
+let historicos = {};       // ticker -> { date: close }
+let cclSerie = {};         // fecha -> ccl
+let usuario = null;
+let guardando = false;
+
+// ── utilidades ────────────────────────────────────────────────────────────
+const fUSD = (n) => 'USD ' + Math.round(n).toLocaleString('es-AR');
+const fARS = (n) => '$' + Math.round(n).toLocaleString('es-AR');
+const fNum = (n) => Number(n).toLocaleString('es-AR', { maximumFractionDigits: 2 });
+const hoy = () => new Date().toISOString().slice(0, 10);
+
+function guardarLocal() {
+  try { localStorage.setItem(KEY + (usuario ? '-' + usuario.uid : ''), JSON.stringify(estado)); } catch (e) {}
+}
+function cargarLocal() {
+  try {
+    const raw = localStorage.getItem(KEY + (usuario ? '-' + usuario.uid : ''));
+    if (raw) estado = Object.assign({ lotes: [], efectivo: { ars: 0, usd: 0 }, fci: [] }, JSON.parse(raw));
+  } catch (e) {}
+}
+
+async function guardarNube() {
+  if (!usuario || guardando) return;
+  guardando = true;
+  try {
+    await db.collection('usuarios').doc(usuario.uid).collection('cartera').doc('posiciones').set(estado);
+    mostrarBanner('');
+  } catch (e) {
+    mostrarBanner('No pude guardar en la nube: ' + (e.code || e.message) + '. Los datos quedan en este dispositivo. Para sincronizar, agregá en Firestore la regla: match /usuarios/{uid}/{doc=**} { allow read, write: if request.auth.uid == uid; }');
+  } finally {
+    guardando = false;
+  }
+}
+
+async function cargarNube() {
+  if (!usuario) return;
+  try {
+    const d = await db.collection('usuarios').doc(usuario.uid).collection('cartera').doc('posiciones').get();
+    if (d.exists) {
+      const x = d.data();
+      estado = { lotes: x.lotes || [], efectivo: x.efectivo || { ars: 0, usd: 0 }, fci: x.fci || [] };
+    }
+  } catch (e) {
+    mostrarBanner('No pude leer la nube (' + (e.code || e.message) + '). Uso los datos de este dispositivo.');
+  }
+}
+
+function mostrarBanner(txt) {
+  const b = document.getElementById('banner');
+  if (!txt) { b.classList.remove('show'); b.textContent = ''; return; }
+  b.className = 'banner warn show';
+  b.textContent = txt;
+}
+
+// ── carga de datos ────────────────────────────────────────────────────────
+async function cargarCotizaciones() {
+  const r = await fetch(API + '/cotizaciones', { cache: 'no-store' });
+  cot = await r.json();
+  ccl = cot.ccl && cot.ccl.venta ? cot.ccl.venta : 0;
+}
+
+function precioDe(ticker, tipo) {
+  if (!cot) return 0;
+  const lista = tipo === 'accion' ? cot.acciones : cot.cedears;
+  const x = lista.find((y) => y.t === ticker);
+  return x ? x.p : 0;
+}
+
+async function cargarHistorico(ticker, tipo) {
+  if (historicos[ticker]) return historicos[ticker];
+  try {
+    const r = await fetch(`${API}/historico?ticker=${encodeURIComponent(ticker)}&tipo=${tipo || 'cedear'}`, { cache: 'force-cache' });
+    const j = await r.json();
+    const mapa = {};
+    for (const [f, c] of (j.serie || [])) mapa[f] = c;
+    historicos[ticker] = mapa;
+    return mapa;
+  } catch (e) { historicos[ticker] = {}; return {}; }
+}
+
+async function cargarCclSerie() {
+  if (Object.keys(cclSerie).length) return;
+  try {
+    const r = await fetch(API + '/ccl-historico', { cache: 'force-cache' });
+    const j = await r.json();
+    for (const [f, v] of (j.serie || [])) cclSerie[f] = v;
+  } catch (e) {}
+}
+
+// cierre más cercano hacia atrás
+function cierreEn(mapa, fecha) {
+  if (!mapa) return 0;
+  if (mapa[fecha]) return mapa[fecha];
+  let mejor = null;
+  for (const f of Object.keys(mapa)) if (f <= fecha && (!mejor || f > mejor)) mejor = f;
+  return mejor ? mapa[mejor] : 0;
+}
+function cclEn(fecha) {
+  if (cclSerie[fecha]) return cclSerie[fecha];
+  let mejor = null;
+  for (const f of Object.keys(cclSerie)) if (f <= fecha && (!mejor || f > mejor)) mejor = f;
+  return mejor ? cclSerie[mejor] : ccl;
+}
+
+// ── cálculos ──────────────────────────────────────────────────────────────
+function valorLote(l) {
+  const p = precioDe(l.ticker, l.tipo);
+  return l.cantidad * p;           // en ARS
+}
+function costoLote(l) {
+  const mapa = historicos[l.ticker];
+  const p = cierreEn(mapa, l.fecha);
+  return l.cantidad * p;           // en ARS, al cierre del día de compra
+}
+
+function calcular() {
+  const tipoCambio = ccl || 1;
+  let valorARS = 0, costoARS = 0;
+  const detalle = [];
+
+  for (const l of estado.lotes) {
+    const v = valorLote(l);
+    valorARS += v;
+    const p = cierreEn(historicos[l.ticker], l.fecha);
+    costoARS += l.cantidad * p;
+    detalle.push({ ...l, precio: precioDe(l.ticker, l.tipo), valor: v, costo: l.cantidad * p });
+  }
+
+  // efectivo
+  const cashUsd = Number(estado.efectivo.usd) || 0;
+  const cashArs = Number(estado.efectivo.ars) || 0;
+  valorARS += cashArs;
+  costoARS += cashArs;
+
+  // fci (valor manual)
+  let fciUsd = 0;
+  for (const f of estado.fci) {
+    if (f.moneda === 'usd') { fciUsd += Number(f.valor) || 0; }
+    else { valorARS += Number(f.valor) || 0; costoARS += Number(f.valor) || 0; }
+  }
+
+  const valorUSD = valorARS / tipoCambio + cashUsd + fciUsd;
+  const costoUSD = costoARS / tipoCambio + cashUsd + fciUsd;
+
+  return { valorARS, valorUSD, costoUSD, detalle, cashUsd, cashArs, fciUsd };
+}
+
+// ── render ────────────────────────────────────────────────────────────────
+function render() {
+  const c = calcular();
+  const vacio = !estado.lotes.length && !estado.efectivo.ars && !estado.efectivo.usd && !estado.fci.length;
+  document.getElementById('vacio').style.display = vacio ? 'block' : 'none';
+
+  document.getElementById('total-usd').textContent = fUSD(c.valorUSD);
+  document.getElementById('total-ars').textContent = fARS(c.valorARS);
+
+  const dif = c.valorUSD - c.costoUSD;
+  const pct = c.costoUSD > 0 ? (dif / c.costoUSD) * 100 : 0;
+  const v = document.getElementById('var');
+  v.className = 'var ' + (dif > 0 ? 'pos' : dif < 0 ? 'neg' : 'neu');
+  v.textContent = (dif >= 0 ? '▲ +' : '▼ ') + fUSD(dif) + ' · ' + (pct >= 0 ? '+' : '') + pct.toFixed(1) + '%';
+
+  document.getElementById('k-inv').textContent = fUSD(c.costoUSD);
+  document.getElementById('k-res').textContent = (dif >= 0 ? '+' : '') + fUSD(dif);
+  document.getElementById('k-res').className = 'v ' + (dif > 0 ? 'pos' : dif < 0 ? 'neg' : '');
+  document.getElementById('k-res-s').textContent = (pct >= 0 ? '+' : '') + pct.toFixed(1) + '%';
+  document.getElementById('k-ccl').textContent = '$' + fNum(ccl);
+  document.getElementById('k-ccl-s').textContent = (cot && cot.ccl && cot.ccl.fecha) || '—';
+
+  // composición
+  const secComp = document.getElementById('sec-comp');
+  const piezas = [];
+  for (const d of c.detalle) if (d.valor > 0) piezas.push([d.ticker, d.valor]);
+  if (c.cashArs > 0) piezas.push(['Pesos', c.cashArs]);
+  for (const f of estado.fci) if (f.moneda === 'ars' && Number(f.valor) > 0) piezas.push([f.nombre, Number(f.valor)]);
+  const totalPiezas = piezas.reduce((s, p) => s + p[1], 0);
+  if (totalPiezas > 0) {
+    secComp.style.display = 'block';
+    const colores = ['#2dd4bf', '#a78bfa', '#4ade80', '#fb923c', '#60a5fa', '#f472b6', '#fbbf24', '#f87171'];
+    document.getElementById('comp').innerHTML = piezas
+      .sort((a, b) => b[1] - a[1])
+      .map((p, i) => {
+        const pct = (p[1] / totalPiezas) * 100;
+        return `<div class="comp-row"><div class="comp-t">${p[0]}</div><div class="comp-bar"><div class="comp-fill" style="width:${pct.toFixed(1)}%;background:${colores[i % colores.length]}"></div></div><div class="comp-p">${pct.toFixed(1)}%</div></div>`;
+      }).join('');
+    document.getElementById('comp-total').textContent = piezas.length + ' activos';
+  } else secComp.style.display = 'none';
+
+  // tabla
+  const secAct = document.getElementById('sec-act');
+  if (c.detalle.length) {
+    secAct.style.display = 'block';
+    const totalVal = c.detalle.reduce((s, d) => s + d.valor, 0) || 1;
+    document.querySelector('#tabla tbody').innerHTML = c.detalle.map((d, i) => {
+      const pct = (d.valor / totalVal) * 100;
+      return `<tr>
+        <td>${d.ticker}<span class="chip ${d.tipo === 'accion' ? 'chip-a' : 'chip-c'}">${d.tipo === 'accion' ? 'AR' : 'CED'}</span></td>
+        <td>${fNum(d.cantidad)}</td>
+        <td>$${fNum(d.precio)}</td>
+        <td>${fUSD(d.valor / (ccl || 1))}</td>
+        <td>${pct.toFixed(1)}%</td>
+        <td><button class="del" onclick="borrarLote(${i})">✕</button></td>
+      </tr>`;
+    }).join('');
+  } else secAct.style.display = 'none';
+
+  // efectivo
+  document.getElementById('cash-lista').innerHTML =
+    `<div class="fila"><span class="n">Pesos</span><span class="m">${fARS(c.cashArs)} <span class="s">· ${fUSD(c.cashArs / (ccl || 1))}</span></span></div>` +
+    `<div class="fila"><span class="n">Dólares</span><span class="m">${fUSD(c.cashUsd)}</span></div>`;
+
+  // fci
+  const secFci = document.getElementById('sec-fci');
+  if (estado.fci.length) {
+    secFci.style.display = 'block';
+    document.getElementById('fci-lista').innerHTML = estado.fci.map((f, i) =>
+      `<div class="fila"><span class="n">${f.nombre}</span><span class="m">${f.moneda === 'usd' ? fUSD(f.valor) : fARS(f.valor)} <button class="del" onclick="borrarFci(${i})">✕</button></span></div>`
+    ).join('');
+  } else secFci.style.display = 'none';
+
+  document.getElementById('sub').textContent = vacio ? 'Cargá tus tenencias y seguí cómo evolucionan' : 'Actualizado ' + new Date().toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' });
+}
+
+// ── evolución ─────────────────────────────────────────────────────────────
+let chart = null;
+async function renderEvolucion() {
+  if (!estado.lotes.length) { document.getElementById('sec-evo').style.display = 'none'; return; }
+  const tickers = [...new Set(estado.lotes.map((l) => l.ticker))];
+  await Promise.all(tickers.map((t) => cargarHistorico(t, estado.lotes.find((l) => l.ticker === t).tipo)));
+  await cargarCclSerie();
+
+  const desde = estado.lotes.map((l) => l.fecha).sort()[0];
+  const fechas = Object.keys(cclSerie).filter((f) => f >= desde).sort();
+  if (!fechas.length) { document.getElementById('sec-evo').style.display = 'none'; return; }
+
+  const cashUsd = Number(estado.efectivo.usd) || 0;
+  const fciUsd = estado.fci.filter((f) => f.moneda === 'usd').reduce((s, f) => s + Number(f.valor || 0), 0);
+  const valores = fechas.map((f) => {
+    let ars = 0;
+    for (const l of estado.lotes) if (l.fecha <= f) ars += l.cantidad * cierreEn(historicos[l.ticker], f);
+    ars += Number(estado.efectivo.ars) || 0;
+    for (const x of estado.fci) if (x.moneda === 'ars') ars += Number(x.valor) || 0;
+    return ars / cclEn(f) + cashUsd + fciUsd;
+  });
+
+  document.getElementById('sec-evo').style.display = 'block';
+  const ctx = document.getElementById('chart').getContext('2d');
+  if (chart) chart.destroy();
+  chart = new Chart(ctx, {
+    type: 'line',
+    data: {
+      labels: fechas,
+      datasets: [{
+        label: 'Cartera (USD)',
+        data: valores,
+        borderColor: '#2dd4bf',
+        backgroundColor: 'rgba(45,212,191,.12)',
+        borderWidth: 2,
+        fill: true,
+        pointRadius: 0,
+        tension: .2,
+      }],
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      interaction: { mode: 'index', intersect: false },
+      plugins: {
+        legend: { display: false },
+        tooltip: {
+          backgroundColor: 'rgba(15,15,20,.95)',
+          borderColor: 'rgba(80,80,100,.5)',
+          borderWidth: 1,
+          titleFont: { family: "'IBM Plex Mono',monospace", size: 11 },
+          bodyFont: { family: "'IBM Plex Mono',monospace", size: 11 },
+          callbacks: { label: (c) => fUSD(c.parsed.y) },
+        },
+      },
+      scales: {
+        x: { ticks: { color: '#767b91', font: { family: "'IBM Plex Mono',monospace", size: 9 }, maxTicksLimit: 6, maxRotation: 0 }, grid: { display: false } },
+        y: { ticks: { color: '#767b91', font: { family: "'IBM Plex Mono',monospace", size: 9 }, callback: (v) => 'USD ' + Math.round(v / 1000) + 'k' }, grid: { color: 'rgba(80,80,100,.1)' } },
+      },
+    },
+  });
+  document.getElementById('evo-rango').textContent = desde + ' → hoy';
+}
+
+// ── acciones de UI ────────────────────────────────────────────────────────
+function abrir(id) { document.getElementById(id).classList.add('show'); }
+function cerrar(id) { document.getElementById(id).classList.remove('show'); }
+function abrirAyuda() { abrir('ov-ayuda'); }
+
+function abrirLote() {
+  document.getElementById('l-ticker').value = '';
+  document.getElementById('l-cant').value = '';
+  document.getElementById('l-fecha').value = hoy();
+  document.getElementById('l-aviso').textContent = '';
+  abrir('ov-lote');
+  filtrarTickers();
+}
+function filtrarTickers() {
+  const q = document.getElementById('l-ticker').value.trim().toUpperCase();
+  const lista = document.getElementById('sug');
+  if (!cot || !q) { lista.classList.remove('show'); return; }
+  const todos = [
+    ...(cot.cedears || []).map((x) => ({ ...x, tipo: 'cedear' })),
+    ...(cot.acciones || []).map((x) => ({ ...x, tipo: 'accion' })),
+  ];
+  const res = todos.filter((x) => x.t.startsWith(q)).slice(0, 12);
+  if (!res.length) { lista.classList.remove('show'); return; }
+  lista.innerHTML = res.map((x) => `<div class="sug-item" onclick="elegirTicker('${x.t}','${x.tipo}')"><span>${x.t}</span><span style="color:#767b91">${x.tipo === 'accion' ? 'AR' : 'CEDEAR'}</span></div>`).join('');
+  lista.classList.add('show');
+}
+function elegirTicker(t, tipo) {
+  document.getElementById('l-ticker').value = t;
+  document.getElementById('l-tipo').value = tipo;
+  document.getElementById('sug').classList.remove('show');
+  const p = precioDe(t, tipo);
+  document.getElementById('l-aviso').textContent = p ? 'Último precio: $' + fNum(p) : '';
+}
+
+async function guardarLote() {
+  const ticker = document.getElementById('l-ticker').value.trim().toUpperCase();
+  const cantidad = parseFloat(document.getElementById('l-cant').value) || 0;
+  const fecha = document.getElementById('l-fecha').value || hoy();
+  const tipo = document.getElementById('l-tipo').value;
+  if (!ticker || !(cantidad > 0)) { document.getElementById('l-aviso').textContent = 'Completá el ticker y la cantidad.'; return; }
+  if (!precioDe(ticker, tipo)) { document.getElementById('l-aviso').textContent = 'No encuentro ese ticker. Elegilo de la lista.'; return; }
+  estado.lotes.push({ ticker, cantidad, fecha, tipo });
+  cerrar('ov-lote');
+  guardarLocal();
+  await guardarNube();
+  await refrescar();
+}
+
+function borrarLote(i) {
+  estado.lotes.splice(i, 1);
+  guardarLocal(); guardarNube(); refrescar();
+}
+function abrirEfectivo() {
+  document.getElementById('c-ars').value = estado.efectivo.ars || '';
+  document.getElementById('c-usd').value = estado.efectivo.usd || '';
+  abrir('ov-cash');
+}
+function guardarEfectivo() {
+  estado.efectivo = {
+    ars: parseFloat(document.getElementById('c-ars').value) || 0,
+    usd: parseFloat(document.getElementById('c-usd').value) || 0,
+  };
+  cerrar('ov-cash'); guardarLocal(); guardarNube(); refrescar();
+}
+function abrirFci() {
+  document.getElementById('f-nombre').value = '';
+  document.getElementById('f-valor').value = '';
+  document.getElementById('f-fecha').value = hoy();
+  abrir('ov-fci');
+}
+function guardarFci() {
+  const nombre = document.getElementById('f-nombre').value.trim();
+  const valor = parseFloat(document.getElementById('f-valor').value) || 0;
+  const moneda = document.getElementById('f-moneda').value;
+  if (!nombre || !(valor > 0)) return;
+  estado.fci.push({ nombre, valor, moneda, fecha: document.getElementById('f-fecha').value || hoy() });
+  cerrar('ov-fci'); guardarLocal(); guardarNube(); refrescar();
+}
+function borrarFci(i) { estado.fci.splice(i, 1); guardarLocal(); guardarNube(); refrescar(); }
+
+// ── auth ──────────────────────────────────────────────────────────────────
+function loginGoogle() {
+  if (usuario) { if (confirm('¿Cerrar sesión?')) auth.signOut(); return; }
+  auth.signInWithPopup(new firebase.auth.GoogleAuthProvider()).catch((e) => mostrarBanner('No se pudo conectar: ' + e.message));
+}
+
+auth.onAuthStateChanged(async (u) => {
+  usuario = u;
+  const av = document.getElementById('avatar');
+  if (u) {
+    av.style.backgroundImage = u.photoURL ? 'url(' + u.photoURL + ')' : '';
+    av.textContent = u.photoURL ? '' : (u.displayName || 'U').charAt(0).toUpperCase();
+    av.title = u.email || '';
+    await cargarNube();
+  } else {
+    av.style.backgroundImage = ''; av.textContent = '👤'; av.title = 'Conectar con Google';
+  }
+  cargarLocal();
+  await refrescar();
+});
+
+// ── arranque ──────────────────────────────────────────────────────────────
+async function refrescar() {
+  try {
+    if (!cot) await cargarCotizaciones();
+    render();
+    await renderEvolucion();
+  } catch (e) {
+    mostrarBanner('No pude traer las cotizaciones: ' + e.message);
+  }
+}
+
+(async function init() {
+  cargarLocal();
+  try { await cargarCotizaciones(); } catch (e) { mostrarBanner('Sin cotizaciones por ahora: ' + e.message); }
+  render();
+  renderEvolucion();
+  setInterval(async () => {
+    try { await cargarCotizaciones(); render(); } catch (e) {}
+  }, 5 * 60 * 1000);
+})();
+</script>
+</body>
+</html>
