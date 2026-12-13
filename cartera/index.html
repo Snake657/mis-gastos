@@ -329,6 +329,7 @@ let historicos = {};       // ticker -> { date: close }
 let cclSerie = {};         // fecha -> ccl
 let usuario = null;
 let guardando = false;
+let mercado = null;
 
 // ── utilidades ────────────────────────────────────────────────────────────
 const fUSD = (n) => 'USD ' + Math.round(n).toLocaleString('es-AR');
@@ -645,7 +646,16 @@ function render() {
     ).join('');
   } else secFci.style.display = 'none';
 
-  document.getElementById('sub').textContent = vacio ? 'Cargá tus tenencias y seguí cómo evolucionan' : 'Actualizado ' + new Date().toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' });
+  const hora = new Date().toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' });
+  let extra = '';
+  if (mercado && typeof mercado.abierto === 'boolean') {
+    const ap = (mercado.apertura || '10:30').slice(0, 5);
+    const ci = (mercado.cierre || '17:00').slice(0, 5);
+    extra = mercado.abierto
+      ? ' · 🟢 mercado abierto hasta las ' + ci
+      : ' · ⚪ mercado cerrado · abre ' + ap;
+  }
+  document.getElementById('sub').textContent = vacio ? 'Cargá tus tenencias y seguí cómo evolucionan' : 'Actualizado ' + hora + extra;
 }
 
 // ── TIR anualizada (ponderada por dinero) ─────────────────────────────────
@@ -988,9 +998,17 @@ auth.onAuthStateChanged(async (u) => {
 });
 
 // ── arranque ──────────────────────────────────────────────────────────────
+async function cargarMercado() {
+  try {
+    const r = await fetch(API + '/mercado', { cache: 'no-store' });
+    mercado = await r.json();
+  } catch (e) { mercado = null; }
+}
+
 async function refrescar() {
   try {
     if (!cot) await cargarCotizaciones();
+    await cargarMercado();
     // El costo en dólares usa la cotización del día de compra: hace falta la serie.
     if (estado.lotes.length) await cargarCclSerie();
     render();
@@ -1009,7 +1027,7 @@ async function refrescar() {
   render();
   renderEvolucion();
   setInterval(async () => {
-    try { await cargarCotizaciones(); render(); } catch (e) {}
+    try { await cargarCotizaciones(); await cargarMercado(); render(); } catch (e) {}
   }, 60 * 1000);   // el mercado se mueve: refresco cada minuto
 })();
 </script>
