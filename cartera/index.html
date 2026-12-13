@@ -167,6 +167,8 @@ footer{text-align:center;padding:26px 16px 0;font-family:'IBM Plex Mono',monospa
     <div class="kpi"><div class="l">Dólar CCL</div><div class="v" id="k-ccl">—</div><div class="s" id="k-ccl-s">—</div></div>
   </div>
 
+  <button class="btn-add" onclick="abrirLote()">＋ Agregar activo</button>
+
   <div class="sec" id="sec-comp" style="display:none">
     <div class="sec-h"><div class="sec-t">Composición</div><div class="sec-a" id="comp-total"></div></div>
     <div class="comp" id="comp"></div>
@@ -195,7 +197,7 @@ footer{text-align:center;padding:26px 16px 0;font-family:'IBM Plex Mono',monospa
     <div id="fci-lista"></div>
   </div>
 
-  <button class="btn-add" onclick="abrirLote()">Agregar activo</button>
+  <button class="btn-add" style="margin-top:8px" onclick="abrirLote()">＋ Agregar activo</button>
 
   <div class="msg" id="vacio">Todavía no cargaste nada.<br/>Empezá agregando un CEDEAR, una acción o tus dólares.</div>
 
@@ -209,19 +211,24 @@ footer{text-align:center;padding:26px 16px 0;font-family:'IBM Plex Mono',monospa
 <div class="ov" id="ov-lote">
   <div class="sheet">
     <div class="sheet-h"><div class="sheet-t">Agregar tenencia</div><button class="btn-icon" onclick="cerrar('ov-lote')">✕</button></div>
-    <div class="f sug">
+    <div class="f"><label>Tipo</label>
+      <select id="l-tipo" onchange="cambiarTipo()">
+        <option value="cedear">CEDEAR</option>
+        <option value="accion">Acción argentina</option>
+        <option value="ars">Pesos (efectivo)</option>
+        <option value="usd">Dólares (efectivo)</option>
+      </select>
+    </div>
+    <div class="f sug" id="f-ticker">
       <label>Ticker</label>
       <input id="l-ticker" placeholder="AAPL, GGAL, KO…" autocomplete="off" oninput="filtrarTickers()"/>
       <div class="sug-list" id="sug"></div>
     </div>
     <div class="f2">
-      <div class="f"><label>Cantidad</label><input id="l-cant" type="number" min="0" step="any" placeholder="0"/></div>
-      <div class="f"><label>Precio pagado ($)</label><input id="l-precio" type="number" min="0" step="any" placeholder="opcional"/></div>
+      <div class="f"><label id="l-cant-lbl">Cantidad</label><input id="l-cant" type="number" min="0" step="any" placeholder="0"/></div>
+      <div class="f" id="f-precio"><label>Precio pagado ($)</label><input id="l-precio" type="number" min="0" step="any" placeholder="opcional"/></div>
     </div>
-    <div class="f"><label>Fecha de compra</label><input id="l-fecha" type="date"/></div>
-    <div class="f"><label>Tipo</label>
-      <select id="l-tipo"><option value="cedear">CEDEAR</option><option value="accion">Acción argentina</option></select>
-    </div>
+    <div class="f" id="f-fecha"><label>Fecha de compra</label><input id="l-fecha" type="date"/></div>
     <div class="msg" style="padding:0 0 10px;text-align:left;font-size:.7rem" id="l-aviso"></div>
     <button class="btn-save" onclick="guardarLote()">Agregar</button>
   </div>
@@ -500,10 +507,16 @@ function render() {
 
   // composición (agrupada por activo)
   const secComp = document.getElementById('sec-comp');
+  const tipoCambioComp = ccl || 1;
   const piezas = [];
   for (const g of c.grupos) if (g.valor > 0) piezas.push([g.ticker, g.valor]);
   if (c.cashArs > 0) piezas.push(['Pesos', c.cashArs]);
-  for (const f of estado.fci) if (f.moneda === 'ars' && Number(f.valor) > 0) piezas.push([f.nombre, Number(f.valor)]);
+  if (c.cashUsd > 0) piezas.push(['Dólares', c.cashUsd * tipoCambioComp]);
+  for (const f of estado.fci) {
+    const v = Number(f.valor) || 0;
+    if (v <= 0) continue;
+    piezas.push([f.nombre, f.moneda === 'usd' ? v * tipoCambioComp : v]);
+  }
   const totalPiezas = piezas.reduce((s, p) => s + p[1], 0);
   if (totalPiezas > 0) {
     secComp.style.display = 'block';
@@ -647,6 +660,20 @@ function abrir(id) { document.getElementById(id).classList.add('show'); }
 function cerrar(id) { document.getElementById(id).classList.remove('show'); }
 function abrirAyuda() { abrir('ov-ayuda'); }
 
+function cambiarTipo() {
+  const t = document.getElementById('l-tipo').value;
+  const efectivo = t === 'ars' || t === 'usd';
+  document.getElementById('f-ticker').style.display = efectivo ? 'none' : 'block';
+  document.getElementById('f-precio').style.display = efectivo ? 'none' : 'block';
+  document.getElementById('f-fecha').style.display = efectivo ? 'none' : 'block';
+  document.getElementById('l-cant-lbl').textContent = efectivo
+    ? (t === 'ars' ? 'Monto en pesos' : 'Monto en dólares')
+    : 'Cantidad';
+  const titulo = document.querySelector('#ov-lote .sheet-t');
+  if (titulo && editando === null) titulo.textContent = efectivo ? 'Agregar efectivo' : 'Agregar tenencia';
+  document.getElementById('l-aviso').textContent = '';
+}
+
 let editando = null;
 
 function abrirLote(i) {
@@ -657,9 +684,10 @@ function abrirLote(i) {
   document.getElementById('l-precio').value = l && l.precio ? l.precio : '';
   document.getElementById('l-fecha').value = l ? l.fecha : hoy();
   document.getElementById('l-tipo').value = l ? l.tipo : 'cedear';
-  document.getElementById('l-aviso').textContent = l ? 'Editando ' + l.ticker : '';
   document.querySelector('#ov-lote .sheet-t').textContent = l ? 'Editar tenencia' : 'Agregar tenencia';
   document.querySelector('#ov-lote .btn-save').textContent = l ? 'Guardar cambios' : 'Agregar';
+  cambiarTipo();
+  document.getElementById('l-aviso').textContent = l ? 'Editando ' + l.ticker : '';
   abrir('ov-lote');
   if (!l) filtrarTickers();
 }
@@ -685,11 +713,24 @@ function elegirTicker(t, tipo) {
 }
 
 async function guardarLote() {
-  const ticker = document.getElementById('l-ticker').value.trim().toUpperCase();
+  const tipo = document.getElementById('l-tipo').value;
   const cantidad = parseFloat(document.getElementById('l-cant').value) || 0;
+
+  // Pesos o dólares: se suman al efectivo, no crean un activo.
+  if (tipo === 'ars' || tipo === 'usd') {
+    if (!(cantidad > 0)) { document.getElementById('l-aviso').textContent = 'Poné un monto mayor a cero.'; return; }
+    estado.efectivo = estado.efectivo || { ars: 0, usd: 0 };
+    estado.efectivo[tipo] = (Number(estado.efectivo[tipo]) || 0) + cantidad;
+    cerrar('ov-lote');
+    guardarLocal();
+    await guardarNube();
+    await refrescar();
+    return;
+  }
+
+  const ticker = document.getElementById('l-ticker').value.trim().toUpperCase();
   const precio = parseFloat(document.getElementById('l-precio').value) || 0;
   const fecha = document.getElementById('l-fecha').value || hoy();
-  const tipo = document.getElementById('l-tipo').value;
   if (!ticker || !(cantidad > 0)) { document.getElementById('l-aviso').textContent = 'Completá el ticker y la cantidad.'; return; }
   if (!precioDe(ticker, tipo)) { document.getElementById('l-aviso').textContent = 'No encuentro ese ticker. Elegilo de la lista.'; return; }
   const lote = { ticker, cantidad, precio: precio > 0 ? precio : null, fecha, tipo };
