@@ -62,6 +62,10 @@ nav{display:flex;align-items:center;justify-content:space-between;padding:14px 1
 .sec-t{font-size:.9rem;font-weight:600}
 .sec-a{font-family:'IBM Plex Mono',monospace;font-size:.66rem;color:var(--text3);background:transparent;border:1px solid var(--border);border-radius:7px;padding:5px 10px;cursor:pointer}
 .sec-a:hover{border-color:var(--border2);color:var(--text)}
+.evo-tabs{display:flex;gap:3px;background:var(--surface2);border:1px solid var(--border);border-radius:8px;padding:3px;flex-wrap:wrap}
+.evo-tab{background:transparent;border:none;color:var(--text3);font-family:'IBM Plex Mono',monospace;font-size:.62rem;font-weight:600;padding:5px 9px;border-radius:6px;cursor:pointer}
+.evo-tab:hover{color:var(--text)}
+.evo-tab.active{background:var(--teal);color:#08211d}
 
 /* composición */
 .comp{display:flex;flex-direction:column;gap:7px}
@@ -92,6 +96,8 @@ tr.lote td{padding:0 6px 8px;border-top:none}
 .lote-btns{margin-left:auto;display:flex;gap:6px}
 .lote-btns button{background:transparent;border:1px solid var(--border);border-radius:6px;color:var(--text2);font-size:.62rem;padding:3px 8px;cursor:pointer;font-family:inherit}
 .lote-btns button:hover{border-color:var(--teal);color:var(--teal)}
+.rend{color:var(--text3);font-size:.62rem;margin-left:3px}
+.lote-tir{color:var(--text3);font-size:.62rem}
 
 /* efectivo / fci */
 .fila{display:flex;align-items:center;justify-content:space-between;padding:9px 0;border-top:1px solid var(--border);font-family:'IBM Plex Mono',monospace;font-size:.76rem}
@@ -175,14 +181,25 @@ footer{text-align:center;padding:26px 16px 0;font-family:'IBM Plex Mono',monospa
   </div>
 
   <div class="sec" id="sec-evo" style="display:none">
-    <div class="sec-h"><div class="sec-t">Evolución</div><div class="sec-a" id="evo-rango">en USD</div></div>
+    <div class="sec-h">
+      <div class="sec-t">Evolución</div>
+      <div class="evo-tabs" id="evo-tabs">
+        <button class="evo-tab" data-r="anio">Este año</button>
+        <button class="evo-tab" data-r="2a">2A</button>
+        <button class="evo-tab active" data-r="1a">1A</button>
+        <button class="evo-tab" data-r="6m">6M</button>
+        <button class="evo-tab" data-r="3m">3M</button>
+        <button class="evo-tab" data-r="todo">Todo</button>
+      </div>
+    </div>
     <div class="chart"><canvas id="chart"></canvas></div>
+    <div class="int-nota" id="evo-rango" style="margin-top:6px"></div>
   </div>
 
   <div class="sec" id="sec-act" style="display:none">
     <div class="sec-h"><div class="sec-t">Activos</div><button class="sec-a" onclick="abrirLote()">+ Agregar</button></div>
     <table class="tab" id="tabla">
-      <thead><tr><th>Activo</th><th class="col-cant">Cant.</th><th>Precio</th><th>Valor USD</th><th>Result.</th><th>%</th><th></th></tr></thead>
+      <thead><tr><th>Activo</th><th class="col-cant">Cant.</th><th>Precio</th><th>Valor USD</th><th>Resultado</th><th class="col-tir">TIR anual</th><th></th></tr></thead>
       <tbody></tbody>
     </table>
   </div>
@@ -547,34 +564,40 @@ function render() {
   const secAct = document.getElementById('sec-act');
   if (c.grupos.length) {
     secAct.style.display = 'block';
-    const totalVal = c.grupos.reduce((s, g) => s + g.valor, 0) || 1;
-    const filas = c.grupos.slice().sort((a, b) => b.valor - a.valor);
+    const filas = c.grupos.slice().sort((a, b) => b.valorUSD - a.valorUSD);
     let html = '';
     for (const g of filas) {
-      const pct = (g.valor / totalVal) * 100;
       const res = g.valorUSD - g.costoUSD;
+      const rend = g.costoUSD > 0 ? (g.valorUSD / g.costoUSD - 1) : null;
       const col = res >= 0 ? 'var(--green)' : 'var(--red)';
       const abierto = abiertos.has(g.ticker);
       const varias = g.lotes.length > 1;
+      // TIR: aportes negativos en cada compra + valor actual hoy
+      const flujos = g.lotes.map((l) => ({ ms: Date.parse(l.fecha), monto: -l.costoUSD }));
+      flujos.push({ ms: Date.now(), monto: g.valorUSD });
+      const tir = tasaAnualizada(flujos);
       html += `<tr class="grupo" style="cursor:pointer" onclick="toggleGrupo('${g.ticker}')">
         <td>${g.ticker}<span class="chip ${g.tipo === 'accion' ? 'chip-a' : 'chip-c'}">${g.tipo === 'accion' ? 'AR' : 'CED'}</span>${varias ? '<span class="chev">' + (abierto ? '▾' : '▸') + '</span>' : ''}</td>
         <td class="col-cant">${fNum(g.cantidad)}</td>
         <td>$${fNum(precioDe(g.ticker, g.tipo))}</td>
-        <td>${fUSD(g.valor / (ccl || 1))}</td>
-        <td style="color:${col}">${res >= 0 ? '+' : ''}${Math.round(res).toLocaleString('es-AR')}</td>
-        <td>${pct.toFixed(1)}%</td>
+        <td>${fUSD(g.valorUSD)}</td>
+        <td style="color:${col}">${res >= 0 ? '+' : ''}${Math.round(res).toLocaleString('es-AR')}<span class="rend">${rend == null ? '' : ' · ' + (rend >= 0 ? '+' : '') + (rend * 100).toFixed(1).replace('.', ',') + '%'}</span></td>
+        <td class="col-tir">${fmtPct(tir)}</td>
         <td></td>
       </tr>`;
       if (abierto && varias) {
         for (const l of g.lotes) {
           const r = l.valorUSD - l.costoUSD;
+          const rendL = l.costoUSD > 0 ? (l.valorUSD / l.costoUSD - 1) : null;
+          const cagr = cagrDe(l.valorUSD, l.costoUSD, l.fecha);
           const pagado = Number(l.precio) > 0 ? '$' + fNum(l.precio) : '<span style="color:var(--text3)">cierre</span>';
           html += `<tr class="lote"><td colspan="7">
             <div class="lote-fila">
               <span class="lote-f">${l.fecha}</span>
               <span>${fNum(l.cantidad)} u.</span>
               <span>pagó ${pagado}</span>
-              <span style="color:${r >= 0 ? 'var(--green)' : 'var(--red)'}">${r >= 0 ? '+' : ''}${Math.round(r).toLocaleString('es-AR')} USD</span>
+              <span style="color:${r >= 0 ? 'var(--green)' : 'var(--red)'}">${r >= 0 ? '+' : ''}${Math.round(r).toLocaleString('es-AR')} USD${rendL == null ? '' : ' · ' + (rendL >= 0 ? '+' : '') + (rendL * 100).toFixed(1).replace('.', ',') + '%'}</span>
+              <span class="lote-tir">TIR ${fmtPct(cagr)}</span>
               <span class="lote-btns">
                 <button onclick="event.stopPropagation();abrirLote(${l.idx})">editar</button>
                 <button class="del" onclick="event.stopPropagation();borrarLote(${l.idx})">✕</button>
@@ -604,17 +627,76 @@ function render() {
   document.getElementById('sub').textContent = vacio ? 'Cargá tus tenencias y seguí cómo evolucionan' : 'Actualizado ' + new Date().toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' });
 }
 
+// ── TIR anualizada (ponderada por dinero) ─────────────────────────────────
+// flujos: [{ms, monto}] con los aportes en negativo y el valor actual positivo.
+function tasaAnualizada(flujos) {
+  const f = (flujos || []).filter((x) => Number.isFinite(x.ms) && Number.isFinite(x.monto) && x.monto !== 0);
+  if (f.length < 2) return null;
+  const t0 = Math.min(...f.map((x) => x.ms));
+  const t1 = Math.max(...f.map((x) => x.ms));
+  const dias = (t1 - t0) / 86400000;
+  if (!(dias >= 1)) return null;
+  const vpn = (r) => f.reduce((s, x) => s + x.monto / Math.pow(1 + r, (x.ms - t0) / (365 * 86400000)), 0);
+  let lo = -0.9999, hi = 10;
+  let flo = vpn(lo), fhi = vpn(hi);
+  if (!Number.isFinite(flo) || !Number.isFinite(fhi) || flo * fhi > 0) return null;
+  for (let i = 0; i < 120; i++) {
+    const mid = (lo + hi) / 2;
+    const fm = vpn(mid);
+    if (!Number.isFinite(fm)) return null;
+    if (flo * fm <= 0) { hi = mid; fhi = fm; } else { lo = mid; flo = fm; }
+  }
+  const r = (lo + hi) / 2;
+  return Number.isFinite(r) ? r : null;
+}
+
+function cagrDe(valorUSD, costoUSD, fecha) {
+  if (!(costoUSD > 0)) return null;
+  const dias = Math.max(1, (Date.now() - Date.parse(fecha)) / 86400000);
+  const ratio = valorUSD / costoUSD;
+  if (!(ratio > 0)) return null;
+  const r = Math.pow(ratio, 365 / dias) - 1;
+  return Number.isFinite(r) ? r : null;
+}
+
+function fmtPct(r) {
+  if (r == null || !Number.isFinite(r)) return '<span style="color:var(--text3)">—</span>';
+  const v = r * 100;
+  const txt = (v > 0 ? '+' : '') + (Math.abs(v) >= 1000 ? Math.round(v).toLocaleString('es-AR') : v.toFixed(1).replace('.', ',')) + '%';
+  const col = v > 0 ? 'var(--green)' : v < 0 ? 'var(--red)' : 'var(--text3)';
+  return '<span style="color:' + col + '">' + txt + '</span>';
+}
+
 // ── evolución ─────────────────────────────────────────────────────────────
 let chart = null;
+let _evoRango = '1a';
+
+function inicioRango() {
+  const hoy = new Date();
+  if (_evoRango === 'anio') return new Date(hoy.getFullYear(), 0, 1);
+  const dias = { '3m': 92, '6m': 183, '1a': 365, '2a': 730 }[_evoRango];
+  if (!dias) return null;
+  const d = new Date(hoy);
+  d.setDate(d.getDate() - dias);
+  return d;
+}
+
 async function renderEvolucion() {
   if (!estado.lotes.length) { document.getElementById('sec-evo').style.display = 'none'; return; }
   const tickers = [...new Set(estado.lotes.map((l) => l.ticker))];
   await Promise.all(tickers.map((t) => cargarHistorico(t, estado.lotes.find((l) => l.ticker === t).tipo)));
   await cargarCclSerie();
 
-  const desde = estado.lotes.map((l) => l.fecha).sort()[0];
+  const primera = estado.lotes.map((l) => l.fecha).sort()[0];
+  const lim = inicioRango();
+  const limIso = lim ? lim.toISOString().slice(0, 10) : null;
+  const desde = limIso && limIso > primera ? limIso : primera;
+
   const fechas = Object.keys(cclSerie).filter((f) => f >= desde).sort();
-  if (!fechas.length) { document.getElementById('sec-evo').style.display = 'none'; return; }
+  if (fechas.length < 2) {
+    document.getElementById('sec-evo').style.display = 'none';
+    return;
+  }
 
   const cashUsd = Number(estado.efectivo.usd) || 0;
   const fciUsd = estado.fci.filter((f) => f.moneda === 'usd').reduce((s, f) => s + Number(f.valor || 0), 0);
@@ -665,7 +747,13 @@ async function renderEvolucion() {
       },
     },
   });
-  document.getElementById('evo-rango').textContent = desde + ' → hoy';
+  document.getElementById('evo-rango').textContent = 'Del ' + desde + ' a hoy · ' + fechas.length + ' ruedas · en dólares (BNA)';
+}
+
+function setEvoRango(r) {
+  _evoRango = r;
+  document.querySelectorAll('#evo-tabs .evo-tab').forEach((b) => b.classList.toggle('active', b.dataset.r === r));
+  renderEvolucion();
 }
 
 // ── acciones de UI ────────────────────────────────────────────────────────
@@ -835,6 +923,9 @@ async function refrescar() {
 
 (async function init() {
   cargarLocal();
+  document.querySelectorAll('#evo-tabs .evo-tab').forEach((b) => {
+    b.addEventListener('click', () => setEvoRango(b.dataset.r));
+  });
   try { await cargarCotizaciones(); } catch (e) { mostrarBanner('Sin cotizaciones por ahora: ' + e.message); }
   render();
   renderEvolucion();
