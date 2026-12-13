@@ -355,12 +355,26 @@ function cargarLocal() {
   } catch (e) {}
 }
 
+// Copia de las posiciones al worker de luz: con eso arma el cierre diario (19:00)
+// y el resumen semanal (viernes 19:00) por Telegram.
+const SYNC_AVISOS = 'https://canuto-luz.lenzimartin.workers.dev/cartera/sync?token=f18fa74a1a5288a6b079778bcaf8c95a';
+async function syncAvisos() {
+  try {
+    await fetch(SYNC_AVISOS, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(estado),
+    });
+  } catch (e) {}
+}
+
 async function guardarNube() {
   if (!usuario || guardando) return;
   guardando = true;
   try {
     await db.collection('usuarios').doc(usuario.uid).collection('cartera').doc('posiciones').set(estado);
     try { localStorage.removeItem(KEY); } catch (e) {}   // ya migrado a la cuenta
+    syncAvisos();
     mostrarBanner('');
     setSync('ok');
     pintarSesion('guardado en la nube');
@@ -995,6 +1009,7 @@ auth.onAuthStateChanged(async (u) => {
   // 2) después la nube: si existe manda; si está vacía, sube lo local
   if (u) await cargarNube();
   await refrescar();
+  if (u) syncAvisos();   // deja la copia lista para el cierre de las 19:00
 });
 
 // ── arranque ──────────────────────────────────────────────────────────────
