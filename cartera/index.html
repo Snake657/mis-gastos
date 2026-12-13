@@ -101,6 +101,11 @@ tr.lote td{padding:0 6px 8px;border-top:none}
 .lote-btns button:hover{border-color:var(--teal);color:var(--teal)}
 .rend{color:var(--text3);font-size:.62rem;margin-left:3px}
 .lote-tir{color:var(--text3);font-size:.62rem}
+.fecha-input{background:var(--surface2);border:1px solid var(--border);border-radius:8px;padding:7px 10px;color:var(--text);font-family:'IBM Plex Mono',monospace;font-size:.68rem;color-scheme:dark}
+.fecha-input:focus{outline:none;border-color:var(--teal)}
+.fecha-res{font-size:.78rem;color:var(--text3);line-height:1.6}
+.fecha-total{font-family:'IBM Plex Mono',monospace;font-size:1.5rem;font-weight:700;color:var(--text);letter-spacing:-.02em}
+.fecha-fila{display:flex;justify-content:space-between;gap:10px;padding:6px 0;border-top:1px solid var(--border);font-family:'IBM Plex Mono',monospace;font-size:.7rem;color:var(--text2)}
 
 /* efectivo / fci */
 .fila{display:flex;align-items:center;justify-content:space-between;padding:9px 0;border-top:1px solid var(--border);font-family:'IBM Plex Mono',monospace;font-size:.76rem}
@@ -199,6 +204,14 @@ footer{text-align:center;padding:26px 16px 0;font-family:'IBM Plex Mono',monospa
     </div>
     <div class="chart"><canvas id="chart"></canvas></div>
     <div class="int-nota" id="evo-rango" style="margin-top:6px"></div>
+  </div>
+
+  <div class="sec" id="sec-fecha">
+    <div class="sec-h">
+      <div class="sec-t">📅 Cómo estaba en una fecha</div>
+      <input type="date" id="fecha-ver" class="fecha-input" onchange="verEnFecha()"/>
+    </div>
+    <div id="fecha-res" class="fecha-res">Elegí una fecha para ver cuánto valía tu cartera ese día, con las cotizaciones de esa jornada.</div>
   </div>
 
   <div class="sec" id="sec-act" style="display:none">
@@ -771,6 +784,57 @@ function setEvoRango(r) {
   renderEvolucion();
 }
 
+// ── "cómo estaba en una fecha" ────────────────────────────────────────────
+function valorEnFecha(f) {
+  const tc = cclEn(f) || ccl || 1;
+  let usd = 0;
+  const det = [];
+  for (const l of estado.lotes) {
+    if (l.fecha > f) continue;
+    const p = cierreEn(historicos[l.ticker], f);
+    if (!(p > 0)) continue;
+    const v = l.cantidad * p;
+    usd += v / tc;
+    det.push({ ticker: l.ticker, cantidad: l.cantidad, precio: p, valorUSD: v / tc });
+  }
+  const cashUsd = Number(estado.efectivo.usd) || 0;
+  const cashArs = Number(estado.efectivo.ars) || 0;
+  usd += cashUsd + cashArs / tc;
+  for (const x of estado.fci) {
+    const v = Number(x.valor) || 0;
+    usd += x.moneda === 'usd' ? v : v / tc;
+  }
+  return { usd, tc, det };
+}
+
+async function verEnFecha() {
+  const f = document.getElementById('fecha-ver').value;
+  const res = document.getElementById('fecha-res');
+  if (!f) return;
+  if (!estado.lotes.length) { res.textContent = 'Primero cargá algún activo.'; return; }
+  const tickers = [...new Set(estado.lotes.map((l) => l.ticker))];
+  await Promise.all(tickers.map((t) => cargarHistorico(t, estado.lotes.find((l) => l.ticker === t).tipo)));
+  await cargarCclSerie();
+
+  const { usd, tc, det } = valorEnFecha(f);
+  const hoy = calcular().valorUSD;
+  const dif = usd - hoy;
+  const col = dif > 0 ? 'var(--green)' : dif < 0 ? 'var(--red)' : 'var(--text3)';
+  const fechaLegible = new Date(f + 'T12:00:00').toLocaleDateString('es-AR', { day: 'numeric', month: 'long', year: 'numeric' });
+
+  res.innerHTML = `
+    <div style="margin-bottom:10px">
+      <div class="fecha-total">${fUSD(usd)}</div>
+      <div style="color:var(--text3);font-size:.7rem;margin-top:3px">${fARS(usd * tc)} al BNA de ese día ($${fNum(tc)})</div>
+    </div>
+    <div class="fecha-fila"><span>${fechaLegible}</span><span style="color:${col}">${dif >= 0 ? '+' : ''}${Math.round(dif).toLocaleString('es-AR')} USD vs. hoy</span></div>
+    ${det.sort((a, b) => b.valorUSD - a.valorUSD).map((d) =>
+      `<div class="fecha-fila"><span>${d.ticker} · ${fNum(d.cantidad)} u. a $${fNum(d.precio)}</span><span>${fUSD(d.valorUSD)}</span></div>`
+    ).join('')}
+    ${det.length ? '' : '<div class="fecha-fila"><span>Todavía no tenías activos en esa fecha.</span><span>sólo efectivo</span></div>'}
+  `;
+}
+
 // ── acciones de UI ────────────────────────────────────────────────────────
 function abrir(id) { document.getElementById(id).classList.add('show'); }
 function cerrar(id) { document.getElementById(id).classList.remove('show'); }
@@ -946,7 +1010,7 @@ async function refrescar() {
   renderEvolucion();
   setInterval(async () => {
     try { await cargarCotizaciones(); render(); } catch (e) {}
-  }, 5 * 60 * 1000);
+  }, 60 * 1000);   // el mercado se mueve: refresco cada minuto
 })();
 </script>
 </body>
