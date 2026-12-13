@@ -164,7 +164,7 @@ footer{text-align:center;padding:26px 16px 0;font-family:'IBM Plex Mono',monospa
   <div class="kpis">
     <div class="kpi"><div class="l">Invertido</div><div class="v" id="k-inv">—</div><div class="s" id="k-inv-s">costo</div></div>
     <div class="kpi"><div class="l">Resultado</div><div class="v" id="k-res">—</div><div class="s" id="k-res-s">—</div></div>
-    <div class="kpi"><div class="l">Dólar CCL</div><div class="v" id="k-ccl">—</div><div class="s" id="k-ccl-s">—</div></div>
+    <div class="kpi"><div class="l">Dólar BNA</div><div class="v" id="k-ccl">—</div><div class="s" id="k-ccl-s">—</div></div>
   </div>
 
   <button class="btn-add" onclick="abrirLote()">＋ Agregar activo</button>
@@ -265,7 +265,7 @@ footer{text-align:center;padding:26px 16px 0;font-family:'IBM Plex Mono',monospa
   <div class="sheet">
     <div class="sheet-h"><div class="sheet-t">Cómo se calcula</div><button class="btn-icon" onclick="cerrar('ov-ayuda')">✕</button></div>
     <div style="font-size:.82rem;color:var(--text2);line-height:1.65">
-      <p style="margin-bottom:10px"><b style="color:var(--text)">Valor total</b>: cada activo por su último precio, más el efectivo y los FCI. Se muestra en dólares al CCL del día.</p>
+      <p style="margin-bottom:10px"><b style="color:var(--text)">Valor total</b>: cada activo por su último precio, más el efectivo y los FCI. La conversión usa el <b>dólar oficial del Banco Nación</b> (venta) del día.</p>
       <p style="margin-bottom:10px"><b style="color:var(--text)">Invertido</b>: la cantidad por el <b>precio que pagaste</b>. Si dejás el precio vacío, se usa el cierre del día de la compra.</p>
       <p style="margin-bottom:10px"><b style="color:var(--text)">Resultado</b>: la diferencia entre el valor de hoy y lo invertido, en dólares.</p>
       <p style="margin-bottom:10px"><b style="color:var(--text)">Evolución</b>: cuánto valía tu cartera cada rueda, sumando cada lote desde su fecha.</p>
@@ -385,7 +385,8 @@ function mostrarBanner(txt) {
 async function cargarCotizaciones() {
   const r = await fetch(API + '/cotizaciones', { cache: 'no-store' });
   cot = await r.json();
-  ccl = cot.ccl && cot.ccl.venta ? cot.ccl.venta : 0;
+  // Referencia: dólar oficial del Banco Nación (venta).
+  ccl = cot.bna && cot.bna.venta ? cot.bna.venta : 0;
 }
 
 function precioDe(ticker, tipo) {
@@ -410,7 +411,7 @@ async function cargarHistorico(ticker, tipo) {
 async function cargarCclSerie() {
   if (Object.keys(cclSerie).length) return;
   try {
-    const r = await fetch(API + '/ccl-historico', { cache: 'force-cache' });
+    const r = await fetch(API + '/dolar-historico?casa=oficial', { cache: 'force-cache' });
     const j = await r.json();
     for (const [f, v] of (j.serie || [])) cclSerie[f] = v;
   } catch (e) {}
@@ -444,43 +445,55 @@ function costoLote(l) {
 }
 
 function calcular() {
-  const tipoCambio = ccl || 1;
+  const tcHoy = ccl || 1;
   let valorARS = 0, costoARS = 0;
   const detalle = [];
   const grupos = {};
 
   estado.lotes.forEach((l, i) => {
-    const v = valorLote(l);
+    const v = valorLote(l);              // en ARS, a precio de hoy
+    const costo = costoLote(l);          // en ARS, a lo que pagaste
     valorARS += v;
-    const costo = costoLote(l);
     costoARS += costo;
-    const fila = { ...l, idx: i, precio: precioDe(l.ticker, l.tipo), valor: v, costo };
+    // En dólares: el valor a la cotización de hoy, el costo a la del día de compra.
+    const tcCompra = cclEn(l.fecha) || tcHoy;
+    const fila = {
+      ...l, idx: i,
+      precio: precioDe(l.ticker, l.tipo),
+      valor: v, costo,
+      valorUSD: v / tcHoy,
+      costoUSD: costo / tcCompra,
+    };
     detalle.push(fila);
-    if (!grupos[l.ticker]) grupos[l.ticker] = { ticker: l.ticker, tipo: l.tipo, cantidad: 0, valor: 0, costo: 0, lotes: [] };
+    if (!grupos[l.ticker]) grupos[l.ticker] = { ticker: l.ticker, tipo: l.tipo, cantidad: 0, valor: 0, costo: 0, valorUSD: 0, costoUSD: 0, lotes: [] };
     const g = grupos[l.ticker];
     g.cantidad += l.cantidad;
     g.valor += v;
     g.costo += costo;
+    g.valorUSD += fila.valorUSD;
+    g.costoUSD += fila.costoUSD;
     g.lotes.push(fila);
   });
 
   // efectivo
   const cashUsd = Number(estado.efectivo.usd) || 0;
   const cashArs = Number(estado.efectivo.ars) || 0;
-  valorARS += cashArs;
-  costoARS += cashArs;
 
   // fci (valor manual)
-  let fciUsd = 0;
+  let fciUsd = 0, fciArs = 0;
   for (const f of estado.fci) {
-    if (f.moneda === 'usd') { fciUsd += Number(f.valor) || 0; }
-    else { valorARS += Number(f.valor) || 0; costoARS += Number(f.valor) || 0; }
+    const v = Number(f.valor) || 0;
+    if (f.moneda === 'usd') fciUsd += v; else fciArs += v;
   }
 
-  const valorUSD = valorARS / tipoCambio + cashUsd + fciUsd;
-  const costoUSD = costoARS / tipoCambio + cashUsd + fciUsd;
+  const gruposArr = Object.values(grupos);
 
-  return { valorARS, valorUSD, costoUSD, detalle, grupos: Object.values(grupos), cashUsd, cashArs, fciUsd };
+  const valorUSD = gruposArr.reduce((s, g) => s + g.valorUSD, 0) + cashArs / tcHoy + cashUsd + fciUsd + fciArs / tcHoy;
+  const costoUSD = gruposArr.reduce((s, g) => s + g.costoUSD, 0) + cashArs / tcHoy + cashUsd + fciUsd + fciArs / tcHoy;
+
+  valorARS = gruposArr.reduce((s, g) => s + g.valor, 0) + cashArs + fciArs + (cashUsd + fciUsd) * tcHoy;
+
+  return { valorARS, valorUSD, costoUSD, detalle, grupos: gruposArr, cashUsd, cashArs, fciUsd, fciArs };
 }
 
 // ── render ────────────────────────────────────────────────────────────────
@@ -490,7 +503,7 @@ function render() {
   document.getElementById('vacio').style.display = vacio ? 'block' : 'none';
 
   document.getElementById('total-usd').textContent = fUSD(c.valorUSD);
-  document.getElementById('total-ars').textContent = fARS(c.valorARS);
+  document.getElementById('total-ars').textContent = fARS(c.valorUSD * (ccl || 1));
 
   const dif = c.valorUSD - c.costoUSD;
   const pct = c.costoUSD > 0 ? (dif / c.costoUSD) * 100 : 0;
@@ -503,7 +516,7 @@ function render() {
   document.getElementById('k-res').className = 'v ' + (dif > 0 ? 'pos' : dif < 0 ? 'neg' : '');
   document.getElementById('k-res-s').textContent = (pct >= 0 ? '+' : '') + pct.toFixed(1) + '%';
   document.getElementById('k-ccl').textContent = '$' + fNum(ccl);
-  document.getElementById('k-ccl-s').textContent = (cot && cot.ccl && cot.ccl.fecha) || '—';
+  document.getElementById('k-ccl-s').textContent = (cot && cot.bna && cot.bna.fecha) ? 'oficial · ' + cot.bna.fecha : 'oficial';
 
   // composición (agrupada por activo)
   const secComp = document.getElementById('sec-comp');
@@ -539,7 +552,7 @@ function render() {
     let html = '';
     for (const g of filas) {
       const pct = (g.valor / totalVal) * 100;
-      const res = (g.valor - g.costo) / (ccl || 1);
+      const res = g.valorUSD - g.costoUSD;
       const col = res >= 0 ? 'var(--green)' : 'var(--red)';
       const abierto = abiertos.has(g.ticker);
       const varias = g.lotes.length > 1;
@@ -554,7 +567,7 @@ function render() {
       </tr>`;
       if (abierto && varias) {
         for (const l of g.lotes) {
-          const r = (l.valor - l.costo) / (ccl || 1);
+          const r = l.valorUSD - l.costoUSD;
           const pagado = Number(l.precio) > 0 ? '$' + fNum(l.precio) : '<span style="color:var(--text3)">cierre</span>';
           html += `<tr class="lote"><td colspan="7">
             <div class="lote-fila">
@@ -811,6 +824,8 @@ auth.onAuthStateChanged(async (u) => {
 async function refrescar() {
   try {
     if (!cot) await cargarCotizaciones();
+    // El costo en dólares usa la cotización del día de compra: hace falta la serie.
+    if (estado.lotes.length) await cargarCclSerie();
     render();
     await renderEvolucion();
   } catch (e) {
