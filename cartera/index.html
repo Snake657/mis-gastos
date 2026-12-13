@@ -475,6 +475,13 @@ function cierreEn(mapa, fecha) {
   for (const f of Object.keys(mapa)) if (f <= fecha && (!mejor || f > mejor)) mejor = f;
   return mejor ? mapa[mejor] : 0;
 }
+// Cierre de un ticker con respaldo: si no hay histórico (NU, por ejemplo) se
+// usa el precio de hoy, así la posición no desaparece del gráfico ni del total.
+function cierreTicker(ticker, tipo, fecha) {
+  const h = cierreEn(historicos[ticker], fecha);
+  if (h > 0) return h;
+  return precioDe(ticker, tipo) || 0;
+}
 function cclEn(fecha) {
   if (cclSerie[fecha]) return cclSerie[fecha];
   let mejor = null;
@@ -754,7 +761,7 @@ async function renderEvolucion() {
   const fciUsd = estado.fci.filter((f) => f.moneda === 'usd').reduce((s, f) => s + Number(f.valor || 0), 0);
   const valores = fechas.map((f) => {
     let ars = 0;
-    for (const l of estado.lotes) if (l.fecha <= f) ars += l.cantidad * cierreEn(historicos[l.ticker], f);
+    for (const l of estado.lotes) if (l.fecha <= f) ars += l.cantidad * cierreTicker(l.ticker, l.tipo, f);
     ars += Number(estado.efectivo.ars) || 0;
     for (const x of estado.fci) if (x.moneda === 'ars') ars += Number(x.valor) || 0;
     return ars / cclEn(f) + cashUsd + fciUsd;
@@ -815,7 +822,7 @@ function valorEnFecha(f) {
   const det = [];
   for (const l of estado.lotes) {
     if (l.fecha > f) continue;
-    const p = cierreEn(historicos[l.ticker], f);
+    const p = cierreTicker(l.ticker, l.tipo, f);
     if (!(p > 0)) continue;
     const v = l.cantidad * p;
     usd += v / tc;
