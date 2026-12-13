@@ -933,7 +933,15 @@
     $("kEdenor").textContent = nf.format(r.edenor || 0);
     $("kEdesur").textContent = nf.format(r.edesur || 0);
     $("kEventos").textContent = nf.format((d.puntos || []).length);
-    $("kGen").textContent = d.demanda && d.demanda.hoy && d.demanda.hoy.length ? nf.format(d.demanda.hoy[d.demanda.hoy.length - 1][1]) : "—";
+    var ultDem = d.demanda && d.demanda.hoy && d.demanda.hoy.length ? d.demanda.hoy[d.demanda.hoy.length - 1] : null;
+    $("kGen").textContent = ultDem ? nf.format(ultDem[1]) : "—";
+    var edadDem = ultDem ? Math.max(0, Math.round((Date.now() - ultDem[0]) / 60000)) : null;
+    var kGenLbl = $("kGen").parentElement.querySelector(".l");
+    if (kGenLbl) {
+      kGenLbl.innerHTML = "MW demanda" + (edadDem != null
+        ? ' <span style="color:' + (edadDem > 12 ? "var(--hot)" : "var(--muted)") + ';font-weight:400">· hace ' + edadDem + " min</span>"
+        : "");
+    }
     $("kTemp").textContent = d.meteo && Number.isFinite(d.meteo.actual) ? nf1.format(d.meteo.actual) + "°" : "—";
     $("actualizado").textContent = r.obtenido
       ? "ENRE " + r.obtenido + (function () { var e = edadDato(r.obtenido); return e === null ? "" : " · hace " + (e < 1 ? "menos de 1" : e) + " min"; })()
