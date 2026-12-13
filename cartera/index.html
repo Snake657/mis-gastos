@@ -9,6 +9,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com"/>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600;700&family=IBM+Plex+Sans:wght@300;400;500;600;700&display=swap" rel="stylesheet"/>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<script defer src="/canuto-nav.js"></script>
 <style>
 :root{
   --bg:#0d0f14; --surface:#13161e; --surface2:#1a1e28; --border:#232736; --border2:#2d3245;
@@ -36,6 +37,8 @@ nav{display:flex;align-items:center;justify-content:space-between;padding:14px 1
 
 /* encabezado */
 .head{padding:22px 0 6px}
+.head-row{display:flex;align-items:flex-start;justify-content:space-between;gap:14px;flex-wrap:wrap}
+.head-right{display:flex;align-items:center;gap:8px;flex-shrink:0}
 .head h1{font-size:1.45rem;font-weight:600;letter-spacing:-.02em}
 .head p{color:var(--text3);font-size:.82rem;margin-top:4px}
 
@@ -140,22 +143,24 @@ footer{text-align:center;padding:26px 16px 0;font-family:'IBM Plex Mono',monospa
 </head>
 <body>
 
-<nav>
-  <a class="nav-logo" href="/"><span>canuto</span>.ar</a>
-  <div class="nav-right">
-    <span id="sync" class="sync-chip" title="Estado de sincronización">—</span>
-    <button class="btn-icon" onclick="abrirAyuda()" title="Cómo se calcula">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 015.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
-    </button>
-    <div class="avatar" id="avatar" onclick="loginGoogle()" title="Conectar con Google">👤</div>
-  </div>
-</nav>
+<div id="canuto-nav"></div>
 
 <div class="wrap">
   <div class="head">
-    <h1>Mi cartera</h1>
-    <p id="sub">Cargá tus tenencias y seguí cómo evolucionan</p>
-    <p id="sesion" style="font-family:'IBM Plex Mono',monospace;font-size:.64rem;color:var(--text3);margin-top:6px"></p>
+    <div class="head-row">
+      <div>
+        <h1>Mi cartera</h1>
+        <p id="sub">Cargá tus tenencias y seguí cómo evolucionan</p>
+        <p id="sesion" style="font-family:'IBM Plex Mono',monospace;font-size:.64rem;color:var(--text3);margin-top:6px"></p>
+      </div>
+      <div class="head-right">
+        <span id="sync" class="sync-chip" title="Estado de sincronización">—</span>
+        <button class="btn-icon" onclick="abrirAyuda()" title="Cómo se calcula">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 015.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+        </button>
+        <div class="avatar" id="avatar" onclick="loginGoogle()" title="Conectar con Google">👤</div>
+      </div>
+    </div>
   </div>
 
   <div class="banner" id="banner"></div>
@@ -476,6 +481,9 @@ function calcular() {
     const tcCompra = cclEn(l.fecha) || tcHoy;
     const fila = {
       ...l, idx: i,
+      // OJO: `...l` trae el precio PAGADO en `precio`; lo guardo aparte antes de
+      // pisarlo con la cotización de hoy.
+      precioPagado: Number(l.precio) > 0 ? Number(l.precio) : null,
       precio: precioDe(l.ticker, l.tipo),
       valor: v, costo,
       valorUSD: v / tcHoy,
@@ -581,7 +589,7 @@ function render() {
         <td class="col-cant">${fNum(g.cantidad)}</td>
         <td>$${fNum(precioDe(g.ticker, g.tipo))}</td>
         <td>${fUSD(g.valorUSD)}</td>
-        <td style="color:${col}">${res >= 0 ? '+' : ''}${Math.round(res).toLocaleString('es-AR')}<span class="rend">${rend == null ? '' : ' · ' + (rend >= 0 ? '+' : '') + (rend * 100).toFixed(1).replace('.', ',') + '%'}</span></td>
+        <td style="color:${col}">${res >= 0 ? '+' : ''}${Math.round(res).toLocaleString('es-AR')}<span class="rend">${rend == null ? '' : ' · ' + pctTexto(rend)}</span></td>
         <td class="col-tir">${fmtPct(tir)}</td>
         <td></td>
       </tr>`;
@@ -590,13 +598,13 @@ function render() {
           const r = l.valorUSD - l.costoUSD;
           const rendL = l.costoUSD > 0 ? (l.valorUSD / l.costoUSD - 1) : null;
           const cagr = cagrDe(l.valorUSD, l.costoUSD, l.fecha);
-          const pagado = Number(l.precio) > 0 ? '$' + fNum(l.precio) : '<span style="color:var(--text3)">cierre</span>';
+          const pagado = l.precioPagado ? '$' + fNum(l.precioPagado) : '<span style="color:var(--text3)">cierre</span>';
           html += `<tr class="lote"><td colspan="7">
             <div class="lote-fila">
               <span class="lote-f">${l.fecha}</span>
               <span>${fNum(l.cantidad)} u.</span>
               <span>pagó ${pagado}</span>
-              <span style="color:${r >= 0 ? 'var(--green)' : 'var(--red)'}">${r >= 0 ? '+' : ''}${Math.round(r).toLocaleString('es-AR')} USD${rendL == null ? '' : ' · ' + (rendL >= 0 ? '+' : '') + (rendL * 100).toFixed(1).replace('.', ',') + '%'}</span>
+              <span style="color:${r >= 0 ? 'var(--green)' : 'var(--red)'}">${r >= 0 ? '+' : ''}${Math.round(r).toLocaleString('es-AR')} USD${rendL == null ? '' : ' · ' + pctTexto(rendL)}</span>
               <span class="lote-tir">TIR ${fmtPct(cagr)}</span>
               <span class="lote-btns">
                 <button onclick="event.stopPropagation();abrirLote(${l.idx})">editar</button>
@@ -657,6 +665,13 @@ function cagrDe(valorUSD, costoUSD, fecha) {
   if (!(ratio > 0)) return null;
   const r = Math.pow(ratio, 365 / dias) - 1;
   return Number.isFinite(r) ? r : null;
+}
+
+function pctTexto(r) {
+  if (r == null || !Number.isFinite(r)) return '';
+  const v = r * 100;
+  if (Math.abs(v) > 9999) return (v > 0 ? '+>9.999' : '-<-9.999') + '%';
+  return (v >= 0 ? '+' : '') + v.toFixed(1).replace('.', ',') + '%';
 }
 
 function fmtPct(r) {
