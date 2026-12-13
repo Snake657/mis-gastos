@@ -579,13 +579,13 @@ function render() {
       const rend = g.costoUSD > 0 ? (g.valorUSD / g.costoUSD - 1) : null;
       const col = res >= 0 ? 'var(--green)' : 'var(--red)';
       const abierto = abiertos.has(g.ticker);
-      const varias = g.lotes.length > 1;
+      // Todas las tenencias se pueden desplegar: muestra la compra (fecha, precio pagado).
       // TIR: aportes negativos en cada compra + valor actual hoy
       const flujos = g.lotes.map((l) => ({ ms: Date.parse(l.fecha), monto: -l.costoUSD }));
       flujos.push({ ms: Date.now(), monto: g.valorUSD });
       const tir = tasaAnualizada(flujos);
       html += `<tr class="grupo" style="cursor:pointer" onclick="toggleGrupo('${g.ticker}')">
-        <td>${g.ticker}<span class="chip ${g.tipo === 'accion' ? 'chip-a' : 'chip-c'}">${g.tipo === 'accion' ? 'AR' : 'CED'}</span>${varias ? '<span class="chev">' + (abierto ? '▾' : '▸') + '</span>' : ''}</td>
+        <td>${g.ticker}<span class="chip ${g.tipo === 'accion' ? 'chip-a' : 'chip-c'}">${g.tipo === 'accion' ? 'AR' : 'CED'}</span><span class="chev">${abierto ? '▾' : '▸'}</span></td>
         <td class="col-cant">${fNum(g.cantidad)}</td>
         <td>$${fNum(precioDe(g.ticker, g.tipo))}</td>
         <td>${fUSD(g.valorUSD)}</td>
@@ -593,7 +593,7 @@ function render() {
         <td class="col-tir">${fmtPct(tir)}</td>
         <td></td>
       </tr>`;
-      if (abierto && varias) {
+      if (abierto) {
         for (const l of g.lotes) {
           const r = l.valorUSD - l.costoUSD;
           const rendL = l.costoUSD > 0 ? (l.valorUSD / l.costoUSD - 1) : null;
