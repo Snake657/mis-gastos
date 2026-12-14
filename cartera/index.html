@@ -69,6 +69,10 @@ nav{display:flex;align-items:center;justify-content:space-between;padding:14px 1
 .evo-tab{background:transparent;border:none;color:var(--text3);font-family:'IBM Plex Mono',monospace;font-size:.62rem;font-weight:600;padding:5px 9px;border-radius:6px;cursor:pointer}
 .evo-tab:hover{color:var(--text)}
 .evo-tab.active{background:var(--teal);color:#08211d}
+.evo-sel{display:flex;align-items:center;gap:10px;margin-top:10px;padding:9px 11px;background:var(--surface2);border:1px solid var(--border);border-radius:9px}
+.evo-sel-t{flex:1;font-family:'IBM Plex Mono',monospace;font-size:.72rem;font-weight:600;color:var(--text)}
+.evo-x{background:transparent;border:1px solid var(--border);border-radius:6px;color:var(--text3);font-size:.65rem;padding:3px 8px;cursor:pointer;font-family:inherit}
+.evo-x:hover{border-color:var(--teal);color:var(--teal)}
 
 /* composición */
 .comp{display:flex;flex-direction:column;gap:7px}
@@ -222,7 +226,12 @@ footer{text-align:center;padding:26px 16px 0;font-family:'IBM Plex Mono',monospa
       </div>
     </div>
     <div class="chart"><canvas id="chart"></canvas></div>
+    <div class="evo-sel" id="evo-sel" style="display:none">
+      <div class="evo-sel-t" id="evo-sel-t">—</div>
+      <button class="evo-x" onclick="limpiarSelEvo()" title="Borrar la selección">✕</button>
+    </div>
     <div class="int-nota" id="evo-rango" style="margin-top:6px"></div>
+    <div class="int-nota" style="margin-top:4px;color:var(--text3)">Tocá dos puntos del gráfico para medir ese tramo.</div>
   </div>
 
   <div class="sec" id="sec-fecha">
@@ -809,6 +818,73 @@ function fmtPct(r) {
 
 // ── evolución ─────────────────────────────────────────────────────────────
 let chart = null;
+let _evoSel = { a: null, b: null };   // fechas ISO elegidas con dos toques
+
+function fmtFechaCorta(iso) {
+  const p = String(iso).split('-');
+  return p[2] + '/' + p[1] + '/' + p[0].slice(2);
+}
+
+function seleccionarPuntoEnGrafico(evt, elements, ch) {
+  if (!ch || !ch.data || !ch.data.labels) return;
+  let idx = elements && elements.length ? elements[0].index : null;
+  if (idx == null && evt && ch.scales && ch.scales.x) {
+    const v = ch.scales.x.getValueForPixel(evt.x);
+    if (Number.isFinite(v)) idx = Math.max(0, Math.min(ch.data.labels.length - 1, Math.round(v)));
+  }
+  if (idx == null) return;
+  const fechas = ch.data.labels;
+  const fecha = fechas[idx];
+  if (!_evoSel.a || _evoSel.b) { _evoSel = { a: fecha, b: null }; }
+  else if (fecha === _evoSel.a) { _evoSel.b = null; }
+  else {
+    const iA = fechas.indexOf(_evoSel.a);
+    _evoSel.b = fecha;
+    if (iA > idx) { const t = _evoSel.a; _evoSel.a = _evoSel.b; _evoSel.b = t; }
+  }
+  pintarSelEvo();
+}
+
+function pintarSelEvo() {
+  const box = document.getElementById('evo-sel');
+  const txt = document.getElementById('evo-sel-t');
+  if (!box || !txt) return;
+  if (!chart || !chart.data || !chart.data.labels) { box.style.display = 'none'; return; }
+  const fechas = chart.data.labels;
+  const valores = chart.data.datasets[0].data;
+  let i1 = _evoSel.a ? fechas.indexOf(_evoSel.a) : -1;
+  let i2 = _evoSel.b ? fechas.indexOf(_evoSel.b) : -1;
+  // si la fecha ya no está en el rango visible, se descarta
+  if (_evoSel.a && i1 < 0) { _evoSel.a = null; i1 = -1; }
+  if (_evoSel.b && i2 < 0) { _evoSel.b = null; i2 = -1; }
+
+  chart.data.datasets[0].pointRadius = fechas.map((_, i) => (i === i1 || i === i2) ? 5 : 0);
+  chart.data.datasets[0].pointBackgroundColor = i1 >= 0 && i2 >= 0
+    ? (valores[i2] >= valores[i1] ? '#3ddc97' : '#ff5c5c') : '#2dd4bf';
+  chart.data.datasets[0].pointBorderColor = '#0a0e1a';
+  chart.data.datasets[0].pointBorderWidth = 2;
+  if (chart.update) chart.update('none');
+
+  if (i1 < 0) { box.style.display = 'none'; return; }
+  box.style.display = 'flex';
+  if (i2 < 0) {
+    txt.innerHTML = 'Desde <b>' + fmtFechaCorta(fechas[i1]) + '</b> · USD ' +
+      Math.round(valores[i1]).toLocaleString('es-AR') + ' — tocá el segundo punto';
+    return;
+  }
+  const va = Number(valores[i1]), vb = Number(valores[i2]);
+  const dif = vb - va;
+  const pct = va > 0 ? (dif / va) * 100 : 0;
+  const col = dif >= 0 ? 'var(--green)' : 'var(--red)';
+  txt.innerHTML = '<b>' + fmtFechaCorta(fechas[i1]) + ' → ' + fmtFechaCorta(fechas[i2]) + '</b> · ' +
+    '<span style="color:' + col + '">' + (dif >= 0 ? '+' : '−') + 'USD ' + Math.round(Math.abs(dif)).toLocaleString('es-AR') +
+    ' (' + (pct >= 0 ? '+' : '') + pct.toFixed(2).replace('.', ',') + '%)</span>';
+}
+
+function limpiarSelEvo() {
+  _evoSel = { a: null, b: null };
+  pintarSelEvo();
+}
 let _evoRango = (function () {
   try {
     const g = localStorage.getItem('canuto-cartera-evo');
@@ -876,6 +952,7 @@ async function renderEvolucion() {
       responsive: true,
       maintainAspectRatio: false,
       interaction: { mode: 'index', intersect: false },
+      onClick: (evt, elements) => { seleccionarPuntoEnGrafico(evt, elements, chart); },
       plugins: {
         legend: { display: false },
         tooltip: {
@@ -894,6 +971,7 @@ async function renderEvolucion() {
     },
   });
   document.getElementById('evo-rango').textContent = 'Del ' + desde + ' a hoy · ' + fechas.length + ' ruedas · en dólares (BNA)';
+  pintarSelEvo();
 }
 
 function setEvoRango(r) {
