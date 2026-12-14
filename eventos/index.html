@@ -1,0 +1,289 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Eventos en Núñez · canuto.ar</title>
+<meta name="description" content="Calendario de partidos y recitales en River, Obras, Defensores, Club Ciudad y Platense, cerca de Jaramillo 1600.">
+<script src="/canuto-nav.js" defer></script>
+<style>
+  :root{
+    --bg:#0a0e1a;--panel:#121a2e;--panel2:#0f1830;--line:#23304d;--line2:#2f3f63;
+    --txt:#e8eefc;--muted:#93a1bd;--dim:#5b6b8c;
+    --red:#ff5c5c;--orange:#f5a524;--yellow:#ffd166;--green:#3ddc97;--blue:#5cb8ff;
+    --mono:'IBM Plex Mono',ui-monospace,SFMono-Regular,Menlo,monospace;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:radial-gradient(1200px 600px at 50% -10%,#111a30 0%,var(--bg) 60%);color:var(--txt);
+       font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;padding:0 0 40px}
+  .wrap{max-width:980px;margin:0 auto;padding:0 18px}
+  header.head{padding:22px 0 6px}
+  h1{font-size:1.6rem;margin:0 0 4px;letter-spacing:-.02em}
+  .sub{color:var(--muted);font-size:.85rem}
+  .pill{display:inline-flex;align-items:center;gap:7px;background:var(--panel);border:1px solid var(--line);
+        border-radius:999px;padding:6px 12px;font-family:var(--mono);font-size:.68rem;color:var(--muted);margin-top:10px}
+  .dot{width:8px;height:8px;border-radius:50%;background:var(--green)}
+  .card{background:linear-gradient(180deg,var(--panel),#0e1526);border:1px solid var(--line);border-radius:14px;padding:16px;margin-top:14px}
+  .card h2{font-size:.95rem;margin:0 0 12px;letter-spacing:.02em}
+  .hoy{border-color:var(--line2)}
+  .hoy .grande{font-size:1.05rem;font-weight:700;margin:2px 0 6px}
+  .chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+  .chip{font-family:var(--mono);font-size:.62rem;border:1px solid var(--line);border-radius:999px;padding:4px 8px;color:var(--muted)}
+  .chip.n3{color:var(--red);border-color:rgba(255,92,92,.4)}
+  .chip.n2{color:var(--orange);border-color:rgba(245,165,36,.4)}
+  .chip.n1{color:var(--yellow);border-color:rgba(255,209,102,.35)}
+
+  /* calendario */
+  .cal-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px}
+  .cal-head .mes{font-family:var(--mono);font-size:.85rem;letter-spacing:.06em;text-transform:uppercase;color:var(--txt)}
+  .cal-head button{background:var(--panel2);border:1px solid var(--line);color:var(--muted);border-radius:9px;
+                   width:34px;height:34px;font-size:1rem;cursor:pointer}
+  .cal-head button:hover{border-color:var(--line2);color:var(--txt)}
+  .dows{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;font-family:var(--mono);font-size:.6rem;color:var(--dim);text-align:center;margin-bottom:4px}
+  .grid{display:grid;grid-template-columns:repeat(7,1fr);gap:4px}
+  .dia{aspect-ratio:1/1;background:var(--panel2);border:1px solid transparent;border-radius:9px;padding:5px;
+        display:flex;flex-direction:column;justify-content:space-between;cursor:default;position:relative}
+  .dia .n{font-family:var(--mono);font-size:.72rem;color:var(--muted)}
+  .dia .pts{display:flex;gap:2px;flex-wrap:wrap}
+  .dia .pt{width:5px;height:5px;border-radius:50%}
+  .dia.vacio{opacity:.25}
+  .dia.hoy{outline:1px solid var(--blue)}
+  .dia.sel{border-color:var(--txt)}
+  .dia.con{cursor:pointer}
+  .dia.n3{background:rgba(255,92,92,.14);border-color:rgba(255,92,92,.45)}
+  .dia.n2{background:rgba(245,165,36,.12);border-color:rgba(245,165,36,.4)}
+  .dia.n1{background:rgba(255,209,102,.09);border-color:rgba(255,209,102,.32)}
+  .dia.n3 .n,.dia.n2 .n,.dia.n1 .n{color:var(--txt)}
+
+  /* lista */
+  .ev{display:flex;gap:10px;align-items:flex-start;padding:10px 0;border-top:1px solid var(--line)}
+  .ev:first-child{border-top:none}
+  .ev .f{font-family:var(--mono);font-size:.68rem;color:var(--muted);min-width:74px}
+  .ev .t{flex:1}
+  .ev .t b{display:block;font-size:.86rem;font-weight:600}
+  .ev .t small{color:var(--muted);font-size:.7rem}
+  .ev .b{font-family:var(--mono);font-size:.62rem;padding:3px 7px;border-radius:999px;white-space:nowrap}
+  .b.n3{background:rgba(255,92,92,.15);color:var(--red)}
+  .b.n2{background:rgba(245,165,36,.14);color:var(--orange)}
+  .b.n1{background:rgba(255,209,102,.12);color:var(--yellow)}
+  .vacio-txt{color:var(--dim);font-size:.82rem;padding:10px 0}
+  .nota{color:var(--dim);font-size:.7rem;line-height:1.6;margin-top:12px}
+  .err{color:var(--red);font-size:.8rem;margin-top:10px}
+  @media(max-width:520px){
+    h1{font-size:1.3rem}
+    .dia{aspect-ratio:auto;height:44px;padding:4px}
+    .dia .n{font-size:.66rem}
+    .ev .f{min-width:62px}
+  }
+</style>
+</head>
+<body>
+<div id="canuto-nav"></div>
+<div class="wrap">
+  <header class="head">
+    <h1>Eventos en Núñez</h1>
+    <p class="sub">Partidos y recitales cerca de Jaramillo 1600 · River, Obras, Defensores, Club Ciudad y Platense</p>
+    <div class="pill"><span class="dot" id="punto"></span><span id="actualizado">Cargando…</span></div>
+  </header>
+
+  <div class="card hoy" id="cardHoy">
+    <h2>Hoy</h2>
+    <div class="grande" id="hoyTxt">—</div>
+    <div class="sub" id="hoyDetalle"></div>
+    <div class="chips" id="hoyChips"></div>
+  </div>
+
+  <div class="card">
+    <div class="cal-head">
+      <div class="mes" id="mes">—</div>
+      <div>
+        <button onclick="moverMes(-1)" aria-label="Mes anterior">‹</button>
+        <button onclick="moverMes(1)" aria-label="Mes siguiente">›</button>
+      </div>
+    </div>
+    <div class="dows"><span>L</span><span>M</span><span>M</span><span>J</span><span>V</span><span>S</span><span>D</span></div>
+    <div class="grid" id="grid"></div>
+    <div class="chips" style="margin-top:12px">
+      <span class="chip n3">🔴 River / Obras</span>
+      <span class="chip n2">🟠 Defensores / Club Ciudad</span>
+      <span class="chip n1">🟡 Platense</span>
+      <span class="chip">Tocá un día marcado</span>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2 id="tituloDia">Próximos eventos</h2>
+    <div id="lista"><div class="vacio-txt">Cargando…</div></div>
+    <div class="err" id="err" style="display:none"></div>
+  </div>
+
+  <p class="nota">
+    Las distancias son en línea recta desde Jaramillo 1600. El nivel de impacto combina la capacidad del recinto
+    y la distancia. Fuentes: ESPN (fútbol) y Livepass (recitales); los eventos cargados a mano se marcan como tales.
+  </p>
+</div>
+
+<script>
+var WORKER = "https://canuto-eventos.lenzimartin.workers.dev/eventos.json";
+var DATOS = null;
+var RECINTOS = {};
+var eventos = [];
+var mesVisible = null;   // {anio, mes}
+var diaSel = null;
+
+function $(id){ return document.getElementById(id); }
+function esc(s){ return String(s==null?"":s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;"); }
+function soloFecha(iso){ return String(iso).slice(0,10); }
+function hoyISO(){
+  // fecha de Buenos Aires
+  var d = new Date(Date.now() - 3*3600*1000);
+  return d.toISOString().slice(0,10);
+}
+var DIAS = ["domingo","lunes","martes","miércoles","jueves","viernes","sábado"];
+var MESES = ["enero","febrero","marzo","abril","mayo","junio","julio","agosto","septiembre","octubre","noviembre","diciembre"];
+
+function nivelDe(ev){
+  var r = RECINTOS[ev.recinto] || {};
+  return r.nivel || 1;
+}
+function maxNivel(lista){
+  var m = 0;
+  (lista||[]).forEach(function(e){ m = Math.max(m, nivelDe(e)); });
+  return m;
+}
+function nombreRecinto(k){
+  var r = RECINTOS[k];
+  return r ? r.corto : k;
+}
+function kmDe(k){
+  var r = RECINTOS[k];
+  return r ? String(r.km).replace(".", ",") + " km" : "";
+}
+
+function pintarHoy(){
+  var hoy = hoyISO();
+  var deHoy = eventos.filter(function(e){ return e.fecha === hoy; });
+  var txt = $("hoyTxt"), det = $("hoyDetalle"), chips = $("hoyChips");
+  if (!deHoy.length) {
+    txt.textContent = "Sin eventos cerca de la casa";
+    det.textContent = "Día tranquilo en la zona.";
+    chips.innerHTML = "";
+    $("cardHoy").style.borderColor = "var(--line2)";
+    return;
+  }
+  var n = maxNivel(deHoy);
+  txt.textContent = deHoy.length === 1 ? deHoy[0].titulo : deHoy.length + " eventos en la zona";
+  det.textContent = deHoy.map(function(e){
+    return (e.hora ? e.hora + " · " : "") + nombreRecinto(e.recinto) + " · " + kmDe(e.recinto);
+  }).join("  |  ");
+  chips.innerHTML = deHoy.map(function(e){
+    var r = RECINTOS[e.recinto] || {};
+    return '<span class="chip n' + nivelDe(e) + '">' + (r.tipo || "📌") + " " + esc(nombreRecinto(e.recinto)) + "</span>";
+  }).join("");
+  $("cardHoy").style.borderColor = n >= 3 ? "rgba(255,92,92,.45)" : n === 2 ? "rgba(245,165,36,.4)" : "rgba(255,209,102,.35)";
+}
+
+function pintarMes(){
+  var g = $("grid");
+  var anio = mesVisible.anio, mes = mesVisible.mes;
+  $("mes").textContent = MESES[mes] + " " + anio;
+  var primero = new Date(Date.UTC(anio, mes, 1));
+  var dowLunes = (primero.getUTCDay() + 6) % 7;      // lunes = 0
+  var diasMes = new Date(Date.UTC(anio, mes + 1, 0)).getUTCDate();
+  var hoy = hoyISO();
+  var html = "";
+  for (var i = 0; i < dowLunes; i++) html += '<div class="dia vacio"></div>';
+  for (var d = 1; d <= diasMes; d++) {
+    var iso = anio + "-" + String(mes + 1).padStart(2, "0") + "-" + String(d).padStart(2, "0");
+    var delDia = eventos.filter(function(e){ return e.fecha === iso; });
+    var n = maxNivel(delDia);
+    var cls = "dia" + (delDia.length ? " con n" + n : " vacio2") + (iso === hoy ? " hoy" : "") + (iso === diaSel ? " sel" : "");
+    var pts = delDia.slice(0, 4).map(function(e){
+      var col = nivelDe(e) >= 3 ? "var(--red)" : nivelDe(e) === 2 ? "var(--orange)" : "var(--yellow)";
+      return '<span class="pt" style="background:' + col + '" title="' + esc(e.titulo) + '"></span>';
+    }).join("");
+    html += '<div class="' + cls + '" data-fecha="' + iso + '"' + (delDia.length ? ' onclick="elegirDia(\'' + iso + '\')"' : "") + ">" +
+            '<span class="n">' + d + "</span><span class=\"pts\">" + pts + "</span></div>";
+  }
+  g.innerHTML = html;
+}
+
+function pintarLista(){
+  var cont = $("lista");
+  var hoy = hoyISO();
+  var desde = diaSel || hoy;
+  var lista = eventos.filter(function(e){ return e.fecha >= (diaSel ? desde : hoy); });
+  $("tituloDia").textContent = diaSel
+    ? "Eventos del " + diaSel.split("-").reverse().join("/")
+    : "Próximos eventos";
+  if (!lista.length) {
+    cont.innerHTML = '<div class="vacio-txt">' +
+      (diaSel ? "Ese día no hay eventos cargados." : "No hay eventos próximos cargados. Se actualiza solo todos los días a las 08:00.") +
+      "</div>";
+    return;
+  }
+  cont.innerHTML = lista.slice(0, 30).map(function(e){
+    var n = nivelDe(e);
+    var d = new Date(soloFecha(e.fecha) + "T12:00:00Z");
+    var dia = DIAS[d.getUTCDay()];
+    var fecha = e.fecha.slice(8,10) + "/" + e.fecha.slice(5,7);
+    return '<div class="ev">' +
+      '<div class="f">' + fecha + "<br>" + dia + "</div>" +
+      '<div class="t"><b>' + esc(e.titulo) + "</b><small>" +
+        (e.hora ? e.hora + " · " : "") + esc(nombreRecinto(e.recinto)) + " · " + kmDe(e.recinto) +
+        (e.fuente === "manual" ? " · cargado a mano" : e.fuente === "livepass" ? " · Livepass" : "") +
+        (e.confirmado ? "" : " · a confirmar") +
+      "</small></div>" +
+      '<span class="b n' + n + '">' + (n >= 3 ? "🔴" : n === 2 ? "🟠" : "🟡") + " " + (n >= 3 ? "alto" : n === 2 ? "medio" : "bajo") + "</span>" +
+    "</div>";
+  }).join("");
+}
+
+function elegirDia(iso){
+  diaSel = (diaSel === iso) ? null : iso;
+  pintarMes();
+  pintarLista();
+}
+
+function moverMes(delta){
+  var m = mesVisible.mes + delta, a = mesVisible.anio;
+  if (m < 0) { m = 11; a--; }
+  if (m > 11) { m = 0; a++; }
+  mesVisible = { anio: a, mes: m };
+  diaSel = null;
+  pintarMes();
+  pintarLista();
+}
+
+function cargar(){
+  fetch(WORKER + "?t=" + Date.now(), { cache: "no-store" })
+    .then(function(r){ return r.json(); })
+    .then(function(j){
+      DATOS = j;
+      RECINTOS = j.recintos || {};
+      eventos = (j.eventos || []).filter(function(e){ return e.fecha >= hoyISO(); });
+      var hoy = hoyISO().split("-");
+      if (!mesVisible) mesVisible = { anio: Number(hoy[0]), mes: Number(hoy[1]) - 1 };
+      $("punto").style.background = "var(--green)";
+      $("actualizado").textContent = j.ultima
+        ? "Actualizado " + new Date(j.ultima.at).toLocaleString("es-AR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })
+        : "Sin actualizar todavía";
+      $("err").style.display = "none";
+      pintarHoy();
+      pintarMes();
+      pintarLista();
+    })
+    .catch(function(e){
+      $("punto").style.background = "var(--red)";
+      $("actualizado").textContent = "No se pudo actualizar";
+      $("err").style.display = "block";
+      $("err").textContent = "Error al leer los eventos: " + e.message;
+    });
+}
+
+cargar();
+setInterval(cargar, 5 * 60 * 1000);
+document.addEventListener("visibilitychange", function(){ if (!document.hidden) cargar(); });
+</script>
+</body>
+</html>
