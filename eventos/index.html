@@ -218,7 +218,9 @@ function pintarLista(){
     : "Próximos eventos";
   if (!lista.length) {
     cont.innerHTML = '<div class="vacio-txt">' +
-      (diaSel ? "Ese día no hay eventos cargados." : "No hay eventos próximos cargados. Se actualiza solo todos los días a las 08:00.") +
+      (diaSel
+        ? "Ese día no hay eventos cargados."
+        : "No hay eventos próximos cargados.<br>La temporada de fútbol terminó en diciembre y la agenda de recitales todavía no se publicó. La búsqueda corre sola todos los días a las 08:00.") +
       "</div>";
     return;
   }
@@ -263,7 +265,17 @@ function cargar(){
       RECINTOS = j.recintos || {};
       eventos = (j.eventos || []).filter(function(e){ return e.fecha >= hoyISO(); });
       var hoy = hoyISO().split("-");
-      if (!mesVisible) mesVisible = { anio: Number(hoy[0]), mes: Number(hoy[1]) - 1 };
+      if (!mesVisible) {
+        // Si en el mes actual no hay nada, abrir el mes del próximo evento.
+        var mesHoy = hoy[0] + "-" + hoy[1];
+        var hayEsteMes = eventos.some(function(e){ return e.fecha.slice(0, 7) === mesHoy; });
+        var primero = hayEsteMes ? null : eventos[0];
+        if (primero) {
+          mesVisible = { anio: Number(primero.fecha.slice(0, 4)), mes: Number(primero.fecha.slice(5, 7)) - 1 };
+        } else {
+          mesVisible = { anio: Number(hoy[0]), mes: Number(hoy[1]) - 1 };
+        }
+      }
       $("punto").style.background = "var(--green)";
       $("actualizado").textContent = j.ultima
         ? "Actualizado " + new Date(j.ultima.at).toLocaleString("es-AR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })
