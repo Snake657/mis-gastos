@@ -120,6 +120,10 @@ tr.lote td{padding:0 6px 8px;border-top:none}
 .hoy-fila .pct{min-width:64px;text-align:right;font-weight:700}
 .hoy-fila .usd{min-width:92px;text-align:right;color:var(--text2)}
 .hoy-p{color:var(--text3);font-size:.66rem;margin-top:8px}
+.cuenta{display:flex;align-items:center;gap:10px;padding:9px 0;border-top:1px solid var(--border);font-family:'IBM Plex Mono',monospace;font-size:.72rem}
+.cuenta:first-child{border-top:none}
+.cuenta-n{flex:1;color:var(--text);font-weight:600}
+.cuenta-m{color:var(--text2);white-space:nowrap}
 
 /* efectivo / fci */
 .fila{display:flex;align-items:center;justify-content:space-between;padding:9px 0;border-top:1px solid var(--border);font-family:'IBM Plex Mono',monospace;font-size:.76rem}
@@ -225,6 +229,10 @@ footer{text-align:center;padding:26px 16px 0;font-family:'IBM Plex Mono',monospa
         <button class="evo-tab active" data-r="1m">1M</button>
         <button class="evo-tab" data-r="todo">Todo</button>
       </div>
+      <div class="evo-tabs" id="evo-modo" title="Precios: reconstruido con precios históricos. Registrado: valor real anotado cada día (incluye los cambios de efectivo).">
+        <button class="evo-tab active" data-m="precios">Precios</button>
+        <button class="evo-tab" data-m="registro">Registrado</button>
+      </div>
     </div>
     <div class="chart"><canvas id="chart"></canvas></div>
     <div class="evo-sel" id="evo-sel" style="display:none">
@@ -253,8 +261,9 @@ footer{text-align:center;padding:26px 16px 0;font-family:'IBM Plex Mono',monospa
   </div>
 
   <div class="sec" id="sec-cash">
-    <div class="sec-h"><div class="sec-t">Efectivo</div><button class="sec-a" onclick="abrirEfectivo()">Editar</button></div>
+    <div class="sec-h"><div class="sec-t">Efectivo</div><div class="sec-a" id="cash-total" style="cursor:default"></div></div>
     <div id="cash-lista"></div>
+    <button class="sec-a" style="margin-top:10px" onclick="abrirCuenta()">＋ Agregar cuenta</button>
   </div>
 
   <div class="sec" id="sec-fci" style="display:none">
@@ -299,15 +308,16 @@ footer{text-align:center;padding:26px 16px 0;font-family:'IBM Plex Mono',monospa
   </div>
 </div>
 
-<!-- modal: efectivo -->
+<!-- modal: cuenta de efectivo -->
 <div class="ov" id="ov-cash">
   <div class="sheet">
-    <div class="sheet-h"><div class="sheet-t">Efectivo</div><button class="btn-icon" onclick="cerrar('ov-cash')">✕</button></div>
+    <div class="sheet-h"><div class="sheet-t" id="c-tit">Agregar cuenta</div><button class="btn-icon" onclick="cerrar('ov-cash')">✕</button></div>
+    <div class="f"><label>Nombre</label><input id="c-nombre" placeholder="Banco Nación, Fiwind, Efectivo en casa…" autocomplete="off"/></div>
     <div class="f2">
-      <div class="f"><label>Pesos (ARS)</label><input id="c-ars" type="number" min="0" step="any" placeholder="0"/></div>
-      <div class="f"><label>Dólares (USD)</label><input id="c-usd" type="number" min="0" step="any" placeholder="0"/></div>
+      <div class="f"><label>Moneda</label><select id="c-moneda"><option value="ars">Pesos (ARS)</option><option value="usd">Dólares (USD)</option></select></div>
+      <div class="f"><label>Monto</label><input id="c-monto" type="number" min="0" step="any" placeholder="0"/></div>
     </div>
-    <button class="btn-save" onclick="guardarEfectivo()">Guardar</button>
+    <button class="btn-save" onclick="guardarCuenta()">Guardar</button>
   </div>
 </div>
 
@@ -352,7 +362,7 @@ const auth = firebase.auth();
 const db = firebase.firestore();
 
 // ── estado ────────────────────────────────────────────────────────────────
-let estado = { lotes: [], efectivo: { ars: 0, usd: 0 }, fci: [] };
+let estado = { lotes: [], efectivo: { ars: 0, usd: 0 }, fci: [], cuentas: [] };
 let cot = null;            // cotizaciones
 let ccl = 0;
 let historicos = {};       // ticker -> { date: close }
@@ -378,8 +388,9 @@ function cargarLocal() {
     if (!raw && usuario) raw = localStorage.getItem(KEY);
     if (raw) {
       const x = JSON.parse(raw);
-      if (x && (x.lotes || x.efectivo || x.fci)) {
-        estado = Object.assign({ lotes: [], efectivo: { ars: 0, usd: 0 }, fci: [] }, x);
+      if (x && (x.lotes || x.efectivo || x.fci || x.cuentas)) {
+        estado = Object.assign({ lotes: [], efectivo: { ars: 0, usd: 0 }, fci: [], cuentas: [] }, x);
+        normalizarCuentas();
       }
     }
   } catch (e) {}
@@ -388,6 +399,57 @@ function cargarLocal() {
 // Copia de las posiciones al worker de luz: con eso arma el cierre diario (19:00)
 // y el resumen semanal (viernes 19:00) por Telegram.
 const SYNC_AVISOS = 'https://canuto-luz.lenzimartin.workers.dev/cartera/sync?token=f18fa74a1a5288a6b079778bcaf8c95a';
+const SYNC_TOKEN = 'f18fa74a1a5288a6b079778bcaf8c95a';
+const SYNC_BASE = 'https://canuto-luz.lenzimartin.workers.dev';
+
+// Registros diarios del valor de la cartera (los hace el worker a las 19:00).
+let historialNube = {};
+async function cargarHistorialNube() {
+  try {
+    const r = await fetch(SYNC_BASE + '/cartera/historial?token=' + SYNC_TOKEN, { cache: 'no-store' });
+    const j = await r.json();
+    const m = {};
+    if (j && j.ok && Array.isArray(j.historial)) {
+      for (const s of j.historial) if (s.fecha && Number.isFinite(Number(s.usd))) m[s.fecha] = Number(s.usd);
+    }
+    historialNube = m;
+  } catch (e) {}
+}
+
+// Mezcla los registros de la nube (cierre de las 19:00) con los locales.
+function snapshotsCartera() {
+  const m = {};
+  for (const s of (estado.historial || [])) {
+    if (s && s.fecha && Number.isFinite(Number(s.usd))) m[s.fecha] = Number(s.usd);
+  }
+  for (const f of Object.keys(historialNube)) m[f] = historialNube[f];
+  return m;
+}
+
+// Anota el valor de hoy en el historial local (se sube a la nube).
+let _ultimoSnap = 0;
+function registrarSnapshot(c) {
+  if (!c || !(c.valorUSD > 0)) return;
+  const f = hoy();
+  if (!Array.isArray(estado.historial)) estado.historial = [];
+  const usd = Math.round(c.valorUSD);
+  const i = estado.historial.findIndex((x) => x.fecha === f);
+  let cambio = false;
+  if (i >= 0) {
+    if (Number(estado.historial[i].usd) !== usd) { estado.historial[i].usd = usd; cambio = true; }
+  } else {
+    estado.historial.push({ fecha: f, usd });
+    cambio = true;
+  }
+  if (!cambio) return;
+  estado.historial.sort((a, b) => a.fecha.localeCompare(b.fecha));
+  if (estado.historial.length > 400) estado.historial = estado.historial.slice(-400);
+  const ahora = Date.now();
+  if (ahora - _ultimoSnap < 5 * 60 * 1000) { guardarLocal(); return; }   // como mucho 1 escritura cada 5 min
+  _ultimoSnap = ahora;
+  guardarLocal();
+  if (usuario) guardarNube();
+}
 async function syncAvisos() {
   try {
     await fetch(SYNC_AVISOS, {
@@ -422,12 +484,13 @@ async function cargarNube() {
     const d = await db.collection('usuarios').doc(usuario.uid).collection('cartera').doc('posiciones').get();
     if (d.exists) {
       const x = d.data();
-      estado = { lotes: x.lotes || [], efectivo: x.efectivo || { ars: 0, usd: 0 }, fci: x.fci || [] };
+      estado = { lotes: x.lotes || [], efectivo: x.efectivo || { ars: 0, usd: 0 }, fci: x.fci || [], cuentas: Array.isArray(x.cuentas) ? x.cuentas : [] };
+      normalizarCuentas();
       pintarSesion('nube: ' + estado.lotes.length + ' activos');
     } else {
       // No hay nada en la nube: si tengo datos locales, los subo (por si antes
       // falló por permisos y ahora ya están habilitados).
-      const hayLocal = estado.lotes.length || estado.efectivo.ars || estado.efectivo.usd || estado.fci.length;
+      const hayLocal = estado.lotes.length || estado.efectivo.ars || estado.efectivo.usd || estado.fci.length || (estado.cuentas || []).length;
       pintarSesion(hayLocal ? 'nube vacía · subiendo ' + estado.lotes.length + ' activos' : 'nube vacía');
       if (hayLocal) await guardarNube();
       else setSync('ok');
@@ -665,7 +728,7 @@ function calcular() {
 // ── render ────────────────────────────────────────────────────────────────
 function render() {
   const c = calcular();
-  const vacio = !estado.lotes.length && !estado.efectivo.ars && !estado.efectivo.usd && !estado.fci.length;
+  const vacio = !estado.lotes.length && !estado.efectivo.ars && !estado.efectivo.usd && !estado.fci.length && !(estado.cuentas || []).length;
   document.getElementById('vacio').style.display = vacio ? 'block' : 'none';
 
   document.getElementById('total-usd').textContent = fUSD(c.valorUSD);
@@ -684,6 +747,7 @@ function render() {
   document.getElementById('k-ccl').textContent = '$' + fNum(ccl);
   document.getElementById('k-ccl-s').textContent = (cot && cot.bna && cot.bna.fecha) ? 'oficial · ' + cot.bna.fecha : 'oficial';
 
+  renderCuentas();
   renderHoy(c);
 
   // composición (agrupada por activo)
@@ -760,11 +824,6 @@ function render() {
     }
     document.querySelector('#tabla tbody').innerHTML = html;
   } else secAct.style.display = 'none';
-
-  // efectivo
-  document.getElementById('cash-lista').innerHTML =
-    `<div class="fila"><span class="n">Pesos</span><span class="m">${fARS(c.cashArs)} <span class="s">· ${fUSD(c.cashArs / (ccl || 1))}</span></span></div>` +
-    `<div class="fila"><span class="n">Dólares</span><span class="m">${fUSD(c.cashUsd)}</span></div>`;
 
   // fci
   const secFci = document.getElementById('sec-fci');
@@ -932,21 +991,37 @@ async function renderEvolucion() {
   const limIso = lim ? lim.toISOString().slice(0, 10) : null;
   const desde = limIso && limIso > primera ? limIso : primera;
 
-  const fechas = Object.keys(cclSerie).filter((f) => f >= desde).sort();
-  if (fechas.length < 2) {
-    document.getElementById('sec-evo').style.display = 'none';
-    return;
+  let fechas, valores;
+  if (_evoModo === 'registro') {
+    // Valor real anotado cada día (incluye los cambios de efectivo).
+    const snap = snapshotsCartera();
+    fechas = Object.keys(snap).filter((f) => f >= desde).sort();
+    valores = fechas.map((f) => snap[f]);
+  } else {
+    fechas = Object.keys(cclSerie).filter((f) => f >= desde).sort();
+    const cashUsd = Number(estado.efectivo.usd) || 0;
+    const fciUsd = estado.fci.filter((f) => f.moneda === 'usd').reduce((s, f) => s + Number(f.valor || 0), 0);
+    valores = fechas.map((f) => {
+      let ars = 0;
+      for (const l of estado.lotes) if (l.fecha <= f) ars += l.cantidad * cierreTicker(l.ticker, l.tipo, f);
+      ars += Number(estado.efectivo.ars) || 0;
+      for (const x of estado.fci) if (x.moneda === 'ars') ars += Number(x.valor) || 0;
+      return ars / cclEn(f) + cashUsd + fciUsd;
+    });
   }
 
-  const cashUsd = Number(estado.efectivo.usd) || 0;
-  const fciUsd = estado.fci.filter((f) => f.moneda === 'usd').reduce((s, f) => s + Number(f.valor || 0), 0);
-  const valores = fechas.map((f) => {
-    let ars = 0;
-    for (const l of estado.lotes) if (l.fecha <= f) ars += l.cantidad * cierreTicker(l.ticker, l.tipo, f);
-    ars += Number(estado.efectivo.ars) || 0;
-    for (const x of estado.fci) if (x.moneda === 'ars') ars += Number(x.valor) || 0;
-    return ars / cclEn(f) + cashUsd + fciUsd;
-  });
+  const canvas = document.getElementById('chart');
+  if (fechas.length < 2) {
+    if (chart) { chart.destroy(); chart = null; }
+    canvas.style.display = 'none';
+    document.getElementById('evo-sel').style.display = 'none';
+    document.getElementById('sec-evo').style.display = 'block';
+    document.getElementById('evo-rango').textContent = _evoModo === 'registro'
+      ? 'Todavía no hay registros diarios. El worker anota el cierre cada día hábil a las 19:00.'
+      : 'Sin datos suficientes en el rango elegido.';
+    return;
+  }
+  canvas.style.display = '';
 
   document.getElementById('sec-evo').style.display = 'block';
   const ctx = document.getElementById('chart').getContext('2d');
@@ -988,8 +1063,18 @@ async function renderEvolucion() {
       },
     },
   });
-  document.getElementById('evo-rango').textContent = 'Del ' + desde + ' a hoy · ' + fechas.length + ' ruedas · en dólares (BNA)';
+  document.getElementById('evo-rango').textContent = _evoModo === 'registro'
+    ? 'Del ' + fechas[0] + ' a hoy · ' + fechas.length + ' registros · en dólares al BNA (incluye el efectivo)'
+    : 'Del ' + desde + ' a hoy · ' + fechas.length + ' ruedas · en dólares (BNA)';
   pintarSelEvo();
+}
+
+let _evoModo = 'precios';   // 'precios' (reconstruido) o 'registro' (anotado cada día)
+
+function setEvoModo(m) {
+  _evoModo = m === 'registro' ? 'registro' : 'precios';
+  document.querySelectorAll('#evo-modo .evo-tab').forEach((b) => b.classList.toggle('active', b.dataset.m === _evoModo));
+  renderEvolucion();
 }
 
 function setEvoRango(r) {
@@ -1111,11 +1196,17 @@ async function guardarLote() {
   const tipo = document.getElementById('l-tipo').value;
   const cantidad = parseFloat(document.getElementById('l-cant').value) || 0;
 
-  // Pesos o dólares: se suman al efectivo, no crean un activo.
+  // Pesos o dólares: se suman a una cuenta de efectivo, no crean un activo.
   if (tipo === 'ars' || tipo === 'usd') {
     if (!(cantidad > 0)) { document.getElementById('l-aviso').textContent = 'Poné un monto mayor a cero.'; return; }
-    estado.efectivo = estado.efectivo || { ars: 0, usd: 0 };
-    estado.efectivo[tipo] = (Number(estado.efectivo[tipo]) || 0) + cantidad;
+    normalizarCuentas();
+    let cuenta = (estado.cuentas || []).find((c) => c.moneda === tipo);
+    if (!cuenta) {
+      cuenta = { id: 'c' + Date.now(), nombre: tipo === 'usd' ? 'Dólares' : 'Pesos', moneda: tipo, monto: 0 };
+      estado.cuentas.push(cuenta);
+    }
+    cuenta.monto = (Number(cuenta.monto) || 0) + cantidad;
+    recalcularEfectivo();
     cerrar('ov-lote');
     guardarLocal();
     await guardarNube();
@@ -1148,17 +1239,81 @@ function borrarLote(i) {
   estado.lotes.splice(i, 1);
   guardarLocal(); guardarNube(); refrescar();
 }
-function abrirEfectivo() {
-  document.getElementById('c-ars').value = estado.efectivo.ars || '';
-  document.getElementById('c-usd').value = estado.efectivo.usd || '';
+// ── cuentas de efectivo ───────────────────────────────────────────────────
+function normalizarCuentas() {
+  if (!Array.isArray(estado.cuentas)) estado.cuentas = [];
+  // Migración: si no hay cuentas pero sí efectivo (datos viejos), se crean.
+  if (!estado.cuentas.length) {
+    const e = estado.efectivo || {};
+    if (Number(e.ars) > 0) estado.cuentas.push({ id: 'c' + Date.now() + 'a', nombre: 'Efectivo', moneda: 'ars', monto: Number(e.ars) });
+    if (Number(e.usd) > 0) estado.cuentas.push({ id: 'c' + Date.now() + 'u', nombre: 'Efectivo', moneda: 'usd', monto: Number(e.usd) });
+  }
+  recalcularEfectivo();
+}
+function recalcularEfectivo() {
+  let ars = 0, usd = 0;
+  for (const c of (estado.cuentas || [])) {
+    const m = Number(c.monto) || 0;
+    if (c.moneda === 'usd') usd += m; else ars += m;
+  }
+  estado.efectivo = { ars, usd };
+}
+function escTxt(s) {
+  return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+let _cuentaIdx = null;
+function abrirCuenta(i) {
+  _cuentaIdx = (typeof i === 'number') ? i : null;
+  const c = _cuentaIdx !== null ? (estado.cuentas[_cuentaIdx] || {}) : {};
+  document.getElementById('c-nombre').value = c.nombre || '';
+  document.getElementById('c-moneda').value = c.moneda || 'ars';
+  document.getElementById('c-monto').value = c.monto != null ? c.monto : '';
+  document.getElementById('c-tit').textContent = _cuentaIdx !== null ? 'Editar cuenta' : 'Agregar cuenta';
   abrir('ov-cash');
 }
-function guardarEfectivo() {
-  estado.efectivo = {
-    ars: parseFloat(document.getElementById('c-ars').value) || 0,
-    usd: parseFloat(document.getElementById('c-usd').value) || 0,
-  };
+function guardarCuenta() {
+  const nombre = document.getElementById('c-nombre').value.trim();
+  const moneda = document.getElementById('c-moneda').value === 'usd' ? 'usd' : 'ars';
+  const monto = parseFloat(document.getElementById('c-monto').value) || 0;
+  if (!nombre) { alert('Poné un nombre para la cuenta.'); return; }
+  if (_cuentaIdx !== null) {
+    estado.cuentas[_cuentaIdx] = Object.assign({}, estado.cuentas[_cuentaIdx], { nombre, moneda, monto });
+  } else {
+    estado.cuentas.push({ id: 'c' + Date.now(), nombre, moneda, monto });
+  }
+  _cuentaIdx = null;
+  recalcularEfectivo();
   cerrar('ov-cash'); guardarLocal(); guardarNube(); refrescar();
+}
+function borrarCuenta(i) {
+  if (!confirm('¿Borrar la cuenta "' + estado.cuentas[i].nombre + '"?')) return;
+  estado.cuentas.splice(i, 1);
+  recalcularEfectivo();
+  guardarLocal(); guardarNube(); refrescar();
+}
+function renderCuentas() {
+  const cont = document.getElementById('cash-lista');
+  const totalEl = document.getElementById('cash-total');
+  const cs = estado.cuentas || [];
+  if (totalEl) {
+    const partes = [];
+    if (estado.efectivo.usd > 0) partes.push(fUSD(estado.efectivo.usd));
+    if (estado.efectivo.ars > 0) partes.push(fARS(estado.efectivo.ars));
+    totalEl.textContent = partes.join(' · ');
+  }
+  if (!cont) return;
+  if (!cs.length) {
+    cont.innerHTML = '<div class="msg" style="display:block">Sin cuentas. Agregá una: banco, billetera virtual, efectivo en casa…</div>';
+    return;
+  }
+  cont.innerHTML = cs.map((c, i) => {
+    const monto = c.moneda === 'usd' ? 'USD ' + fNum(c.monto) : '$' + fNum(c.monto);
+    return '<div class="cuenta">' +
+      '<span class="cuenta-n">' + escTxt(c.nombre) + '</span>' +
+      '<span class="cuenta-m">' + monto + '</span>' +
+      '<span class="lote-btns"><button onclick="abrirCuenta(' + i + ')">editar</button>' +
+      '<button class="del" onclick="borrarCuenta(' + i + ')">✕</button></span></div>';
+  }).join('');
 }
 function abrirFci() {
   document.getElementById('f-nombre').value = '';
@@ -1218,6 +1373,7 @@ async function refrescar() {
     // El costo en dólares usa la cotización del día de compra: hace falta la serie.
     if (estado.lotes.length) await cargarCclSerie();
     render();
+    registrarSnapshot(calcular());
     await renderEvolucion();
   } catch (e) {
     mostrarBanner('No pude traer las cotizaciones: ' + e.message);
@@ -1230,6 +1386,10 @@ async function refrescar() {
     b.classList.toggle('active', b.dataset.r === _evoRango);
     b.addEventListener('click', () => setEvoRango(b.dataset.r));
   });
+  document.querySelectorAll('#evo-modo .evo-tab').forEach((b) => {
+    b.addEventListener('click', () => setEvoModo(b.dataset.m));
+  });
+  await cargarHistorialNube();
   try { await cargarCotizaciones(); } catch (e) { mostrarBanner('Sin cotizaciones por ahora: ' + e.message); }
   render();
   renderEvolucion();
