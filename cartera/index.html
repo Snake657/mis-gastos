@@ -234,6 +234,7 @@ footer{text-align:center;padding:26px 16px 0;font-family:'IBM Plex Mono',monospa
         <button class="evo-tab" data-m="registro">Registrado</button>
       </div>
     </div>
+    <div class="evo-tabs" id="evo-activos" style="margin-top:8px"></div>
     <div class="chart"><canvas id="chart"></canvas></div>
     <div class="evo-sel" id="evo-sel" style="display:none">
       <div class="evo-sel-t" id="evo-sel-t">—</div>
@@ -748,6 +749,7 @@ function render() {
   document.getElementById('k-ccl-s').textContent = (cot && cot.bna && cot.bna.fecha) ? 'oficial · ' + cot.bna.fecha : 'oficial';
 
   renderCuentas();
+  renderEvoActivos();
   renderHoy(c);
 
   // composición (agrupada por activo)
@@ -992,7 +994,13 @@ async function renderEvolucion() {
   const desde = limIso && limIso > primera ? limIso : primera;
 
   let fechas, valores;
-  if (_evoModo === 'registro') {
+  if (_evoActivo) {
+    // Acción en EE.UU. (el subyacente del CEDEAR), en dólares.
+    const serie = await cargarUsHistorico(_evoActivo);
+    const filtrada = serie.filter((x) => !limIso || x[0] >= limIso);
+    fechas = filtrada.map((x) => x[0]);
+    valores = filtrada.map((x) => x[1]);
+  } else if (_evoModo === 'registro') {
     // Valor real anotado cada día (incluye los cambios de efectivo).
     const snap = snapshotsCartera();
     fechas = Object.keys(snap).filter((f) => f >= desde).sort();
@@ -1016,9 +1024,11 @@ async function renderEvolucion() {
     canvas.style.display = 'none';
     document.getElementById('evo-sel').style.display = 'none';
     document.getElementById('sec-evo').style.display = 'block';
-    document.getElementById('evo-rango').textContent = _evoModo === 'registro'
-      ? 'Todavía no hay registros diarios. El worker anota el cierre cada día hábil a las 19:00.'
-      : 'Sin datos suficientes en el rango elegido.';
+    document.getElementById('evo-rango').textContent = _evoActivo
+      ? (_evoActivo + ' · acción en EE.UU. · sin datos suficientes en el rango')
+      : _evoModo === 'registro'
+        ? 'Todavía no hay registros diarios. El worker anota el cierre cada día hábil a las 19:00.'
+        : 'Sin datos suficientes en el rango elegido.';
     return;
   }
   canvas.style.display = '';
@@ -1026,12 +1036,14 @@ async function renderEvolucion() {
   document.getElementById('sec-evo').style.display = 'block';
   const ctx = document.getElementById('chart').getContext('2d');
   if (chart) chart.destroy();
+  const maxVal = Math.max.apply(null, valores.concat([1]));
+  const chico = maxVal < 5000;   // precio de una acción vs valor de la cartera
   chart = new Chart(ctx, {
     type: 'line',
     data: {
       labels: fechas,
       datasets: [{
-        label: 'Cartera (USD)',
+        label: _evoActivo ? _evoActivo + ' (EE.UU.)' : 'Cartera (USD)',
         data: valores,
         borderColor: '#2dd4bf',
         backgroundColor: 'rgba(45,212,191,.12)',
@@ -1054,22 +1066,56 @@ async function renderEvolucion() {
           borderWidth: 1,
           titleFont: { family: "'IBM Plex Mono',monospace", size: 11 },
           bodyFont: { family: "'IBM Plex Mono',monospace", size: 11 },
-          callbacks: { label: (c) => fUSD(c.parsed.y) },
+          callbacks: { label: (c) => chico ? ('USD ' + Number(c.parsed.y).toFixed(2)) : fUSD(c.parsed.y) },
         },
       },
       scales: {
         x: { ticks: { color: '#767b91', font: { family: "'IBM Plex Mono',monospace", size: 9 }, maxTicksLimit: 6, maxRotation: 0 }, grid: { display: false } },
-        y: { ticks: { color: '#767b91', font: { family: "'IBM Plex Mono',monospace", size: 9 }, callback: (v) => 'USD ' + Math.round(v / 1000) + 'k' }, grid: { color: 'rgba(80,80,100,.1)' } },
+        y: { ticks: { color: '#767b91', font: { family: "'IBM Plex Mono',monospace", size: 9 }, callback: (v) => chico ? ('USD ' + (v >= 100 ? Math.round(v) : v.toFixed(1))) : ('USD ' + Math.round(v / 1000) + 'k') }, grid: { color: 'rgba(80,80,100,.1)' } },
       },
     },
   });
-  document.getElementById('evo-rango').textContent = _evoModo === 'registro'
-    ? 'Del ' + fechas[0] + ' a hoy · ' + fechas.length + ' registros · en dólares al BNA (incluye el efectivo)'
-    : 'Del ' + desde + ' a hoy · ' + fechas.length + ' ruedas · en dólares (BNA)';
+  document.getElementById('evo-rango').textContent = _evoActivo
+    ? 'Del ' + fechas[0] + ' a ' + fechas[fechas.length - 1] + ' · ' + fechas.length + ' ruedas · ' + _evoActivo + ' en EE.UU. (Yahoo, USD)'
+    : _evoModo === 'registro'
+      ? 'Del ' + fechas[0] + ' a hoy · ' + fechas.length + ' registros · en dólares al BNA (incluye el efectivo)'
+      : 'Del ' + desde + ' a hoy · ' + fechas.length + ' ruedas · en dólares (BNA)';
   pintarSelEvo();
 }
 
 let _evoModo = 'precios';   // 'precios' (reconstruido) o 'registro' (anotado cada día)
+let _evoActivo = null;      // null = cartera; ticker = acción en EE.UU.
+const usHist = {};
+
+async function cargarUsHistorico(t) {
+  if (usHist[t]) return usHist[t];
+  try {
+    const r = await fetch(API + '/us-historico?ticker=' + encodeURIComponent(t));
+    const j = await r.json();
+    usHist[t] = (j && j.serie) || [];
+  } catch (e) { usHist[t] = []; }
+  return usHist[t];
+}
+
+// Un botón por cada activo de la cartera (más "Cartera" para volver).
+function renderEvoActivos() {
+  const cont = document.getElementById('evo-activos');
+  if (!cont) return;
+  const tickers = [...new Set(estado.lotes.map((l) => l.ticker))];
+  if (_evoActivo && tickers.indexOf(_evoActivo) < 0) _evoActivo = null;
+  let html = '<button class="evo-tab' + (_evoActivo === null ? ' active' : '') + '" data-a="">Cartera</button>';
+  for (const t of tickers) {
+    html += '<button class="evo-tab' + (_evoActivo === t ? ' active' : '') + '" data-a="' + t + '">' + t + '</button>';
+  }
+  cont.innerHTML = html;
+  cont.querySelectorAll('button').forEach((b) => b.addEventListener('click', () => setEvoActivo(b.dataset.a || null)));
+}
+
+function setEvoActivo(t) {
+  _evoActivo = t || null;
+  renderEvoActivos();
+  renderEvolucion();
+}
 
 function setEvoModo(m) {
   _evoModo = m === 'registro' ? 'registro' : 'precios';
