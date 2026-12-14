@@ -73,6 +73,9 @@ nav{display:flex;align-items:center;justify-content:space-between;padding:14px 1
 .evo-sel-t{flex:1;font-family:'IBM Plex Mono',monospace;font-size:.72rem;font-weight:600;color:var(--text)}
 .evo-x{background:transparent;border:1px solid var(--border);border-radius:6px;color:var(--text3);font-size:.65rem;padding:3px 8px;cursor:pointer;font-family:inherit}
 .evo-x:hover{border-color:var(--teal);color:var(--teal)}
+.evo-leyenda{display:flex;flex-wrap:wrap;gap:10px;margin-top:8px;font-family:'IBM Plex Mono',monospace;font-size:.62rem;color:var(--text3)}
+.evo-leyenda span{display:inline-flex;align-items:center;gap:5px}
+.evo-leyenda i{width:8px;height:8px;border-radius:50%;display:inline-block}
 
 /* composición */
 .comp{display:flex;flex-direction:column;gap:7px}
@@ -241,7 +244,8 @@ footer{text-align:center;padding:26px 16px 0;font-family:'IBM Plex Mono',monospa
       <button class="evo-x" onclick="limpiarSelEvo()" title="Borrar la selección">✕</button>
     </div>
     <div class="int-nota" id="evo-rango" style="margin-top:6px"></div>
-    <div class="int-nota" style="margin-top:4px;color:var(--text3)">Tocá dos puntos del gráfico para medir ese tramo. <span style="color:#f5a524">●</span> = día de compra.</div>
+    <div class="int-nota" style="margin-top:4px;color:var(--text3)">Tocá dos puntos del gráfico para medir ese tramo.</div>
+    <div class="evo-leyenda" id="evo-leyenda" style="display:none"></div>
   </div>
 
   <div class="sec" id="sec-fecha">
@@ -1023,6 +1027,8 @@ async function renderEvolucion() {
     if (chart) { chart.destroy(); chart = null; }
     canvas.style.display = 'none';
     document.getElementById('evo-sel').style.display = 'none';
+    const ley0 = document.getElementById('evo-leyenda');
+    if (ley0) { ley0.style.display = 'none'; ley0.innerHTML = ''; }
     document.getElementById('sec-evo').style.display = 'block';
     document.getElementById('evo-rango').textContent = _evoActivo
       ? (_evoActivo + ' · acción en EE.UU. · sin datos suficientes en el rango')
@@ -1050,6 +1056,48 @@ async function renderEvolucion() {
   }
   const valoresCompra = fechas.map((f, i) => (comprasEn[f] ? valores[i] : null));
 
+  // Color por activo (marca de la empresa) para marcar cada compra.
+  const COLORES_TICKER = {
+    MELI: '#ffe600',   // amarillo Mercado Libre
+    NU: '#820ad1',     // violeta Nubank
+    NVDA: '#76b900',   // verde NVIDIA
+    AAPL: '#a2aaad',   // gris Apple
+    KO: '#f40009',     // rojo Coca-Cola
+    GLOB: '#00b3a4',   // turquesa Globant
+    GGAL: '#0055a5',   // azul Galicia
+    MSFT: '#00a4ef', TSLA: '#e82127', AMZN: '#ff9900', GOOGL: '#4285f4',
+    META: '#1877f2', NFLX: '#e50914', DIS: '#113ccf', BABA: '#ff6a00',
+    PBR: '#00a86b', VALE: '#007f4e', XP: '#000000', NIO: '#00b8d9',
+  };
+  const PALETA = ['#f5a524', '#2dd4bf', '#f472b6', '#60a5fa', '#a3e635', '#fb7185', '#c084fc', '#34d399'];
+  const colorTicker = (t) => {
+    if (COLORES_TICKER[t]) return COLORES_TICKER[t];
+    let h = 0;
+    for (const ch of String(t)) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+    return PALETA[h % PALETA.length];
+  };
+
+  // Un dataset de puntos por cada activo que tenga compras en el rango.
+  const tickersConCompra = [...new Set(lotesCompra.map((l) => l.ticker))];
+  const datasetsCompra = [];
+  for (const t of tickersConCompra) {
+    const data = fechas.map((f, i) => {
+      const arr = comprasEn[f] || [];
+      return arr.some((l) => l.ticker === t) ? valores[i] : null;
+    });
+    if (!data.some((v) => v != null)) continue;
+    datasetsCompra.push({
+      label: t,
+      data,
+      showLine: false,
+      pointRadius: 6,
+      pointHoverRadius: 8,
+      pointBackgroundColor: colorTicker(t),
+      pointBorderColor: '#0a0e1a',
+      pointBorderWidth: 2,
+    });
+  }
+
   const maxVal = Math.max.apply(null, valores.concat([1]));
   const chico = maxVal < 5000;   // precio de una acción vs valor de la cartera
   chart = new Chart(ctx, {
@@ -1065,16 +1113,7 @@ async function renderEvolucion() {
         fill: true,
         pointRadius: 0,
         tension: .2,
-      }, {
-        label: 'Compra',
-        data: valoresCompra,
-        showLine: false,
-        pointRadius: 6,
-        pointHoverRadius: 8,
-        pointBackgroundColor: '#f5a524',
-        pointBorderColor: '#0a0e1a',
-        pointBorderWidth: 2,
-      }],
+      }].concat(datasetsCompra),
     },
     options: {
       responsive: true,
@@ -1091,9 +1130,9 @@ async function renderEvolucion() {
           bodyFont: { family: "'IBM Plex Mono',monospace", size: 11 },
           callbacks: {
             label: (c) => {
-              if (c.datasetIndex === 1) {
-                const arr = comprasEn[c.label] || [];
-                return '● Compra: ' + arr.map((l) => fNum(l.cantidad) + ' u. @ ' + (Number(l.precio) > 0 ? '$' + fNum(l.precio) : 'cierre')).join(' · ');
+              if (c.datasetIndex >= 1) {
+                const arr = (comprasEn[c.label] || []).filter((l) => l.ticker === c.dataset.label);
+                return '● ' + c.dataset.label + ': ' + arr.map((l) => fNum(l.cantidad) + ' u. @ ' + (Number(l.precio) > 0 ? '$' + fNum(l.precio) : 'cierre')).join(' · ');
               }
               return chico ? ('USD ' + Number(c.parsed.y).toFixed(2)) : fUSD(c.parsed.y);
             },
@@ -1106,6 +1145,18 @@ async function renderEvolucion() {
       },
     },
   });
+  // Leyenda de compras (un color por activo).
+  const leyenda = document.getElementById('evo-leyenda');
+  if (leyenda) {
+    if (datasetsCompra.length) {
+      leyenda.innerHTML = datasetsCompra.map((d) => '<span><i style="background:' + d.pointBackgroundColor + '"></i>' + d.label + '</span>').join('') +
+        '<span style="color:var(--text3)">· puntos = tus compras</span>';
+      leyenda.style.display = 'flex';
+    } else {
+      leyenda.innerHTML = '';
+      leyenda.style.display = 'none';
+    }
+  }
   document.getElementById('evo-rango').textContent = _evoActivo
     ? 'Del ' + fechas[0] + ' a ' + fechas[fechas.length - 1] + ' · ' + fechas.length + ' ruedas · ' + _evoActivo + ' en EE.UU. (Yahoo, USD)'
     : _evoModo === 'registro'
