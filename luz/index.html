@@ -152,6 +152,7 @@
       <button data-h="24">Día</button>
       <button data-h="6">6 h</button>
       <button data-h="3">3 h</button>
+      <button data-h="1">Última hora</button>
     </div>
     <div class="chart-wrap" id="demandaWrap" style="position:relative">
       <svg id="demanda" viewBox="0 0 900 430" preserveAspectRatio="none" role="img" aria-label="Demanda eléctrica del SADI por hora"></svg>
@@ -161,6 +162,7 @@
       <span><i style="background:#ff5c5c;border-radius:2px"></i>Hoy / últimas 24 h</span>
       <span><i style="background:#3ddc97;border-radius:2px"></i>Ayer</span>
       <span><i style="background:#5cb8ff;border-radius:2px"></i>Semana anterior</span>
+      <span><i style="background:#f5a524;border-radius:2px"></i>Prevista CAMMESA</span>
       <span>Pasá el mouse o tocá el gráfico para ver los valores</span>
     </div>
   </div>
@@ -459,14 +461,22 @@
     var svg = $("demanda");
     var ahora = Date.now();
     var desde = ahora - 24 * 3600 * 1000;
+    // La previsión de CAMMESA también se dibuja hacia adelante: el eje llega
+    // hasta el último punto previsto (fin del día).
+    var finPrev = ahora;
+    (dem.prev || []).forEach(function (x) {
+      if (x[0] > ahora && x[0] <= inicioDiaBA(ahora) + 86400000) finPrev = Math.max(finPrev, x[0]);
+    });
+    var hasta = Math.max(ahora, finPrev);
     var serie = [];
     (dem.ayer || []).forEach(function (x) { if (x[0] >= desde && x[0] < inicioDiaBA(ahora)) serie.push([x[0], x[1], x[2]]); });
     (dem.hoy || []).forEach(function (x) { if (x[0] <= ahora) serie.push([x[0], x[1], x[2]]); });
     serie.sort(function (a, b) { return a[0] - b[0]; });
     if (serie.length < 3) { svg.innerHTML = '<text x="450" y="200" text-anchor="middle" fill="#93a1bd" font-size="13">Sin datos suficientes.</text>'; return; }
     var W = 900, H = 430, topH = 290, botT = 320, botH = 90, padL = 58, padR = 16, padT = 14;
-    var xs = function (t) { return padL + (W - padL - padR) * ((t - desde) / (ahora - desde)); };
+    var xs = function (t) { return padL + (W - padL - padR) * ((t - desde) / (hasta - desde)); };
     var vals = serie.map(function (x) { return x[1]; }).filter(Number.isFinite);
+    (dem.prev || []).forEach(function (x) { if (x[0] >= desde && x[0] <= hasta && Number.isFinite(x[1])) vals.push(x[1]); });
     var minY = Math.min.apply(null, vals), maxY = Math.max.apply(null, vals);
     var margen = (maxY - minY) * 0.1 || 500;
     minY = Math.floor((minY - margen) / 1000) * 1000;
@@ -484,7 +494,7 @@
       s += '<text x="' + (padL - 8) + '" y="' + (y + 4) + '" text-anchor="end" fill="#93a1bd" font-size="10">' + nf.format(v) + "</text>";
     }
     for (var i = 0; i <= 6; i++) {
-      var t = desde + (ahora - desde) * (i / 6), x = xs(t);
+      var t = desde + (hasta - desde) * (i / 6), x = xs(t);
       var d = new Date(t);
       var lbl = String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0");
       s += '<line x1="' + x + '" y1="' + padT + '" x2="' + x + '" y2="' + topH + '" stroke="#1d2743"/>';
@@ -497,6 +507,13 @@
     var dLinea = serie.map(function (x, j) { return (j ? "L" : "M") + xs(x[0]) + "," + ys(x[1]); }).join(" ");
     s += '<path d="' + dLinea + " L" + xs(serie[serie.length - 1][0]) + "," + ys(minY) + " L" + xs(serie[0][0]) + "," + ys(minY) + ' Z" fill="url(#gDem)"/>';
     s += '<path d="' + dLinea + '" fill="none" stroke="#ff5c5c" stroke-width="2"/>';
+    // Prevista de CAMMESA (ámbar punteada): lo que esperaba contra lo que pasó,
+    // y lo que espera para las horas que faltan del día.
+    var prevPts = densificar(dem.prev, 5 * 60000).filter(function (x) { return x[0] >= desde && x[0] <= hasta && Number.isFinite(x[1]); });
+    if (prevPts.length >= 2) {
+      s += '<path d="' + prevPts.map(function (x, j) { return (j ? "L" : "M") + xs(x[0]) + "," + ys(x[1]); }).join(" ") +
+        '" fill="none" stroke="#f5a524" stroke-width="2" stroke-dasharray="7 5" stroke-linejoin="round"/>';
+    }
     if (temps.length) {
       s += '<path d="' + temps.map(function (x, j) { return (j ? "L" : "M") + xs(x.t) + "," + ysT(x.v); }).join(" ") + '" fill="none" stroke="#5cb8ff" stroke-width="1.6" stroke-dasharray="4 3"/>';
     }
@@ -556,6 +573,10 @@
     var padL = 58, padR = 16, padT = 14;
     var frac = function (t) { return (t - inicioDiaBA(t)) / 86400000; };
     var hastaF = frac(Date.now());
+    // En la vista de día el eje llega hasta donde llega la previsión.
+    if (rangoDemanda >= 24 && dem.prev && dem.prev.length) {
+      dem.prev.forEach(function (x) { var f = frac(x[0]); if (f > hastaF && f <= 1) hastaF = f; });
+    }
     var desdeF = Math.max(0, hastaF - rangoDemanda / 24);
     if (hastaF - desdeF < 0.02) desdeF = Math.max(0, hastaF - 0.02);
     var xs = function (t) { return padL + (W - padL - padR) * ((frac(t) - desdeF) / (hastaF - desdeF)); };
@@ -616,6 +637,8 @@
     };
     s += linea(dem.semana, "#5cb8ff", 1.6);
     s += linea(dem.ayer, "#3ddc97", 1.6);
+    // Prevista de CAMMESA: ámbar punteada, para comparar contra lo que pasó.
+    if (dem.prev && dem.prev.length) s += linea(densificar(dem.prev, 5 * 60000), "#f5a524", 2, "7 5");
     s += linea(dem.hoy, "#ff5c5c", 2.2);
     s += linea(dem.semana, "#5cb8ff", 1.2, "3 3", "temp");
     s += linea(dem.ayer, "#3ddc97", 1.2, "3 3", "temp");
@@ -642,6 +665,24 @@
   function yDem(v) {
     var topH = 290, padT = 14;
     return topH - (topH - padT) * ((v - demandaEscala.minY) / (demandaEscala.maxY - demandaEscala.minY));
+  }
+
+  // La prevista de CAMMESA viene con un punto por hora. Se interpola cada 5 min
+  // para que la línea se dibuje también en las vistas cortas (1 h, 3 h).
+  function densificar(serie, pasoMs) {
+    if (!serie || serie.length < 2) return serie || [];
+    var paso = pasoMs || 5 * 60000;
+    var out = [];
+    for (var i = 0; i < serie.length; i++) {
+      out.push(serie[i]);
+      if (i >= serie.length - 1) continue;
+      var t0 = serie[i][0], t1 = serie[i + 1][0], v0 = serie[i][1], v1 = serie[i + 1][1];
+      if (!(t1 > t0) || !Number.isFinite(v0) || !Number.isFinite(v1)) continue;
+      for (var t = t0 + paso; t < t1; t += paso) {
+        out.push([t, v0 + (v1 - v0) * ((t - t0) / (t1 - t0))]);
+      }
+    }
+    return out;
   }
 
   function puntoCerca(serie, frac) {
@@ -678,6 +719,7 @@
 
     var ayer = puntoCerca(demandaDatos.ayer, f);
     var sem = puntoCerca(demandaDatos.semana, f);
+    var prevP = puntoCerca(demandaDatos.prev || [], f);
     // la temperatura viene sólo en algunos puntos: se toma la más cercana
     var tempP = p[2];
     if (!Number.isFinite(tempP)) {
@@ -695,6 +737,7 @@
       '<div class="fila"><span>Hoy</span><span>' + nf.format(p[1]) + " MW</span></div>" +
       (ayer ? '<div class="fila"><span>Ayer</span><span>' + nf.format(ayer[1]) + " MW</span></div>" : "") +
       (sem ? '<div class="fila"><span>Sem. ant.</span><span>' + nf.format(sem[1]) + " MW</span></div>" : "") +
+      (prevP ? '<div class="fila"><span>Prevista</span><span style="color:#f5a524">' + nf.format(prevP[1]) + " MW</span></div>" : "") +
       (Number.isFinite(tempP) ? '<div class="fila"><span>Temp.</span><span>' + nf1.format(tempP) + "°</span></div>" : "");
     tip.style.display = "block";
     var wrap = $("demandaWrap").getBoundingClientRect();
