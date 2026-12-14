@@ -106,6 +106,8 @@ tr.lote td{padding:0 6px 8px;border-top:none}
 .lote-btns{margin-left:auto;display:flex;gap:6px}
 .lote-btns button{background:transparent;border:1px solid var(--border);border-radius:6px;color:var(--text2);font-size:.62rem;padding:3px 8px;cursor:pointer;font-family:inherit}
 .lote-btns button:hover{border-color:var(--teal);color:var(--teal)}
+.btn-vender{background:transparent;border:1px solid var(--border);border-radius:6px;color:var(--text3);font-size:.6rem;padding:2px 7px;cursor:pointer;font-family:inherit}
+.btn-vender:hover{border-color:var(--teal);color:var(--teal)}
 .rend{color:var(--text3);font-size:.62rem;margin-left:3px}
 .lote-tir{color:var(--text3);font-size:.62rem}
 .fecha-input{background:var(--surface2);border:1px solid var(--border);border-radius:8px;padding:7px 10px;color:var(--text);font-family:'IBM Plex Mono',monospace;font-size:.68rem;color-scheme:dark}
@@ -199,7 +201,7 @@ footer{text-align:center;padding:26px 16px 0;font-family:'IBM Plex Mono',monospa
   </div>
 
   <div class="kpis">
-    <div class="kpi"><div class="l">Invertido</div><div class="v" id="k-inv">—</div><div class="s" id="k-inv-s">costo</div></div>
+    <div class="kpi"><div class="l">Invertido</div><div class="v" id="k-inv">—</div><div class="s" id="k-inv-s">en activos</div></div>
     <div class="kpi"><div class="l">Resultado</div><div class="v" id="k-res">—</div><div class="s" id="k-res-s">—</div></div>
     <div class="kpi"><div class="l">Dólar BNA</div><div class="v" id="k-ccl">—</div><div class="s" id="k-ccl-s">—</div></div>
   </div>
@@ -276,6 +278,11 @@ footer{text-align:center;padding:26px 16px 0;font-family:'IBM Plex Mono',monospa
     <div id="fci-lista"></div>
   </div>
 
+  <div class="sec" id="sec-ventas" style="display:none">
+    <div class="sec-h"><div class="sec-t">Ventas realizadas</div><div class="sec-a" id="ventas-tot" style="cursor:default"></div></div>
+    <div id="ventas-lista"></div>
+  </div>
+
   <button class="btn-add" style="margin-top:8px" onclick="abrirLote()">＋ Agregar activo</button>
 
   <div class="msg" id="vacio">Todavía no cargaste nada.<br/>Empezá agregando un CEDEAR, una acción o tus dólares.</div>
@@ -326,6 +333,21 @@ footer{text-align:center;padding:26px 16px 0;font-family:'IBM Plex Mono',monospa
   </div>
 </div>
 
+<!-- modal: vender -->
+<div class="ov" id="ov-venta">
+  <div class="sheet">
+    <div class="sheet-h"><div class="sheet-t" id="v-tit">Vender</div><button class="btn-icon" onclick="cerrar('ov-venta')">✕</button></div>
+    <div class="f2">
+      <div class="f"><label>Cantidad a vender</label><input id="v-cant" type="number" min="0" step="any"/></div>
+      <div class="f"><label>Precio de venta (ARS)</label><input id="v-precio" type="number" min="0" step="any"/></div>
+    </div>
+    <div class="f"><label>Fecha de venta</label><input id="v-fecha" type="date"/></div>
+    <div class="f"><label>¿A dónde va la plata?</label><select id="v-cuenta"></select></div>
+    <div class="int-nota" id="v-res"></div>
+    <button class="btn-save" onclick="guardarVenta()">Vender</button>
+  </div>
+</div>
+
 <!-- modal: fci -->
 <div class="ov" id="ov-fci">
   <div class="sheet">
@@ -367,7 +389,7 @@ const auth = firebase.auth();
 const db = firebase.firestore();
 
 // ── estado ────────────────────────────────────────────────────────────────
-let estado = { lotes: [], efectivo: { ars: 0, usd: 0 }, fci: [], cuentas: [] };
+let estado = { lotes: [], efectivo: { ars: 0, usd: 0 }, fci: [], cuentas: [], ventas: [] };
 let cot = null;            // cotizaciones
 let ccl = 0;
 let historicos = {};       // ticker -> { date: close }
@@ -393,8 +415,8 @@ function cargarLocal() {
     if (!raw && usuario) raw = localStorage.getItem(KEY);
     if (raw) {
       const x = JSON.parse(raw);
-      if (x && (x.lotes || x.efectivo || x.fci || x.cuentas)) {
-        estado = Object.assign({ lotes: [], efectivo: { ars: 0, usd: 0 }, fci: [], cuentas: [] }, x);
+      if (x && (x.lotes || x.efectivo || x.fci || x.cuentas || x.ventas)) {
+        estado = Object.assign({ lotes: [], efectivo: { ars: 0, usd: 0 }, fci: [], cuentas: [], ventas: [] }, x);
         normalizarCuentas();
       }
     }
@@ -489,7 +511,7 @@ async function cargarNube() {
     const d = await db.collection('usuarios').doc(usuario.uid).collection('cartera').doc('posiciones').get();
     if (d.exists) {
       const x = d.data();
-      estado = { lotes: x.lotes || [], efectivo: x.efectivo || { ars: 0, usd: 0 }, fci: x.fci || [], cuentas: Array.isArray(x.cuentas) ? x.cuentas : [] };
+      estado = { lotes: x.lotes || [], efectivo: x.efectivo || { ars: 0, usd: 0 }, fci: x.fci || [], cuentas: Array.isArray(x.cuentas) ? x.cuentas : [], ventas: Array.isArray(x.ventas) ? x.ventas : [] };
       normalizarCuentas();
       pintarSesion('nube: ' + estado.lotes.length + ' activos');
     } else {
@@ -722,24 +744,29 @@ function calcular() {
 
   const gruposArr = Object.values(grupos);
 
-  const valorUSD = gruposArr.reduce((s, g) => s + g.valorUSD, 0) + cashArs / tcHoy + cashUsd + fciUsd + fciArs / tcHoy;
-  const costoUSD = gruposArr.reduce((s, g) => s + g.costoUSD, 0) + cashArs / tcHoy + cashUsd + fciUsd + fciArs / tcHoy;
+  // "Invertido" = sólo el costo de los activos (acciones, CEDEARs, bonos).
+  // El efectivo y los FCI no se invirtieron: no van en el costo ni en el %.
+  const valorInvertidoUSD = gruposArr.reduce((s, g) => s + g.valorUSD, 0);
+  const costoUSD = gruposArr.reduce((s, g) => s + g.costoUSD, 0);
+  const resultadoUSD = valorInvertidoUSD - costoUSD;
+
+  const valorUSD = valorInvertidoUSD + cashArs / tcHoy + cashUsd + fciUsd + fciArs / tcHoy;
 
   valorARS = gruposArr.reduce((s, g) => s + g.valor, 0) + cashArs + fciArs + (cashUsd + fciUsd) * tcHoy;
 
-  return { valorARS, valorUSD, costoUSD, detalle, grupos: gruposArr, cashUsd, cashArs, fciUsd, fciArs };
+  return { valorARS, valorUSD, costoUSD, resultadoUSD, valorInvertidoUSD, detalle, grupos: gruposArr, cashUsd, cashArs, fciUsd, fciArs };
 }
 
 // ── render ────────────────────────────────────────────────────────────────
 function render() {
   const c = calcular();
-  const vacio = !estado.lotes.length && !estado.efectivo.ars && !estado.efectivo.usd && !estado.fci.length && !(estado.cuentas || []).length;
+  const vacio = !estado.lotes.length && !estado.efectivo.ars && !estado.efectivo.usd && !estado.fci.length && !(estado.cuentas || []).length && !(estado.ventas || []).length;
   document.getElementById('vacio').style.display = vacio ? 'block' : 'none';
 
   document.getElementById('total-usd').textContent = fUSD(c.valorUSD);
   document.getElementById('total-ars').textContent = fARS(c.valorUSD * (ccl || 1));
 
-  const dif = c.valorUSD - c.costoUSD;
+  const dif = c.resultadoUSD;
   const pct = c.costoUSD > 0 ? (dif / c.costoUSD) * 100 : 0;
   const v = document.getElementById('var');
   v.className = 'var ' + (dif > 0 ? 'pos' : dif < 0 ? 'neg' : 'neu');
@@ -748,11 +775,15 @@ function render() {
   document.getElementById('k-inv').textContent = fUSD(c.costoUSD);
   document.getElementById('k-res').textContent = (dif >= 0 ? '+' : '') + fUSD(dif);
   document.getElementById('k-res').className = 'v ' + (dif > 0 ? 'pos' : dif < 0 ? 'neg' : '');
-  document.getElementById('k-res-s').textContent = (pct >= 0 ? '+' : '') + pct.toFixed(1) + '%';
+  document.getElementById('k-res-s').textContent = (pct >= 0 ? '+' : '') + pct.toFixed(1) + '%' +
+    ((estado.ventas || []).length
+      ? ' · realizado ' + (() => { const r = estado.ventas.reduce((s, v) => s + (Number(v.resultadoUSD) || 0), 0); return (r >= 0 ? '+' : '−') + fUSD(Math.abs(r)); })()
+      : '');
   document.getElementById('k-ccl').textContent = '$' + fNum(ccl);
   document.getElementById('k-ccl-s').textContent = (cot && cot.bna && cot.bna.fecha) ? 'oficial · ' + cot.bna.fecha : 'oficial';
 
   renderCuentas();
+  renderVentas();
   renderEvoActivos();
   renderHoy(c);
 
@@ -804,7 +835,7 @@ function render() {
         <td>${fUSD(g.valorUSD)}</td>
         <td style="color:${col}">${res >= 0 ? '+' : ''}${Math.round(res).toLocaleString('es-AR')}<span class="rend">${rend == null ? '' : ' · ' + pctTexto(rend)}</span></td>
         <td class="col-tir">${fmtPct(tir)}</td>
-        <td></td>
+        <td><button class="btn-vender" onclick="event.stopPropagation();abrirVentaActivo('${g.ticker}')">vender</button></td>
       </tr>`;
       if (abierto) {
         for (const l of g.lotes) {
@@ -820,6 +851,7 @@ function render() {
               <span style="color:${r >= 0 ? 'var(--green)' : 'var(--red)'}">${r >= 0 ? '+' : ''}${Math.round(r).toLocaleString('es-AR')} USD${rendL == null ? '' : ' · ' + pctTexto(rendL)}</span>
               <span class="lote-tir">TIR ${fmtPct(cagr)}</span>
               <span class="lote-btns">
+                <button onclick="event.stopPropagation();abrirVenta(${l.idx})">vender</button>
                 <button onclick="event.stopPropagation();abrirLote(${l.idx})">editar</button>
                 <button class="del" onclick="event.stopPropagation();borrarLote(${l.idx})">✕</button>
               </span>
@@ -1016,6 +1048,9 @@ async function renderEvolucion() {
     valores = fechas.map((f) => {
       let ars = 0;
       for (const l of estado.lotes) if (l.fecha <= f) ars += l.cantidad * cierreTicker(l.ticker, l.tipo, f);
+      for (const s of (estado.ventas || [])) {
+        if (s.fechaCompra <= f && f < s.fecha) ars += Number(s.cantidad) * cierreTicker(s.ticker, s.tipo, f);
+      }
       ars += Number(estado.efectivo.ars) || 0;
       for (const x of estado.fci) if (x.moneda === 'ars') ars += Number(x.valor) || 0;
       return ars / cclEn(f) + cashUsd + fciUsd;
@@ -1443,6 +1478,179 @@ function renderCuentas() {
       '<button class="del" onclick="borrarCuenta(' + i + ')">✕</button></span></div>';
   }).join('');
 }
+// ── ventas ────────────────────────────────────────────────────────────────
+let _ventaIdx = null;
+let _ventaTicker = null;
+
+function lotesVenta() {
+  if (_ventaIdx !== null) {
+    const l = estado.lotes[_ventaIdx];
+    return l ? [{ idx: _ventaIdx, l }] : [];
+  }
+  if (_ventaTicker) return estado.lotes.map((l, i) => ({ idx: i, l })).filter((x) => x.l.ticker === _ventaTicker);
+  return [];
+}
+
+function abrirVenta(idx) {
+  const l = estado.lotes[idx];
+  if (!l) return;
+  _ventaIdx = idx;
+  _ventaTicker = null;
+  document.getElementById('v-tit').textContent = 'Vender ' + l.ticker;
+  const cant = document.getElementById('v-cant');
+  cant.value = l.cantidad;
+  cant.max = l.cantidad;
+  document.getElementById('v-precio').value = precioDe(l.ticker, l.tipo) || '';
+  document.getElementById('v-fecha').value = hoy();
+  const sel = document.getElementById('v-cuenta');
+  sel.innerHTML = '<option value="-1">No sumar a ninguna cuenta</option>' +
+    (estado.cuentas || []).map((c, i) => '<option value="' + i + '">' + escTxt(c.nombre) + ' · ' + (c.moneda === 'usd' ? 'USD' : '$') + '</option>').join('');
+  sel.value = '-1';
+  cant.oninput = actualizarVenta;
+  document.getElementById('v-precio').oninput = actualizarVenta;
+  document.getElementById('v-fecha').onchange = actualizarVenta;
+  actualizarVenta();
+  abrir('ov-venta');
+}
+
+// Vender todo un activo (reparte entre sus lotes, del más viejo al más nuevo).
+function abrirVentaActivo(ticker) {
+  const ls = estado.lotes.filter((l) => l.ticker === ticker);
+  if (!ls.length) return;
+  _ventaIdx = null;
+  _ventaTicker = ticker;
+  const total = ls.reduce((s, l) => s + (Number(l.cantidad) || 0), 0);
+  document.getElementById('v-tit').textContent = 'Vender ' + ticker + ' (todo)';
+  const cant = document.getElementById('v-cant');
+  cant.value = total;
+  cant.max = total;
+  document.getElementById('v-precio').value = precioDe(ticker, ls[0].tipo) || '';
+  document.getElementById('v-fecha').value = hoy();
+  const sel = document.getElementById('v-cuenta');
+  sel.innerHTML = '<option value="-1">No sumar a ninguna cuenta</option>' +
+    (estado.cuentas || []).map((c, i) => '<option value="' + i + '">' + escTxt(c.nombre) + ' · ' + (c.moneda === 'usd' ? 'USD' : '$') + '</option>').join('');
+  sel.value = '-1';
+  cant.oninput = actualizarVenta;
+  document.getElementById('v-precio').oninput = actualizarVenta;
+  document.getElementById('v-fecha').onchange = actualizarVenta;
+  actualizarVenta();
+  abrir('ov-venta');
+}
+
+// Reparte la cantidad vendida entre los lotes (FIFO) y calcula el resultado.
+function planVenta(cant, precio, fecha) {
+  const tcVenta = cclEn(fecha) || ccl || 1;
+  const partes = [];
+  let restante = cant;
+  let costoUSD = 0;
+  const ls = lotesVenta().slice().sort((a, b) => String(a.l.fecha).localeCompare(String(b.l.fecha)));
+  for (const x of ls) {
+    if (restante <= 1e-9) break;
+    const take = Math.min(Number(x.l.cantidad) || 0, restante);
+    if (!(take > 0)) continue;
+    const tcCompra = cclEn(x.l.fecha) || ccl || 1;
+    costoUSD += (costoLote(x.l) / x.l.cantidad) * take / tcCompra;
+    partes.push({ idx: x.idx, cant: take });
+    restante -= take;
+  }
+  const ingresoUSD = (cant * precio) / tcVenta;
+  return { partes, costoUSD, ingresoUSD, resultadoUSD: ingresoUSD - costoUSD };
+}
+
+function actualizarVenta() {
+  const el = document.getElementById('v-res');
+  if (!el) return;
+  const cant = parseFloat(document.getElementById('v-cant').value) || 0;
+  const precio = parseFloat(document.getElementById('v-precio').value) || 0;
+  const fecha = document.getElementById('v-fecha').value || hoy();
+  if (!(cant > 0) || !(precio > 0)) { el.textContent = 'Completá cantidad y precio.'; return; }
+  const p = planVenta(cant, precio, fecha);
+  const r = p.resultadoUSD;
+  const pct = p.costoUSD > 0 ? (r / p.costoUSD) * 100 : 0;
+  el.innerHTML = 'Vendés ' + fNum(cant) + ' u. a $' + fNum(precio) + ' = $' + fNum(cant * precio) +
+    ' (≈ ' + fUSD(p.ingresoUSD) + ')<br>Resultado: <b style="color:' + (r >= 0 ? 'var(--green)' : 'var(--red)') + '">' +
+    (r >= 0 ? '+' : '') + 'USD ' + Math.round(r).toLocaleString('es-AR') +
+    ' (' + (pct >= 0 ? '+' : '') + pct.toFixed(1).replace('.', ',') + '%)</b>';
+}
+
+async function guardarVenta() {
+  let cant = parseFloat(document.getElementById('v-cant').value) || 0;
+  const precio = parseFloat(document.getElementById('v-precio').value) || 0;
+  const fecha = document.getElementById('v-fecha').value || hoy();
+  const ls = lotesVenta();
+  if (!ls.length) return;
+  const total = ls.reduce((s, x) => s + (Number(x.l.cantidad) || 0), 0);
+  if (!(cant > 0) || !(precio > 0)) { alert('Revisá la cantidad y el precio.'); return; }
+  if (cant > total + 1e-9) { alert('No podés vender más unidades de las que tenés.'); return; }
+  const plan = planVenta(cant, precio, fecha);
+
+  if (!Array.isArray(estado.ventas)) estado.ventas = [];
+  for (const part of plan.partes) {
+    const l = estado.lotes[part.idx];
+    if (!l) continue;
+    const tcCompra = cclEn(l.fecha) || ccl || 1;
+    const costoParte = (costoLote(l) / l.cantidad) * part.cant / tcCompra;
+    const tcVenta = cclEn(fecha) || ccl || 1;
+    const ingresoParte = (part.cant * precio) / tcVenta;
+    estado.ventas.push({
+      id: 'v' + Date.now() + '-' + part.idx,
+      fecha,
+      ticker: l.ticker,
+      tipo: l.tipo,
+      cantidad: part.cant,
+      precioVenta: precio,
+      precioCompra: Number(l.precio) > 0 ? Number(l.precio) : null,
+      fechaCompra: l.fecha,
+      costoUSD: Math.round(costoParte * 100) / 100,
+      ingresoUSD: Math.round(ingresoParte * 100) / 100,
+      resultadoUSD: Math.round((ingresoParte - costoParte) * 100) / 100,
+    });
+  }
+
+  // Se descuenta lo vendido de cada lote; si queda en 0, desaparece.
+  const desc = {};
+  for (const part of plan.partes) desc[part.idx] = (desc[part.idx] || 0) + part.cant;
+  estado.lotes = estado.lotes.map((l, i) => {
+    const d = desc[i];
+    if (!d) return l;
+    return Object.assign({}, l, { cantidad: l.cantidad - d });
+  }).filter((l) => l.cantidad > 1e-9);
+
+  // Opcional: la plata de la venta va a una cuenta.
+  const ci = parseInt(document.getElementById('v-cuenta').value, 10);
+  if (ci >= 0 && estado.cuentas && estado.cuentas[ci]) {
+    const c = estado.cuentas[ci];
+    if (c.moneda === 'usd') c.monto = (Number(c.monto) || 0) + plan.ingresoUSD;
+    else c.monto = (Number(c.monto) || 0) + cant * precio;
+    recalcularEfectivo();
+  }
+
+  _ventaIdx = null;
+  _ventaTicker = null;
+  cerrar('ov-venta');
+  guardarLocal();
+  await guardarNube();
+  await refrescar();
+}
+
+function renderVentas() {
+  const sec = document.getElementById('sec-ventas');
+  if (!sec) return;
+  const vs = estado.ventas || [];
+  if (!vs.length) { sec.style.display = 'none'; return; }
+  sec.style.display = 'block';
+  const tot = vs.reduce((s, v) => s + (Number(v.resultadoUSD) || 0), 0);
+  const totEl = document.getElementById('ventas-tot');
+  if (totEl) totEl.textContent = 'Realizado ' + (tot >= 0 ? '+' : '−') + fUSD(Math.abs(tot));
+  document.getElementById('ventas-lista').innerHTML = vs.slice().reverse().map((v) => {
+    const r = Number(v.resultadoUSD) || 0;
+    const col = r >= 0 ? 'var(--green)' : 'var(--red)';
+    return '<div class="fila"><span class="n">' + v.fecha + ' · ' + v.ticker + '</span>' +
+      '<span class="m">' + fNum(v.cantidad) + ' u. @ $' + fNum(v.precioVenta) + ' · ' +
+      '<span style="color:' + col + '">' + (r >= 0 ? '+' : '−') + 'USD ' + Math.round(Math.abs(r)).toLocaleString('es-AR') + '</span></span></div>';
+  }).join('');
+}
+
 function abrirFci() {
   document.getElementById('f-nombre').value = '';
   document.getElementById('f-valor').value = '';
