@@ -106,6 +106,15 @@ tr.lote td{padding:0 6px 8px;border-top:none}
 .fecha-res{font-size:.78rem;color:var(--text3);line-height:1.6}
 .fecha-total{font-family:'IBM Plex Mono',monospace;font-size:1.5rem;font-weight:700;color:var(--text);letter-spacing:-.02em}
 .fecha-fila{display:flex;justify-content:space-between;gap:10px;padding:6px 0;border-top:1px solid var(--border);font-family:'IBM Plex Mono',monospace;font-size:.7rem;color:var(--text2)}
+.hoy-var{font-family:'IBM Plex Mono',monospace;font-size:1.45rem;font-weight:700;letter-spacing:-.02em;margin-top:4px}
+.hoy-var small{font-size:.72rem;font-weight:500;opacity:.75;margin-left:8px}
+.hoy-lista{display:flex;flex-direction:column;gap:6px;margin-top:10px}
+.hoy-fila{display:flex;align-items:center;gap:8px;font-family:'IBM Plex Mono',monospace;font-size:.68rem;color:var(--text2)}
+.hoy-fila .t{min-width:52px;color:var(--text)}
+.hoy-fila .bar{flex:1;height:4px;background:var(--surface2);border-radius:3px;overflow:hidden;position:relative}
+.hoy-fila .bar i{position:absolute;top:0;bottom:0;border-radius:3px}
+.hoy-fila .n{min-width:62px;text-align:right}
+.hoy-p{color:var(--text3);font-size:.66rem;margin-top:8px}
 
 /* efectivo / fci */
 .fila{display:flex;align-items:center;justify-content:space-between;padding:9px 0;border-top:1px solid var(--border);font-family:'IBM Plex Mono',monospace;font-size:.76rem}
@@ -181,6 +190,15 @@ footer{text-align:center;padding:26px 16px 0;font-family:'IBM Plex Mono',monospa
     <div class="kpi"><div class="l">Invertido</div><div class="v" id="k-inv">—</div><div class="s" id="k-inv-s">costo</div></div>
     <div class="kpi"><div class="l">Resultado</div><div class="v" id="k-res">—</div><div class="s" id="k-res-s">—</div></div>
     <div class="kpi"><div class="l">Dólar BNA</div><div class="v" id="k-ccl">—</div><div class="s" id="k-ccl-s">—</div></div>
+  </div>
+
+  <div class="sec" id="sec-hoy" style="display:none">
+    <div class="sec-h">
+      <div class="sec-t" id="hoy-t">Movimiento de hoy</div>
+      <div class="sec-a" id="hoy-s">—</div>
+    </div>
+    <div class="hoy-var" id="hoy-var">—</div>
+    <div class="hoy-lista" id="hoy-lista"></div>
   </div>
 
   <button class="btn-add" onclick="abrirLote()">＋ Agregar activo</button>
@@ -446,6 +464,68 @@ function precioDe(ticker, tipo) {
   return x ? x.p : 0;
 }
 
+function infoDe(ticker, tipo) {
+  if (!cot) return null;
+  const lista = tipo === 'accion' ? cot.acciones : cot.cedears;
+  return lista.find((y) => y.t === ticker) || null;
+}
+
+// Recuadro de movimiento del día: en vivo si el mercado está abierto, o el
+// cierre contra la rueda anterior. Usa la variación (%) que trae cada cotización.
+function renderHoy(c) {
+  const sec = document.getElementById('sec-hoy');
+  if (!(c.valorUSD > 0)) { sec.style.display = 'none'; return; }
+  sec.style.display = 'block';
+
+  let deltaUSD = 0;
+  const filas = [];
+  for (const g of c.grupos) {
+    const q = infoDe(g.ticker, g.tipo);
+    const v = q && Number.isFinite(Number(q.v)) ? Number(q.v) : null;
+    const val = g.valorUSD;
+    if (v === null || !(val > 0)) continue;
+    const dif = val - val / (1 + v / 100);
+    deltaUSD += dif;
+    filas.push({ t: g.ticker, v, dif, val });
+  }
+
+  const base = c.valorUSD - deltaUSD;
+  const pct = base > 0 ? (deltaUSD / base) * 100 : 0;
+  const abierto = !!(mercado && mercado.abierto);
+  const hora = new Date().toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' });
+
+  document.getElementById('hoy-t').textContent = abierto ? 'En vivo' : 'Cierre de hoy';
+  document.getElementById('hoy-s').textContent = abierto
+    ? '🟢 mercado abierto · ' + hora
+    : '⚪ mercado cerrado · ' + hora;
+
+  const el = document.getElementById('hoy-var');
+  const col = deltaUSD > 0 ? 'var(--green)' : deltaUSD < 0 ? 'var(--red)' : 'var(--text2)';
+  el.style.color = col;
+  el.innerHTML = (deltaUSD > 0 ? '▲ +' : deltaUSD < 0 ? '▼ ' : '') + fUSD(deltaUSD) +
+    '<small>' + (pct >= 0 ? '+' : '') + pct.toFixed(2).replace('.', ',') + '% ' +
+    (abierto ? 'hoy' : 'vs. cierre anterior') + '</small>';
+
+  const orden = filas.slice().sort((a, b) => Math.abs(b.dif) - Math.abs(a.dif)).slice(0, 6);
+  const maxV = Math.max(0.01, ...orden.map((f) => Math.abs(f.v)));
+  document.getElementById('hoy-lista').innerHTML = orden.length
+    ? orden.map((f) => {
+        const w = Math.min(50, (Math.abs(f.v) / maxV) * 50);
+        const c2 = f.v >= 0 ? 'var(--green)' : 'var(--red)';
+        const left = f.v >= 0 ? '50%' : (50 - w) + '%';
+        return `<div class="hoy-fila"><span class="t">${f.t}</span>` +
+          `<span class="bar"><i style="left:${left};width:${w}%;background:${c2}"></i></span>` +
+          `<span class="n" style="color:${c2}">${f.v >= 0 ? '+' : ''}${f.v.toFixed(1).replace('.', ',')}%</span>` +
+          `<span class="n" style="color:${c2}">${f.dif >= 0 ? '+' : '−'}USD ${Math.round(Math.abs(f.dif)).toLocaleString('es-AR')}</span></div>`;
+      }).join('')
+    : '<div class="hoy-p">Sin variaciones para mostrar.</div>';
+
+  document.getElementById('hoy-lista').insertAdjacentHTML('beforeend',
+    '<div class="hoy-p">' + (abierto
+      ? 'Variación sobre los precios de ahora. El efectivo y los FCI no se mueven.'
+      : 'Variación contra el cierre anterior. El efectivo y los FCI no se mueven.') + '</div>');
+}
+
 async function cargarHistorico(ticker, tipo) {
   if (historicos[ticker]) return historicos[ticker];
   try {
@@ -577,6 +657,8 @@ function render() {
   document.getElementById('k-res-s').textContent = (pct >= 0 ? '+' : '') + pct.toFixed(1) + '%';
   document.getElementById('k-ccl').textContent = '$' + fNum(ccl);
   document.getElementById('k-ccl-s').textContent = (cot && cot.bna && cot.bna.fecha) ? 'oficial · ' + cot.bna.fecha : 'oficial';
+
+  renderHoy(c);
 
   // composición (agrupada por activo)
   const secComp = document.getElementById('sec-comp');
