@@ -108,12 +108,12 @@ tr.lote td{padding:0 6px 8px;border-top:none}
 .fecha-fila{display:flex;justify-content:space-between;gap:10px;padding:6px 0;border-top:1px solid var(--border);font-family:'IBM Plex Mono',monospace;font-size:.7rem;color:var(--text2)}
 .hoy-var{font-family:'IBM Plex Mono',monospace;font-size:1.45rem;font-weight:700;letter-spacing:-.02em;margin-top:4px}
 .hoy-var small{font-size:.72rem;font-weight:500;opacity:.75;margin-left:8px}
-.hoy-lista{display:flex;flex-direction:column;gap:6px;margin-top:10px}
-.hoy-fila{display:flex;align-items:center;gap:8px;font-family:'IBM Plex Mono',monospace;font-size:.68rem;color:var(--text2)}
-.hoy-fila .t{min-width:52px;color:var(--text)}
-.hoy-fila .bar{flex:1;height:4px;background:var(--surface2);border-radius:3px;overflow:hidden;position:relative}
-.hoy-fila .bar i{position:absolute;top:0;bottom:0;border-radius:3px}
-.hoy-fila .n{min-width:62px;text-align:right}
+.hoy-lista{display:flex;flex-direction:column;gap:2px;margin-top:10px}
+.hoy-fila{display:flex;align-items:center;gap:10px;padding:7px 0;border-top:1px solid var(--border);font-family:'IBM Plex Mono',monospace;font-size:.7rem;color:var(--text2)}
+.hoy-fila:first-child{border-top:none}
+.hoy-fila .t{flex:1;color:var(--text);font-weight:600}
+.hoy-fila .pct{min-width:64px;text-align:right;font-weight:700}
+.hoy-fila .usd{min-width:92px;text-align:right;color:var(--text2)}
 .hoy-p{color:var(--text3);font-size:.66rem;margin-top:8px}
 
 /* efectivo / fci */
@@ -214,9 +214,10 @@ footer{text-align:center;padding:26px 16px 0;font-family:'IBM Plex Mono',monospa
       <div class="evo-tabs" id="evo-tabs">
         <button class="evo-tab" data-r="anio">Este año</button>
         <button class="evo-tab" data-r="2a">2A</button>
-        <button class="evo-tab active" data-r="1a">1A</button>
+        <button class="evo-tab" data-r="1a">1A</button>
         <button class="evo-tab" data-r="6m">6M</button>
         <button class="evo-tab" data-r="3m">3M</button>
+        <button class="evo-tab active" data-r="1m">1M</button>
         <button class="evo-tab" data-r="todo">Todo</button>
       </div>
     </div>
@@ -507,16 +508,14 @@ function renderHoy(c) {
     (abierto ? 'hoy' : 'vs. cierre anterior') + '</small>';
 
   const orden = filas.slice().sort((a, b) => Math.abs(b.dif) - Math.abs(a.dif)).slice(0, 6);
-  const maxV = Math.max(0.01, ...orden.map((f) => Math.abs(f.v)));
   document.getElementById('hoy-lista').innerHTML = orden.length
     ? orden.map((f) => {
-        const w = Math.min(50, (Math.abs(f.v) / maxV) * 50);
         const c2 = f.v >= 0 ? 'var(--green)' : 'var(--red)';
-        const left = f.v >= 0 ? '50%' : (50 - w) + '%';
-        return `<div class="hoy-fila"><span class="t">${f.t}</span>` +
-          `<span class="bar"><i style="left:${left};width:${w}%;background:${c2}"></i></span>` +
-          `<span class="n" style="color:${c2}">${f.v >= 0 ? '+' : ''}${f.v.toFixed(1).replace('.', ',')}%</span>` +
-          `<span class="n" style="color:${c2}">${f.dif >= 0 ? '+' : '−'}USD ${Math.round(Math.abs(f.dif)).toLocaleString('es-AR')}</span></div>`;
+        const flecha = f.v >= 0 ? '▲' : '▼';
+        return '<div class="hoy-fila">' +
+          '<span class="t">' + flecha + '  ' + f.t + '</span>' +
+          '<span class="pct" style="color:' + c2 + '">' + (f.v >= 0 ? '+' : '') + f.v.toFixed(1).replace('.', ',') + '%</span>' +
+          '<span class="usd">' + (f.dif >= 0 ? '+' : '−') + 'USD ' + Math.round(Math.abs(f.dif)).toLocaleString('es-AR') + '</span></div>';
       }).join('')
     : '<div class="hoy-p">Sin variaciones para mostrar.</div>';
 
@@ -810,12 +809,18 @@ function fmtPct(r) {
 
 // ── evolución ─────────────────────────────────────────────────────────────
 let chart = null;
-let _evoRango = '1a';
+let _evoRango = (function () {
+  try {
+    const g = localStorage.getItem('canuto-cartera-evo');
+    if (g && ['1m', '3m', '6m', '1a', '2a', 'anio', 'todo'].indexOf(g) >= 0) return g;
+  } catch (e) {}
+  return '1m';   // por defecto, el último mes
+})();
 
 function inicioRango() {
   const hoy = new Date();
   if (_evoRango === 'anio') return new Date(hoy.getFullYear(), 0, 1);
-  const dias = { '3m': 92, '6m': 183, '1a': 365, '2a': 730 }[_evoRango];
+  const dias = { '1m': 30, '3m': 92, '6m': 183, '1a': 365, '2a': 730 }[_evoRango];
   if (!dias) return null;
   const d = new Date(hoy);
   d.setDate(d.getDate() - dias);
@@ -893,6 +898,7 @@ async function renderEvolucion() {
 
 function setEvoRango(r) {
   _evoRango = r;
+  try { localStorage.setItem('canuto-cartera-evo', r); } catch (e) {}
   document.querySelectorAll('#evo-tabs .evo-tab').forEach((b) => b.classList.toggle('active', b.dataset.r === r));
   renderEvolucion();
 }
@@ -1125,6 +1131,7 @@ async function refrescar() {
 (async function init() {
   cargarLocal();
   document.querySelectorAll('#evo-tabs .evo-tab').forEach((b) => {
+    b.classList.toggle('active', b.dataset.r === _evoRango);
     b.addEventListener('click', () => setEvoRango(b.dataset.r));
   });
   try { await cargarCotizaciones(); } catch (e) { mostrarBanner('Sin cotizaciones por ahora: ' + e.message); }
