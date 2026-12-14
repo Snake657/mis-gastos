@@ -241,7 +241,7 @@ footer{text-align:center;padding:26px 16px 0;font-family:'IBM Plex Mono',monospa
       <button class="evo-x" onclick="limpiarSelEvo()" title="Borrar la selección">✕</button>
     </div>
     <div class="int-nota" id="evo-rango" style="margin-top:6px"></div>
-    <div class="int-nota" style="margin-top:4px;color:var(--text3)">Tocá dos puntos del gráfico para medir ese tramo.</div>
+    <div class="int-nota" style="margin-top:4px;color:var(--text3)">Tocá dos puntos del gráfico para medir ese tramo. <span style="color:#f5a524">●</span> = día de compra.</div>
   </div>
 
   <div class="sec" id="sec-fecha">
@@ -1036,6 +1036,20 @@ async function renderEvolucion() {
   document.getElementById('sec-evo').style.display = 'block';
   const ctx = document.getElementById('chart').getContext('2d');
   if (chart) chart.destroy();
+  // Puntos de compra: cada fecha en que compraste (si cayó en un día sin rueda,
+  // se marca el día hábil siguiente del gráfico).
+  const lotesCompra = estado.lotes.filter((l) => !_evoActivo || l.ticker === _evoActivo);
+  const comprasEn = {};
+  for (const l of lotesCompra) {
+    let k = fechas.indexOf(l.fecha);
+    if (k < 0) k = fechas.findIndex((ff) => ff >= l.fecha);
+    if (k < 0) continue;
+    const clave = fechas[k];
+    if (!comprasEn[clave]) comprasEn[clave] = [];
+    comprasEn[clave].push(l);
+  }
+  const valoresCompra = fechas.map((f, i) => (comprasEn[f] ? valores[i] : null));
+
   const maxVal = Math.max.apply(null, valores.concat([1]));
   const chico = maxVal < 5000;   // precio de una acción vs valor de la cartera
   chart = new Chart(ctx, {
@@ -1051,6 +1065,15 @@ async function renderEvolucion() {
         fill: true,
         pointRadius: 0,
         tension: .2,
+      }, {
+        label: 'Compra',
+        data: valoresCompra,
+        showLine: false,
+        pointRadius: 6,
+        pointHoverRadius: 8,
+        pointBackgroundColor: '#f5a524',
+        pointBorderColor: '#0a0e1a',
+        pointBorderWidth: 2,
       }],
     },
     options: {
@@ -1066,7 +1089,15 @@ async function renderEvolucion() {
           borderWidth: 1,
           titleFont: { family: "'IBM Plex Mono',monospace", size: 11 },
           bodyFont: { family: "'IBM Plex Mono',monospace", size: 11 },
-          callbacks: { label: (c) => chico ? ('USD ' + Number(c.parsed.y).toFixed(2)) : fUSD(c.parsed.y) },
+          callbacks: {
+            label: (c) => {
+              if (c.datasetIndex === 1) {
+                const arr = comprasEn[c.label] || [];
+                return '● Compra: ' + arr.map((l) => fNum(l.cantidad) + ' u. @ ' + (Number(l.precio) > 0 ? '$' + fNum(l.precio) : 'cierre')).join(' · ');
+              }
+              return chico ? ('USD ' + Number(c.parsed.y).toFixed(2)) : fUSD(c.parsed.y);
+            },
+          },
         },
       },
       scales: {
