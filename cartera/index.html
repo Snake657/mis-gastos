@@ -694,26 +694,43 @@ function renderHoy(c) {
       filas.push({ t: g.ticker, v, vUsd, dif, val });
     }
   } else {
-    // Vista histórica: variación contra el cierre anterior de cada activo.
+    // Vista histórica. Para los CEDEARs la variación del día se toma de la
+    // ACCIÓN en EE.UU. (en dólares): es la que refleja la baja o subida real
+    // de la acción, no depende del tipo de cambio y también sirve para los
+    // que no tienen serie local (NU). Las acciones locales usan su cierre en
+    // pesos contra el BNA del día.
     const prevBna = fechaPreviaEnSerie(cclSerie, vista);
     if (prevBna) bnaVar = (cclEn(vista) / cclEn(prevBna) - 1) * 100;
     for (const g of c.grupos) {
-      const h = historicos[g.ticker];
-      if (!h) continue;
-      let fEf = null;
-      for (const k of Object.keys(h)) if (k <= vista && (!fEf || k > fEf)) fEf = k;
-      if (!fEf) continue;
-      const fPrev = fechaPreviaEnSerie(h, fEf);
-      if (!fPrev) continue;
-      const p0 = Number(h[fPrev]), p1 = Number(h[fEf]);
-      if (!(p0 > 0) || !(p1 > 0)) continue;
-      const v = (p1 / p0 - 1) * 100;
       const val = g.valorUSD;
       if (!(val > 0)) continue;
-      const vUsd = ((1 + v / 100) / (1 + bnaVar / 100) - 1) * 100;
+      let varPct = null;
+      let enDolares = false;
+      if (g.tipo === 'cedear') {
+        const s = usHist[g.ticker] || [];
+        let iEf = -1;
+        for (let i = 0; i < s.length; i++) if (s[i][0] <= vista) iEf = i;
+        if (iEf > 0) {
+          const p1 = Number(s[iEf][1]), p0 = Number(s[iEf - 1][1]);
+          if (p1 > 0 && p0 > 0) { varPct = (p1 / p0 - 1) * 100; enDolares = true; }
+        }
+      }
+      if (varPct === null) {
+        const h = historicos[g.ticker];
+        if (!h) continue;
+        let fEf = null;
+        for (const k of Object.keys(h)) if (k <= vista && (!fEf || k > fEf)) fEf = k;
+        if (!fEf) continue;
+        const fPrev = fechaPreviaEnSerie(h, fEf);
+        if (!fPrev) continue;
+        const p0 = Number(h[fPrev]), p1 = Number(h[fEf]);
+        if (!(p0 > 0) || !(p1 > 0)) continue;
+        varPct = (p1 / p0 - 1) * 100;
+      }
+      const vUsd = enDolares ? varPct : ((1 + varPct / 100) / (1 + bnaVar / 100) - 1) * 100;
       const dif = val - val / (1 + vUsd / 100);
       deltaUSD += dif;
-      filas.push({ t: g.ticker, v, vUsd, dif, val });
+      filas.push({ t: g.ticker, v: varPct, vUsd, dif, val, enDolares });
     }
   }
 
@@ -750,7 +767,7 @@ function renderHoy(c) {
         const flecha = f.vUsd >= 0 ? '▲' : '▼';
         return '<div class="hoy-fila">' +
           '<span class="t">' + flecha + '  ' + f.t + '</span>' +
-          '<span class="ars">' + (f.v >= 0 ? '+' : '') + f.v.toFixed(1).replace('.', ',') + '% ARS</span>' +
+          '<span class="ars">' + (f.enDolares ? 'US' : ((f.v >= 0 ? '+' : '') + f.v.toFixed(1).replace('.', ',') + '% ARS')) + '</span>' +
           '<span class="pct" style="color:' + c2 + '">' + (f.vUsd >= 0 ? '+' : '') + f.vUsd.toFixed(1).replace('.', ',') + '%</span>' +
           '<span class="usd">' + (f.dif >= 0 ? '+' : '−') + 'USD ' + Math.round(Math.abs(f.dif)).toLocaleString('es-AR') + '</span></div>';
       }).join('')
@@ -758,7 +775,9 @@ function renderHoy(c) {
 
   document.getElementById('hoy-lista').insertAdjacentHTML('beforeend',
     '<div class="hoy-p">En dólares al BNA' + (Math.abs(bnaVar) >= 0.01 ? ' (el BNA se movió ' + (bnaVar >= 0 ? '+' : '') + bnaVar.toFixed(2).replace('.', ',') + '%)' : '') + '.' +
-    (vista ? ' Variación contra el cierre hábil anterior.' : ' El CEDEAR cotiza en pesos: su % en ARS mezcla el activo con el tipo de cambio.') +
+    (vista
+      ? ' Para los CEDEARs la variación es la de la acción en EE.UU. (en dólares, marca US); para las acciones locales, el cierre en pesos contra el BNA.'
+      : ' El CEDEAR cotiza en pesos: su % en ARS mezcla el activo con el tipo de cambio.') +
     ' El efectivo y los FCI no se mueven.</div>');
 }
 
@@ -962,7 +981,7 @@ function render() {
   document.getElementById('k-res').textContent = (dif >= 0 ? '+' : '') + fUSD(dif);
   document.getElementById('k-res').className = 'v ' + (dif > 0 ? 'pos' : dif < 0 ? 'neg' : '');
   const ventasVista = (estado.ventas || []).filter((x) => !vista || x.fecha <= vista);
-  document.getElementById('k-res-s').textContent = (pct >= 0 ? '+' : '') + pct.toFixed(1) + '%' +
+  document.getElementById('k-res-s').textContent = (pct >= 0 ? '+' : '') + pct.toFixed(1) + '% acumulado' +
     (ventasVista.length
       ? ' · realizado ' + (() => { const r = ventasVista.reduce((s, x) => s + (Number(x.resultadoUSD) || 0), 0); return (r >= 0 ? '+' : '−') + fUSD(Math.abs(r)); })()
       : '');
