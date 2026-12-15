@@ -401,7 +401,8 @@ let mercado = null;
 const fUSD = (n) => 'USD ' + Math.round(n).toLocaleString('es-AR');
 const fARS = (n) => '$' + Math.round(n).toLocaleString('es-AR');
 const fNum = (n) => Number(n).toLocaleString('es-AR', { maximumFractionDigits: 2 });
-const hoy = () => new Date().toISOString().slice(0, 10);
+const isoDia = (d) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+const hoy = () => isoDia(new Date());   // fecha local, no UTC (a la noche cambiaba de día)
 
 function guardarLocal() {
   try { localStorage.setItem(KEY + (usuario ? '-' + usuario.uid : ''), JSON.stringify(estado)); } catch (e) {}
@@ -1030,7 +1031,7 @@ async function renderEvolucion() {
 
   const primera = estado.lotes.map((l) => l.fecha).sort()[0];
   const lim = inicioRango();
-  const limIso = lim ? lim.toISOString().slice(0, 10) : null;
+  const limIso = lim ? isoDia(lim) : null;
   const desde = limIso && limIso > primera ? limIso : primera;
 
   let fechas, valores;
@@ -1171,7 +1172,13 @@ async function renderEvolucion() {
             label: (c) => {
               if (c.datasetIndex >= 1) {
                 const arr = (comprasEn[c.label] || []).filter((l) => l.ticker === c.dataset.label);
-                return '● ' + c.dataset.label + ': ' + arr.map((l) => fNum(l.cantidad) + ' u. @ ' + (Number(l.precio) > 0 ? '$' + fNum(l.precio) : 'cierre')).join(' · ');
+                return '● ' + c.dataset.label + ': ' + arr.map((l) => {
+                  const tc = cclEn(l.fecha) || ccl || 1;
+                  const precioARS = Number(l.precio) > 0 ? Number(l.precio) : cierreTicker(l.ticker, l.tipo, l.fecha);
+                  const pagadoUSD = (Number(l.cantidad) * precioARS) / tc;
+                  return fNum(l.cantidad) + ' u. · pagaste ' + fUSD(pagadoUSD) +
+                    ' (' + (Number(l.precio) > 0 ? '$' + fNum(l.precio) : 'cierre') + ' c/u)';
+                }).join(' · ');
               }
               return chico ? ('USD ' + Number(c.parsed.y).toFixed(2)) : fUSD(c.parsed.y);
             },
@@ -1189,7 +1196,7 @@ async function renderEvolucion() {
   if (leyenda) {
     if (datasetsCompra.length) {
       leyenda.innerHTML = datasetsCompra.map((d) => '<span><i style="background:' + d.pointBackgroundColor + '"></i>' + d.label + '</span>').join('') +
-        '<span style="color:var(--text3)">· puntos = tus compras</span>';
+        '<span style="color:var(--text3)">· puntos = tus compras (en USD)</span>';
       leyenda.style.display = 'flex';
     } else {
       leyenda.innerHTML = '';
