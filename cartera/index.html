@@ -47,7 +47,8 @@ nav{display:flex;align-items:center;justify-content:space-between;padding:14px 1
 .hero .lbl{font-family:'IBM Plex Mono',monospace;font-size:.58rem;letter-spacing:.12em;text-transform:uppercase;color:var(--teal);margin-bottom:4px}
 .hero .big{font-family:'IBM Plex Mono',monospace;font-size:clamp(1.45rem,4.5vw,1.85rem);font-weight:700;letter-spacing:-.03em;line-height:1.05}
 .hero .ars{font-family:'IBM Plex Mono',monospace;font-size:.8rem;color:var(--text2);margin-top:5px}
-.hero .var{display:inline-flex;align-items:center;gap:6px;margin-top:8px;font-family:'IBM Plex Mono',monospace;font-size:.72rem;font-weight:600;padding:2px 8px;border-radius:6px}
+.hero .var{display:inline-flex;align-items:center;gap:6px;margin-top:8px;font-family:'IBM Plex Mono',monospace;font-size:.72rem;font-weight:600;padding:2px 8px;border-radius:6px;cursor:pointer}
+.hero .var:hover{filter:brightness(1.2)}
 .hero-res{display:flex;flex-direction:column;gap:3px;min-width:180px;font-family:'IBM Plex Mono',monospace;font-size:.64rem;color:var(--text3)}
 .hero-res .hr{display:flex;justify-content:space-between;gap:14px;white-space:nowrap}
 .hero-res .hr b{color:var(--text2);font-weight:600}
@@ -232,7 +233,7 @@ footer{text-align:center;padding:26px 16px 0;font-family:'IBM Plex Mono',monospa
       <div class="lbl">Valor total</div>
       <div class="big" id="total-usd">—</div>
       <div class="ars" id="total-ars">—</div>
-      <div class="var neu" id="var">—</div>
+      <div class="var neu" id="var" onclick="explicarHoy()" title="¿A qué corresponde?">—</div>
     </div>
     <div class="hero-res" id="hero-res"></div>
   </div>
@@ -446,8 +447,18 @@ footer{text-align:center;padding:26px 16px 0;font-family:'IBM Plex Mono',monospa
       <p style="margin-bottom:10px"><b style="color:var(--text)">Resultado</b>: la diferencia entre el valor de hoy y lo invertido, en dólares.</p>
       <p style="margin-bottom:10px"><b style="color:var(--text)">Evolución</b>: cuánto valía tu cartera cada rueda, sumando cada lote desde su fecha.</p>
       <p><b style="color:var(--text)">FCI</b>: se toma el valor que cargás a mano, así que actualizalo cuando quieras.</p>
+      <p style="margin-top:10px"><b style="color:var(--text)">Movimiento del día</b>: tocá el número rojo/verde debajo del total y te dice de dónde sale (el cierre anterior, el BNA y cada activo).</p>
     </div>
     <button class="btn-save" style="margin-top:16px" onclick="cerrar('ov-ayuda')">Entendido</button>
+  </div>
+</div>
+
+<!-- modal: de dónde sale el movimiento del día -->
+<div class="ov" id="ov-hoy">
+  <div class="sheet">
+    <div class="sheet-h"><div class="sheet-t" id="ovh-t">Movimiento del día</div><button class="btn-icon" onclick="cerrar('ov-hoy')">✕</button></div>
+    <div id="ovh-c" style="font-size:.82rem;color:var(--text2);line-height:1.65"></div>
+    <button class="btn-save" style="margin-top:16px" onclick="cerrar('ov-hoy')">Entendido</button>
   </div>
 </div>
 
@@ -472,6 +483,7 @@ let usuario = null;
 let _nubeOk = false;   // la nube se leyó/guardó bien: recién ahí se manda la copia al worker
 let guardando = false;
 let mercado = null;
+let _hoyExpl = null;   // datos del movimiento del día para el pop-up explicativo
 
 // ── utilidades ────────────────────────────────────────────────────────────
 const fUSD = (n) => 'USD ' + Math.round(n).toLocaleString('es-AR');
@@ -716,16 +728,27 @@ function renderHoy(c) {
       const q = infoDe(g.ticker, g.tipo);
       const v = q && Number.isFinite(Number(q.v)) ? Number(q.v) : null;
       const val = g.valorUSD;
-      if (v === null || !(val > 0)) continue;
-      const vUsd = ((1 + v / 100) / (1 + bnaVar / 100) - 1) * 100;
+      if (!(val > 0)) continue;
+      // Variación en pesos del día: precio actual contra el cierre anterior
+      // (el mismo cierre con el que se valúa el total en la vista pasada, así
+      // los montos suman exactamente la diferencia del total). Si no hay
+      // cierre local (NU), se usa la variación que trae la cotización.
+      const pNow = precioDe(g.ticker, g.tipo);
+      const h = historicos[g.ticker];
+      const fPrev = h ? fechaPreviaEnSerie(h, hoy()) : null;
+      const pPrev = fPrev ? Number(h[fPrev]) : 0;
+      let varArs = v;
+      if (pNow > 0 && pPrev > 0) varArs = (pNow / pPrev - 1) * 100;
+      if (varArs === null || !Number.isFinite(varArs)) continue;
+      const vUsd = ((1 + varArs / 100) / (1 + bnaVar / 100) - 1) * 100;
       const dif = val - val / (1 + vUsd / 100);
       deltaUSD += dif;
       // El % que se muestra es el de la ACCIÓN: la de EE.UU. para los CEDEARs
       // (si EE.UU. ya operó hoy) y el precio local para las acciones. El monto
       // en USD sigue siendo lo que movió la tenencia.
-      let pctAccion = v;
+      let pctAccion = varArs;
       if (g.tipo === 'cedear') pctAccion = usPctDiaHoy(g.ticker);
-      filas.push({ t: g.ticker, v, vUsd, pctAccion, dif, val });
+      filas.push({ t: g.ticker, tipo: g.tipo, v: varArs, vUsd, pctAccion, dif, val });
     }
   } else {
     // Método histórico para la fecha mostrada (la vista elegida o la última
@@ -760,7 +783,7 @@ function renderHoy(c) {
       const vUsd = enDolares ? varPct : ((1 + varPct / 100) / (1 + bnaVar / 100) - 1) * 100;
       const dif = val - val / (1 + vUsd / 100);
       deltaUSD += dif;
-      filas.push({ t: g.ticker, v: varPct, vUsd, pctAccion: varPct, dif, val, enDolares });
+      filas.push({ t: g.ticker, tipo: g.tipo, v: varPct, vUsd, pctAccion: varPct, dif, val, enDolares });
     }
   }
 
@@ -769,6 +792,24 @@ function renderHoy(c) {
   const abierto = !!(mercado && mercado.abierto) && sesionEsHoy;
   const hora = new Date().toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' });
   const ap = (mercado && mercado.apertura) ? String(mercado.apertura).slice(0, 5) : '10:30';
+
+  // Datos del movimiento para el pop-up explicativo (click en el número rojo).
+  let fechaPrev = null;
+  for (const t of Object.keys(historicos)) {
+    for (const k of Object.keys(historicos[t])) if (k < fMostrar && (!fechaPrev || k > fechaPrev)) fechaPrev = k;
+  }
+  _hoyExpl = {
+    titulo: vista
+      ? 'Movimiento del ' + fmtFechaCorta(vista)
+      : sesionEsHoy
+        ? (abierto ? 'Movimiento de hoy' : 'Cierre de hoy')
+        : 'Última rueda · ' + fmtFechaCorta(fSes),
+    fecha: fMostrar,
+    fechaPrev,
+    sesionEsHoy, abierto, usaVivo,
+    deltaUSD, pct, bnaVar, ap, hora,
+    filas: filas.slice().sort((a, b) => Math.abs(b.dif) - Math.abs(a.dif)),
+  };
 
   document.getElementById('hoy-t').textContent = vista
     ? 'Movimiento del ' + fmtFechaCorta(vista)
@@ -1646,6 +1687,49 @@ function moverFechaVista(delta) {
 function abrir(id) { document.getElementById(id).classList.add('show'); }
 function cerrar(id) { document.getElementById(id).classList.remove('show'); }
 function abrirAyuda() { abrir('ov-ayuda'); }
+
+// Pop-up del movimiento del día: click en el número rojo/verde del hero.
+function explicarHoy() {
+  const e = _hoyExpl;
+  if (!e) return;
+  const c = document.getElementById('ovh-c');
+  document.getElementById('ovh-t').textContent = e.titulo;
+  const filas = e.filas || [];
+  const hayCedears = filas.some((f) => f.tipo === 'cedear');
+  const algunUs = filas.some((f) => f.tipo === 'cedear' && f.pctAccion != null);
+  const l = [];
+  l.push('<p><b style="color:var(--text)">' + (e.deltaUSD > 0 ? '▲ +' : e.deltaUSD < 0 ? '▼ ' : '') + 'USD ' +
+    Math.round(Math.abs(e.deltaUSD)).toLocaleString('es-AR') + ' (' + (e.pct >= 0 ? '+' : '') + e.pct.toFixed(2).replace('.', ',') + '%)</b></p>');
+  l.push('<p style="margin-top:6px">Es lo que cambió el valor de tus activos desde el cierre anterior' +
+    (e.fechaPrev ? ' (' + fmtFechaCorta(e.fechaPrev) + ')' : '') + ', en dólares al BNA' +
+    (Math.abs(e.bnaVar) >= 0.01
+      ? ' (el BNA se movió ' + (e.bnaVar >= 0 ? '+' : '') + e.bnaVar.toFixed(2).replace('.', ',') + '%)'
+      : ', que no se movió') + '.</p>');
+  if (e.sesionEsHoy && e.abierto) {
+    l.push('<p style="margin-top:8px">La rueda de CEDEARs abrió a las ' + e.ap + '. ' +
+      (hayCedears && !algunUs
+        ? 'La bolsa de EE.UU. todavía no abrió (en invierno abre 11:30 de Argentina; en verano, 10:30): por eso el % de las acciones figura como —. El CEDEAR ya cotiza en pesos y ese movimiento, pasado a dólares por el BNA, es el USD.'
+        : 'El % es la variación de la acción en EE.UU. (o del precio local en acciones) y el USD es lo que movió tu tenencia.') + '</p>');
+  } else if (e.sesionEsHoy) {
+    l.push('<p style="margin-top:8px">La rueda ya cerró (18:00). Es el cierre de hoy contra el cierre anterior.</p>');
+  } else {
+    l.push('<p style="margin-top:8px">El mercado todavía no abrió (abre ' + e.ap + '). Es el cierre de la última rueda.</p>');
+  }
+  if (filas.length) {
+    l.push('<p style="margin-top:10px;color:var(--text)"><b>Por activo</b></p>');
+    for (const f of filas) {
+      l.push('<p style="margin-top:3px">' + (f.dif >= 0 ? '+' : '−') + 'USD ' + Math.round(Math.abs(f.dif)).toLocaleString('es-AR') +
+        ' · <b style="color:var(--text)">' + f.t + '</b> ' +
+        (f.pctAccion == null
+          ? '— (la acción en EE.UU. todavía no operó; el CEDEAR en pesos movió ' + (f.v >= 0 ? '+' : '') + Number(f.v).toFixed(2).replace('.', ',') + '%)'
+          : ((f.pctAccion >= 0 ? '+' : '') + f.pctAccion.toFixed(2).replace('.', ',') + '% ' + (f.tipo === 'cedear' ? 'en EE.UU.' : 'en pesos'))) +
+        '</p>');
+    }
+  }
+  l.push('<p style="margin-top:10px;color:var(--text3)">El efectivo y los FCI no se mueven (salvo por el BNA).</p>');
+  c.innerHTML = l.join('');
+  abrir('ov-hoy');
+}
 
 function cambiarTipo() {
   const t = document.getElementById('l-tipo').value;
