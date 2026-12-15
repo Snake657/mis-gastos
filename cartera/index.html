@@ -115,7 +115,7 @@ tr.lote td{padding:0 6px 8px;border-top:none}
 .fecha-res{font-size:.78rem;color:var(--text3);line-height:1.6}
 .fecha-total{font-family:'IBM Plex Mono',monospace;font-size:1.5rem;font-weight:700;color:var(--text);letter-spacing:-.02em}
 .fecha-fila{display:flex;justify-content:space-between;gap:10px;padding:6px 0;border-top:1px solid var(--border);font-family:'IBM Plex Mono',monospace;font-size:.7rem;color:var(--text2)}
-.hoy-var{font-family:'IBM Plex Mono',monospace;font-size:1.45rem;font-weight:700;letter-spacing:-.02em;margin-top:4px}
+.hoy-var{font-family:'IBM Plex Mono',monospace;font-size:1.45rem;font-weight:700;letter-spacing:-.02em;margin-top:4px;display:none}
 .hoy-var small{font-size:.72rem;font-weight:500;opacity:.75;margin-left:8px}
 .hoy-lista{display:flex;flex-direction:column;gap:2px;margin-top:10px}
 .hoy-fila{display:flex;align-items:center;gap:10px;padding:7px 0;border-top:1px solid var(--border);font-family:'IBM Plex Mono',monospace;font-size:.7rem;color:var(--text2)}
@@ -206,6 +206,7 @@ footer{text-align:center;padding:26px 16px 0;font-family:'IBM Plex Mono',monospa
     <div class="kpi"><div class="l">Dólar BNA</div><div class="v" id="k-ccl">—</div><div class="s" id="k-ccl-s">—</div></div>
   </div>
 
+  <!-- Orden pensado para uso diario: qué tengo, dónde está la plata, cómo evoluciona. -->
   <div class="sec" id="sec-hoy" style="display:none">
     <div class="sec-h">
       <div class="sec-t" id="hoy-t">Movimiento de hoy</div>
@@ -217,9 +218,24 @@ footer{text-align:center;padding:26px 16px 0;font-family:'IBM Plex Mono',monospa
 
   <button class="btn-add" onclick="abrirLote()">＋ Agregar activo</button>
 
-  <div class="sec" id="sec-comp" style="display:none">
-    <div class="sec-h"><div class="sec-t">Composición</div><div class="sec-a" id="comp-total"></div></div>
-    <div class="comp" id="comp"></div>
+  <div class="sec" id="sec-act" style="display:none">
+    <div class="sec-h"><div class="sec-t">Activos</div><button class="sec-a" onclick="abrirLote()">+ Agregar</button></div>
+    <table class="tab" id="tabla">
+      <thead><tr><th>Activo</th><th class="col-cant">Cant.</th><th title="Última operación en BYMA (data912). Puede diferir del bid/ask que muestra tu broker.">Precio *</th><th>Valor USD</th><th>Resultado</th><th class="col-tir">TIR anual</th><th></th></tr></thead>
+      <tbody></tbody>
+    </table>
+    <div class="int-nota" style="margin-top:8px;color:var(--text3)">* Última operación en BYMA (data912). Puede diferir del bid/ask o del cierre que muestra tu broker.</div>
+  </div>
+
+  <div class="sec" id="sec-cash">
+    <div class="sec-h"><div class="sec-t">Efectivo</div><div class="sec-a" id="cash-total" style="cursor:default"></div></div>
+    <div id="cash-lista"></div>
+    <button class="sec-a" style="margin-top:10px" onclick="abrirCuenta()">＋ Agregar cuenta</button>
+  </div>
+
+  <div class="sec" id="sec-fci" style="display:none">
+    <div class="sec-h"><div class="sec-t">FCI</div><button class="sec-a" onclick="abrirFci()">+ Agregar</button></div>
+    <div id="fci-lista"></div>
   </div>
 
   <div class="sec" id="sec-evo" style="display:none">
@@ -258,32 +274,15 @@ footer{text-align:center;padding:26px 16px 0;font-family:'IBM Plex Mono',monospa
     <div id="fecha-res" class="fecha-res">Elegí una fecha para ver cuánto valía tu cartera ese día, con las cotizaciones de esa jornada.</div>
   </div>
 
-  <div class="sec" id="sec-act" style="display:none">
-    <div class="sec-h"><div class="sec-t">Activos</div><button class="sec-a" onclick="abrirLote()">+ Agregar</button></div>
-    <table class="tab" id="tabla">
-      <thead><tr><th>Activo</th><th class="col-cant">Cant.</th><th title="Última operación en BYMA (data912). Puede diferir del bid/ask que muestra tu broker.">Precio *</th><th>Valor USD</th><th>Resultado</th><th class="col-tir">TIR anual</th><th></th></tr></thead>
-      <tbody></tbody>
-    </table>
-    <div class="int-nota" style="margin-top:8px;color:var(--text3)">* Última operación en BYMA (data912). Puede diferir del bid/ask o del cierre que muestra tu broker.</div>
-  </div>
-
-  <div class="sec" id="sec-cash">
-    <div class="sec-h"><div class="sec-t">Efectivo</div><div class="sec-a" id="cash-total" style="cursor:default"></div></div>
-    <div id="cash-lista"></div>
-    <button class="sec-a" style="margin-top:10px" onclick="abrirCuenta()">＋ Agregar cuenta</button>
-  </div>
-
-  <div class="sec" id="sec-fci" style="display:none">
-    <div class="sec-h"><div class="sec-t">FCI</div><button class="sec-a" onclick="abrirFci()">+ Agregar</button></div>
-    <div id="fci-lista"></div>
+  <div class="sec" id="sec-comp" style="display:none">
+    <div class="sec-h"><div class="sec-t">Composición</div><div class="sec-a" id="comp-total"></div></div>
+    <div class="comp" id="comp"></div>
   </div>
 
   <div class="sec" id="sec-ventas" style="display:none">
     <div class="sec-h"><div class="sec-t">Ventas realizadas</div><div class="sec-a" id="ventas-tot" style="cursor:default"></div></div>
     <div id="ventas-lista"></div>
   </div>
-
-  <button class="btn-add" style="margin-top:8px" onclick="abrirLote()">＋ Agregar activo</button>
 
   <div class="msg" id="vacio">Todavía no cargaste nada.<br/>Empezá agregando un CEDEAR, una acción o tus dólares.</div>
 
@@ -620,9 +619,14 @@ function renderHoy(c) {
   const el = document.getElementById('hoy-var');
   const col = deltaUSD > 0 ? 'var(--green)' : deltaUSD < 0 ? 'var(--red)' : 'var(--text2)';
   el.style.color = col;
-  el.innerHTML = (deltaUSD > 0 ? '▲ +' : deltaUSD < 0 ? '▼ ' : '') + fUSD(deltaUSD) +
+  const varHoy = (deltaUSD > 0 ? '▲ +' : deltaUSD < 0 ? '▼ ' : '') + fUSD(deltaUSD) +
     '<small>' + (pct >= 0 ? '+' : '') + pct.toFixed(2).replace('.', ',') + '% ' +
     (abierto ? 'hoy' : 'vs. cierre anterior') + '</small>';
+  el.innerHTML = varHoy;
+  // El hero muestra el movimiento del día (el resultado total ya está en los KPIs).
+  const heroVar = document.getElementById('var');
+  heroVar.className = 'var ' + (deltaUSD > 0 ? 'pos' : deltaUSD < 0 ? 'neg' : 'neu');
+  heroVar.innerHTML = varHoy;
 
   const orden = filas.slice().sort((a, b) => Math.abs(b.dif) - Math.abs(a.dif)).slice(0, 6);
   document.getElementById('hoy-lista').innerHTML = orden.length
