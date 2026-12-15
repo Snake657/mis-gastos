@@ -231,7 +231,7 @@ footer{text-align:center;padding:26px 16px 0;font-family:'IBM Plex Mono',monospa
   <div class="sec" id="sec-act" style="display:none">
     <div class="sec-h"><div class="sec-t">Activos</div><button class="sec-a" onclick="abrirLote()">+ Agregar</button></div>
     <table class="tab" id="tabla">
-      <thead><tr><th>Activo</th><th class="col-cant">Cant.</th><th title="Última operación en BYMA (data912). Puede diferir del bid/ask que muestra tu broker.">Precio *</th><th>Valor USD</th><th>Resultado</th><th class="col-tir">TIR anual</th><th title="Precio al que venderías. Por defecto, el máximo de las últimas 52 semanas.">Objetivo</th><th></th></tr></thead>
+      <thead><tr><th>Activo</th><th class="col-cant">Cant.</th><th title="Última operación en BYMA (data912). Puede diferir del bid/ask que muestra tu broker.">Precio *</th><th>Valor USD</th><th>Resultado</th><th class="col-tir">TIR anual</th><th title="Precio al que venderías. En CEDEARs va en USD sobre la acción de EE.UU.; por defecto, su máximo de 52 semanas.">Objetivo</th><th></th></tr></thead>
       <tbody></tbody>
     </table>
     <div class="int-nota" style="margin-top:8px;color:var(--text3)">* Última operación en BYMA (data912). Puede diferir del bid/ask o del cierre que muestra tu broker.</div>
@@ -881,13 +881,14 @@ function render() {
         <td>${fUSD(g.valorUSD)}</td>
         <td style="color:${col}">${res >= 0 ? '+' : ''}${Math.round(res).toLocaleString('es-AR')}<span class="rend">${rend == null ? '' : ' · ' + pctTexto(rend)}</span></td>
         <td class="col-tir">${fmtPct(tir)}</td>
-        <td class="col-obj" onclick="event.stopPropagation();abrirObjetivo('${g.ticker}')" title="Tocá para editar el precio objetivo">
+        <td class="col-obj" onclick="event.stopPropagation();abrirObjetivo('${g.ticker}','${g.tipo}')" title="Tocá para editar el precio objetivo">
           ${(() => {
-            const obj = objetivoDe(g.ticker);
-            const pr = precioDe(g.ticker, g.tipo);
-            if (!(obj > 0) || !(pr > 0)) return '<span class="obj-d">—</span>';
-            const d = (obj / pr - 1) * 100;
-            return '<span class="obj-p">$' + fNum(obj) + '</span><span class="obj-d" style="color:' + colorDistancia(d) + '">' +
+            const obj = objetivoDe(g.ticker, g.tipo);
+            const usd = obj && obj.m === 'usd';
+            const pr = usd ? precioUS(g.ticker) : precioDe(g.ticker, g.tipo);
+            if (!obj || !(obj.v > 0) || !(pr > 0)) return '<span class="obj-d">—</span>';
+            const d = (obj.v / pr - 1) * 100;
+            return '<span class="obj-p">' + (usd ? 'USD ' + fNum(obj.v) : '$' + fNum(obj.v)) + '</span><span class="obj-d" style="color:' + colorDistancia(d) + '">' +
               (d >= 0 ? '+' : '') + d.toFixed(1).replace('.', ',') + '%</span>';
           })()}
         </td>
@@ -1714,7 +1715,7 @@ function renderVentas() {
 }
 
 // ── precio objetivo ──────────────────────────────────────────────────────
-// Máximo de las últimas 52 semanas (serie en ARS del CEDEAR/acción).
+// Máximo de las últimas 52 semanas en la serie en ARS (acciones locales).
 function max52(ticker) {
   const h = historicos[ticker];
   if (!h) return null;
@@ -1728,10 +1729,42 @@ function max52(ticker) {
   return max > 0 ? max : null;
 }
 
-function objetivoDe(ticker) {
+// Máximo de las últimas 52 semanas de la ACCIÓN en EE.UU. (en dólares).
+// Para CEDEARs el objetivo va acá: así no se mezcla con la devaluación.
+function max52US(ticker) {
+  const s = usHist[ticker];
+  if (!s || !s.length) return null;
+  const desde = new Date(Date.now() - 365 * 86400000).toISOString().slice(0, 10);
+  let max = 0;
+  for (const x of s) {
+    if (x[0] < desde) continue;
+    const v = Number(x[1]);
+    if (v > max) max = v;
+  }
+  return max > 0 ? max : null;
+}
+
+// Último precio de la acción en EE.UU. (USD).
+function precioUS(ticker) {
+  const s = usHist[ticker];
+  if (!s || !s.length) return null;
+  const v = Number(s[s.length - 1][1]);
+  return v > 0 ? v : null;
+}
+
+// Objetivo: en CEDEARs va en dólares sobre la acción de EE.UU.; en acciones
+// locales, en pesos. Devuelve { v, m, propio } o null.
+function objetivoDe(ticker, tipo) {
   const o = (estado.objetivos || {})[ticker];
-  if (Number(o) > 0) return Number(o);
-  return max52(ticker);
+  if (o && typeof o === 'object' && Number(o.v) > 0) {
+    return { v: Number(o.v), m: o.m === 'usd' ? 'usd' : 'ars', propio: true };
+  }
+  if (tipo === 'cedear') {
+    const max = max52US(ticker);
+    return max > 0 ? { v: max, m: 'usd', propio: false } : null;
+  }
+  const max = max52(ticker);
+  return max > 0 ? { v: max, m: 'ars', propio: false } : null;
 }
 
 // Verde si está cerca del objetivo, rojo si está lejos.
@@ -1742,23 +1775,33 @@ function colorDistancia(pct) {
 }
 
 let _objTicker = null;
-function abrirObjetivo(ticker) {
+let _objTipo = 'cedear';
+function abrirObjetivo(ticker, tipo) {
   _objTicker = ticker;
-  const actual = objetivoDe(ticker);
-  const max = max52(ticker);
-  const propio = Number((estado.objetivos || {})[ticker]) > 0;
-  document.getElementById('o-tit').textContent = 'Precio objetivo · ' + ticker;
-  document.getElementById('o-precio').value = actual || '';
+  if (!tipo) {
+    const l = (estado.lotes || []).find((x) => x.ticker === ticker);
+    tipo = l ? l.tipo : 'cedear';
+  }
+  _objTipo = tipo;
+  const esUSD = tipo === 'cedear';
+  const actual = objetivoDe(ticker, tipo);
+  const max = esUSD ? max52US(ticker) : max52(ticker);
+  const propio = !!(actual && actual.propio);
+  document.getElementById('o-tit').textContent = 'Precio objetivo · ' + ticker + (esUSD ? ' · acción en EE.UU.' : '');
+  document.getElementById('o-precio').value = actual ? actual.v : '';
   document.getElementById('o-nota').innerHTML =
-    (max ? 'Máximo de las últimas 52 semanas: $' + fNum(max) + '.' : 'Sin cotizaciones de las últimas 52 semanas: poné el precio a mano.') +
+    (max
+      ? 'Máximo de las últimas 52 semanas ' + (esUSD ? 'de la acción en EE.UU.: USD ' : ': $') + fNum(max) + '.'
+      : 'Sin cotizaciones de las últimas 52 semanas: poné el precio a mano.') +
     (propio ? ' <a href="#" onclick="usarMax52();return false;" style="color:var(--teal)">volver al máximo de 52 semanas</a>' : '') +
+    (esUSD ? '<br>Se compara contra el precio de la acción en dólares (no contra el CEDEAR en pesos).' : '') +
     '<br>Sólo se guarda tu objetivo (no modifica el precio de compra).';
   abrir('ov-objetivo');
 }
 
 function usarMax52() {
   if (!_objTicker) return;
-  const max = max52(_objTicker);
+  const max = _objTipo === 'cedear' ? max52US(_objTicker) : max52(_objTicker);
   if (!(max > 0)) return;
   delete estado.objetivos[_objTicker];
   _objTicker = null;
@@ -1772,7 +1815,7 @@ function guardarObjetivo() {
   const v = parseFloat(document.getElementById('o-precio').value) || 0;
   if (!(v > 0)) { alert('Poné un precio mayor a cero.'); return; }
   if (!estado.objetivos || typeof estado.objetivos !== 'object') estado.objetivos = {};
-  estado.objetivos[_objTicker] = v;
+  estado.objetivos[_objTicker] = { v, m: _objTipo === 'cedear' ? 'usd' : 'ars' };
   _objTicker = null;
   cerrar('ov-objetivo');
   guardarLocal();
@@ -1840,6 +1883,9 @@ async function refrescar() {
       await cargarCclSerie();
       const tickers = [...new Set(estado.lotes.map((l) => l.ticker))];
       await Promise.all(tickers.map((t) => cargarHistorico(t, estado.lotes.find((l) => l.ticker === t).tipo)));
+      // El objetivo de los CEDEARs va en USD sobre la acción en EE.UU.
+      const cedears = tickers.filter((t) => (estado.lotes.find((l) => l.ticker === t) || {}).tipo === 'cedear');
+      await Promise.all(cedears.map((t) => cargarUsHistorico(t)));
     }
     render();
     registrarSnapshot(calcular());
