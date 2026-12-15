@@ -43,11 +43,15 @@ nav{display:flex;align-items:center;justify-content:space-between;padding:14px 1
 .head p{color:var(--text3);font-size:.82rem;margin-top:4px}
 
 /* tarjeta principal */
-.hero{background:linear-gradient(135deg,rgba(45,212,191,.10),rgba(34,211,238,.04));border:1px solid rgba(45,212,191,.30);border-radius:18px;padding:20px;margin-top:16px}
-.hero .lbl{font-family:'IBM Plex Mono',monospace;font-size:.62rem;letter-spacing:.12em;text-transform:uppercase;color:var(--teal);margin-bottom:6px}
-.hero .big{font-family:'IBM Plex Mono',monospace;font-size:clamp(1.9rem,7vw,2.6rem);font-weight:700;letter-spacing:-.03em;line-height:1.05}
-.hero .ars{font-family:'IBM Plex Mono',monospace;font-size:.9rem;color:var(--text2);margin-top:6px}
-.hero .var{display:inline-flex;align-items:center;gap:6px;margin-top:10px;font-family:'IBM Plex Mono',monospace;font-size:.78rem;font-weight:600;padding:3px 9px;border-radius:6px}
+.hero{display:flex;align-items:flex-start;justify-content:space-between;gap:20px;background:linear-gradient(135deg,rgba(45,212,191,.10),rgba(34,211,238,.04));border:1px solid rgba(45,212,191,.30);border-radius:18px;padding:16px 18px;margin-top:16px}
+.hero .lbl{font-family:'IBM Plex Mono',monospace;font-size:.58rem;letter-spacing:.12em;text-transform:uppercase;color:var(--teal);margin-bottom:4px}
+.hero .big{font-family:'IBM Plex Mono',monospace;font-size:clamp(1.45rem,4.5vw,1.85rem);font-weight:700;letter-spacing:-.03em;line-height:1.05}
+.hero .ars{font-family:'IBM Plex Mono',monospace;font-size:.8rem;color:var(--text2);margin-top:5px}
+.hero .var{display:inline-flex;align-items:center;gap:6px;margin-top:8px;font-family:'IBM Plex Mono',monospace;font-size:.72rem;font-weight:600;padding:2px 8px;border-radius:6px}
+.hero-res{display:flex;flex-direction:column;gap:3px;min-width:180px;font-family:'IBM Plex Mono',monospace;font-size:.64rem;color:var(--text3)}
+.hero-res .hr{display:flex;justify-content:space-between;gap:14px;white-space:nowrap}
+.hero-res .hr b{color:var(--text2);font-weight:600}
+@media(max-width:560px){.hero{flex-direction:column;gap:10px}.hero-res{width:100%;border-top:1px solid var(--border);padding-top:9px}}
 .pos{color:var(--green);background:rgba(74,222,128,.12)}
 .neg{color:var(--red);background:rgba(248,113,113,.12)}
 .neu{color:var(--text3);background:var(--surface2)}
@@ -194,10 +198,13 @@ footer{text-align:center;padding:26px 16px 0;font-family:'IBM Plex Mono',monospa
   <div class="banner" id="banner"></div>
 
   <div class="hero">
-    <div class="lbl">Valor total</div>
-    <div class="big" id="total-usd">—</div>
-    <div class="ars" id="total-ars">—</div>
-    <div class="var neu" id="var">—</div>
+    <div class="hero-l">
+      <div class="lbl">Valor total</div>
+      <div class="big" id="total-usd">—</div>
+      <div class="ars" id="total-ars">—</div>
+      <div class="var neu" id="var">—</div>
+    </div>
+    <div class="hero-res" id="hero-res"></div>
   </div>
 
   <div class="kpis">
@@ -763,6 +770,26 @@ function calcular() {
 }
 
 // ── render ────────────────────────────────────────────────────────────────
+// Desglose del total para el encabezado: de qué está compuesto el número.
+function renderHeroRes(c) {
+  const el = document.getElementById('hero-res');
+  if (!el) return;
+  const fila = (nombre, valor) => '<div class="hr"><span>' + nombre + '</span><b>' + valor + '</b></div>';
+  const tc = ccl || 1;
+  const suma = (arr) => arr.reduce((s, g) => s + g.valorUSD, 0);
+  const ced = c.grupos.filter((g) => g.tipo === 'cedear');
+  const acc = c.grupos.filter((g) => g.tipo === 'accion');
+  const fciUsd = c.fciUsd + c.fciArs / tc;
+  let h = '';
+  if (ced.length) h += fila('Cedears (' + ced.length + ')', fUSD(suma(ced)));
+  if (acc.length) h += fila('Acciones (' + acc.length + ')', fUSD(suma(acc)));
+  if (fciUsd > 0) h += fila('FCI', fUSD(fciUsd));
+  if (c.cashUsd > 0) h += fila('Dólares', fUSD(c.cashUsd));
+  if (c.cashArs > 0) h += fila('Pesos', fARS(c.cashArs) + ' · ' + fUSD(c.cashArs / tc));
+  el.innerHTML = h;
+  el.style.display = h ? 'flex' : 'none';
+}
+
 function render() {
   const c = calcular();
   const vacio = !estado.lotes.length && !estado.efectivo.ars && !estado.efectivo.usd && !estado.fci.length && !(estado.cuentas || []).length && !(estado.ventas || []).length;
@@ -790,6 +817,7 @@ function render() {
   renderCuentas();
   renderVentas();
   renderEvoActivos();
+  renderHeroRes(c);
   renderHoy(c);
 
   // composición (agrupada por activo)
