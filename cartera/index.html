@@ -175,6 +175,12 @@ tr.lote td{padding:0 6px 8px;border-top:none}
 .chart{height:220px;margin-top:4px}
 .evo-custom{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:8px;font-family:'IBM Plex Mono',monospace;font-size:.62rem;color:var(--text3)}
 .evo-custom input{background:var(--surface);border:1px solid var(--border);border-radius:7px;color:var(--text);font-family:inherit;font-size:.66rem;padding:4px 6px}
+.libro-fila{display:flex;align-items:center;gap:10px;padding:8px 0;border-top:1px solid var(--border);font-family:'IBM Plex Mono',monospace;font-size:.68rem;color:var(--text2)}
+.libro-fila:first-child{border-top:none}
+.libro-fila .lf{color:var(--text3);min-width:60px;white-space:nowrap}
+.libro-fila .lt{flex:1;color:var(--text);min-width:0}
+.libro-fila .lt small{display:block;color:var(--text3);font-size:.6rem;margin-top:1px;font-weight:400}
+.libro-fila .lm{white-space:nowrap;font-weight:600}
 .fecha-nav{display:flex;align-items:center;gap:6px;margin-top:12px;font-family:'IBM Plex Mono',monospace}
 .fn-arrow{background:var(--surface);border:1px solid var(--border);border-radius:8px;color:var(--text2);width:30px;height:30px;cursor:pointer;font-size:.7rem;font-family:inherit;padding:0}
 .fn-arrow:hover:not(:disabled){border-color:var(--teal);color:var(--teal)}
@@ -310,9 +316,16 @@ footer{text-align:center;padding:26px 16px 0;font-family:'IBM Plex Mono',monospa
     <div class="comp" id="comp"></div>
   </div>
 
-  <div class="sec" id="sec-ventas" style="display:none">
-    <div class="sec-h"><div class="sec-t">Ventas realizadas</div><div class="sec-a" id="ventas-tot" style="cursor:default"></div></div>
-    <div id="ventas-lista"></div>
+  <div class="sec" id="sec-libro" style="display:none">
+    <div class="sec-h"><div class="sec-t">Libro</div><div class="sec-a" id="libro-tot" style="cursor:default"></div></div>
+    <div class="evo-tabs" id="libro-filtros">
+      <button class="evo-tab active" data-f="todo">Todo</button>
+      <button class="evo-tab" data-f="compra">Compras</button>
+      <button class="evo-tab" data-f="venta">Ventas</button>
+      <button class="evo-tab" data-f="efectivo">Efectivo</button>
+      <button class="evo-tab" data-f="cuenta">Cuentas</button>
+    </div>
+    <div id="libro-lista"></div>
   </div>
 
   <div class="msg" id="vacio">Todavía no cargaste nada.<br/>Empezá agregando un CEDEAR, una acción o tus dólares.</div>
@@ -357,8 +370,10 @@ footer{text-align:center;padding:26px 16px 0;font-family:'IBM Plex Mono',monospa
     <div class="f"><label>Nombre</label><input id="c-nombre" placeholder="Banco Nación, Fiwind, Efectivo en casa…" autocomplete="off"/></div>
     <div class="f2">
       <div class="f"><label>Moneda</label><select id="c-moneda"><option value="ars">Pesos (ARS)</option><option value="usd">Dólares (USD)</option></select></div>
-      <div class="f"><label>Monto</label><input id="c-monto" type="number" min="0" step="any" placeholder="0"/></div>
+      <div class="f"><label>Monto inicial</label><input id="c-monto" type="number" min="0" step="any" placeholder="0"/></div>
     </div>
+    <div class="f"><label>Cuenta desde</label><input id="c-alta" type="date"/></div>
+    <div class="int-nota" style="margin-bottom:10px">Fecha de alta: la cuenta no aparece en la vista de fechas anteriores. Si la dejás vacía, se asume que ya existía.</div>
     <button class="btn-save" onclick="guardarCuenta()">Guardar</button>
   </div>
 </div>
@@ -448,7 +463,7 @@ const auth = firebase.auth();
 const db = firebase.firestore();
 
 // ── estado ────────────────────────────────────────────────────────────────
-let estado = { lotes: [], efectivo: { ars: 0, usd: 0 }, fci: [], cuentas: [], ventas: [], objetivos: {} };
+let estado = { lotes: [], efectivo: { ars: 0, usd: 0 }, fci: [], cuentas: [], ventas: [], objetivos: {}, eventos: [] };
 let cot = null;            // cotizaciones
 let ccl = 0;
 let historicos = {};       // ticker -> { date: close }
@@ -476,7 +491,7 @@ function cargarLocal() {
     if (raw) {
       const x = JSON.parse(raw);
       if (x && (x.lotes || x.efectivo || x.fci || x.cuentas || x.ventas)) {
-        estado = Object.assign({ lotes: [], efectivo: { ars: 0, usd: 0 }, fci: [], cuentas: [], ventas: [], objetivos: {} }, x);
+        estado = Object.assign({ lotes: [], efectivo: { ars: 0, usd: 0 }, fci: [], cuentas: [], ventas: [], objetivos: {}, eventos: [] }, x);
         normalizarCuentas();
       }
     }
@@ -571,7 +586,7 @@ async function cargarNube() {
     const d = await db.collection('usuarios').doc(usuario.uid).collection('cartera').doc('posiciones').get();
     if (d.exists) {
       const x = d.data();
-      estado = { lotes: x.lotes || [], efectivo: x.efectivo || { ars: 0, usd: 0 }, fci: x.fci || [], cuentas: Array.isArray(x.cuentas) ? x.cuentas : [], ventas: Array.isArray(x.ventas) ? x.ventas : [], objetivos: x.objetivos && typeof x.objetivos === 'object' ? x.objetivos : {} };
+      estado = { lotes: x.lotes || [], efectivo: x.efectivo || { ars: 0, usd: 0 }, fci: x.fci || [], cuentas: Array.isArray(x.cuentas) ? x.cuentas : [], ventas: Array.isArray(x.ventas) ? x.ventas : [], objetivos: x.objetivos && typeof x.objetivos === 'object' ? x.objetivos : {}, eventos: Array.isArray(x.eventos) ? x.eventos : [] };
       normalizarCuentas();
       pintarSesion('nube: ' + estado.lotes.length + ' activos');
     } else {
@@ -878,6 +893,7 @@ function calcular(fecha) {
     cashArs = Number(estado.efectivo.ars) || 0;
   } else {
     for (const c of (estado.cuentas || [])) {
+      if (!cuentaExisteEn(c, f)) continue;
       const m = saldoCuentaEn(c, f);
       if (c.moneda === 'usd') cashUsd += m; else cashArs += m;
     }
@@ -954,7 +970,7 @@ function render() {
   document.getElementById('k-ccl-s').textContent = 'oficial · ' + fechaVista();
 
   renderCuentas(vista);
-  renderVentas(vista);
+  renderLibro(vista);
   renderEvoActivos();
   renderHeroRes(c);
   renderHoy(c);
@@ -1669,6 +1685,21 @@ function saldoCuentaEn(c, fecha) {
   }
   return s;
 }
+
+// Desde cuándo existe una cuenta. Las creadas con el botón guardan fechaAlta;
+// las creadas después de existir el registro traen el timestamp en el id
+// (formato 'c' + ms). Las migradas del efectivo viejo (id terminado en a/u) se
+// asumen existentes desde siempre.
+function fechaAltaCuenta(c) {
+  if (c.fechaAlta) return String(c.fechaAlta);
+  const m = /^c(\d{13})$/.exec(String(c.id || ""));
+  if (m) return isoDia(new Date(Number(m[1])));
+  return null;
+}
+function cuentaExisteEn(c, f) {
+  const fa = fechaAltaCuenta(c);
+  return !fa || String(fa) <= String(f);
+}
 function recalcularEfectivo() {
   let ars = 0, usd = 0;
   for (const c of (estado.cuentas || [])) {
@@ -1688,6 +1719,11 @@ function abrirCuenta(i) {
   document.getElementById('c-nombre').value = c.nombre || '';
   document.getElementById('c-moneda').value = c.moneda || 'ars';
   document.getElementById('c-monto').value = c.monto != null ? c.monto : '';
+  const altaEl = document.getElementById('c-alta');
+  if (altaEl) {
+    altaEl.value = _cuentaIdx !== null ? (fechaAltaCuenta(c) || '') : hoy();
+    altaEl.max = hoy();
+  }
   document.getElementById('c-tit').textContent = _cuentaIdx !== null ? 'Editar cuenta' : 'Agregar cuenta';
   abrir('ov-cash');
 }
@@ -1697,11 +1733,13 @@ function guardarCuenta() {
   const moneda = document.getElementById('c-moneda').value === 'usd' ? 'usd' : 'ars';
   const monto = parseFloat(document.getElementById('c-monto').value) || 0;
   if (!nombre) { alert('Poné un nombre para la cuenta.'); return; }
+  const altaEl = document.getElementById('c-alta');
+  const alta = (altaEl && altaEl.value) || null;
   if (_cuentaIdx !== null) {
     const c = estado.cuentas[_cuentaIdx];
     const antes = Number(c.monto) || 0;
     const cambioMoneda = c.moneda !== moneda;
-    const nuevo = Object.assign({}, c, { nombre, moneda, monto });
+    const nuevo = Object.assign({}, c, { nombre, moneda, monto, fechaAlta: alta });
     if (cambioMoneda) {
       nuevo.movs = [];   // la historia en otra moneda no aplica
     } else {
@@ -1715,7 +1753,7 @@ function guardarCuenta() {
     }
     estado.cuentas[_cuentaIdx] = nuevo;
   } else {
-    estado.cuentas.push({ id: 'c' + Date.now(), nombre, moneda, monto, movs: [] });
+    estado.cuentas.push({ id: 'c' + Date.now(), nombre, moneda, monto, movs: [], fechaAlta: alta });
   }
   _cuentaIdx = null;
   recalcularEfectivo();
@@ -1771,7 +1809,11 @@ function guardarMovimiento() {
 }
 function borrarCuenta(i) {
   if (!esHoy()) return;   // en la vista de una fecha pasada no se edita
-  if (!confirm('¿Borrar la cuenta "' + estado.cuentas[i].nombre + '"?')) return;
+  const cuenta = estado.cuentas[i];
+  if (!cuenta) return;
+  if (!confirm('¿Borrar la cuenta "' + cuenta.nombre + '"?')) return;
+  if (!Array.isArray(estado.eventos)) estado.eventos = [];
+  estado.eventos.push({ tipo: 'cuenta_baja', fecha: hoy(), nombre: cuenta.nombre, moneda: cuenta.moneda, monto: Number(cuenta.monto) || 0 });
   estado.cuentas.splice(i, 1);
   recalcularEfectivo();
   guardarLocal(); guardarNube(); refrescar();
@@ -1779,12 +1821,13 @@ function borrarCuenta(i) {
 function renderCuentas(fecha) {
   const cont = document.getElementById('cash-lista');
   const totalEl = document.getElementById('cash-total');
-  const cs = estado.cuentas || [];
-  const esDeHoy = !fecha || fecha === hoy();
+  const f = fecha || hoy();
+  const esDeHoy = !fecha || f === hoy();
+  const vis = (estado.cuentas || []).map((c, idx) => ({ c, idx })).filter((x) => cuentaExisteEn(x.c, f));
   let tArs = 0, tUsd = 0;
-  for (const c of cs) {
-    const m = esDeHoy ? (Number(c.monto) || 0) : saldoCuentaEn(c, fecha);
-    if (c.moneda === 'usd') tUsd += m; else tArs += m;
+  for (const x of vis) {
+    const m = esDeHoy ? (Number(x.c.monto) || 0) : saldoCuentaEn(x.c, f);
+    if (x.c.moneda === 'usd') tUsd += m; else tArs += m;
   }
   if (totalEl) {
     const partes = [];
@@ -1793,19 +1836,19 @@ function renderCuentas(fecha) {
     totalEl.textContent = partes.join(' · ');
   }
   if (!cont) return;
-  if (!cs.length) {
+  if (!vis.length) {
     cont.innerHTML = '<div class="msg" style="display:block">Sin cuentas. Agregá una: banco, billetera virtual, efectivo en casa…</div>';
     return;
   }
-  cont.innerHTML = cs.map((c, i) => {
-    const m = esDeHoy ? (Number(c.monto) || 0) : saldoCuentaEn(c, fecha);
+  cont.innerHTML = vis.map(({ c, idx }) => {
+    const m = esDeHoy ? (Number(c.monto) || 0) : saldoCuentaEn(c, f);
     const monto = c.moneda === 'usd' ? 'USD ' + fNum(m) : '$' + fNum(m);
     return '<div class="cuenta">' +
       '<span class="cuenta-n">' + escTxt(c.nombre) + '</span>' +
       '<span class="cuenta-m">' + monto + '</span>' +
-      '<span class="lote-btns"><button onclick="abrirMovimiento(' + i + ')" title="Acreditar o debitar">±</button>' +
-      '<button onclick="abrirCuenta(' + i + ')">editar</button>' +
-      '<button class="del" onclick="borrarCuenta(' + i + ')">✕</button></span></div>';
+      '<span class="lote-btns"><button onclick="abrirMovimiento(' + idx + ')" title="Acreditar o debitar">±</button>' +
+      '<button onclick="abrirCuenta(' + idx + ')">editar</button>' +
+      '<button class="del" onclick="borrarCuenta(' + idx + ')">✕</button></span></div>';
   }).join('');
 }
 // ── ventas ────────────────────────────────────────────────────────────────
@@ -1912,6 +1955,7 @@ async function guardarVenta() {
   const fecha = document.getElementById('v-fecha').value || hoy();
   const ls = lotesVenta();
   if (!ls.length) return;
+  const tickVenta = (ls[0] && ls[0].l && ls[0].l.ticker) || '';
   const total = ls.reduce((s, x) => s + (Number(x.l.cantidad) || 0), 0);
   if (!(cant > 0) || !(precio > 0)) { alert('Revisá la cantidad y el precio.'); return; }
   if (cant > total + 1e-9) { alert('No podés vender más unidades de las que tenés.'); return; }
@@ -1953,8 +1997,10 @@ async function guardarVenta() {
   const ci = parseInt(document.getElementById('v-cuenta').value, 10);
   if (ci >= 0 && estado.cuentas && estado.cuentas[ci]) {
     const c = estado.cuentas[ci];
-    if (c.moneda === 'usd') c.monto = (Number(c.monto) || 0) + plan.ingresoUSD;
-    else c.monto = (Number(c.monto) || 0) + cant * precio;
+    const imp = c.moneda === 'usd' ? plan.ingresoUSD : cant * precio;
+    c.monto = (Number(c.monto) || 0) + imp;
+    if (!Array.isArray(c.movs)) c.movs = [];
+    c.movs.push({ fecha, monto: imp, nota: 'venta ' + tickVenta, origen: 'venta' });
     recalcularEfectivo();
   }
 
@@ -1966,22 +2012,105 @@ async function guardarVenta() {
   await refrescar();
 }
 
-function renderVentas(fecha) {
-  const sec = document.getElementById('sec-ventas');
-  if (!sec) return;
-  const vs = (estado.ventas || []).filter((v) => !fecha || v.fecha <= fecha);
-  if (!vs.length) { sec.style.display = 'none'; return; }
-  sec.style.display = 'block';
-  const tot = vs.reduce((s, v) => s + (Number(v.resultadoUSD) || 0), 0);
-  const totEl = document.getElementById('ventas-tot');
-  if (totEl) totEl.textContent = 'Realizado ' + (tot >= 0 ? '+' : '−') + fUSD(Math.abs(tot));
-  document.getElementById('ventas-lista').innerHTML = vs.slice().reverse().map((v) => {
+// ── libro: todos los movimientos ──────────────────────────────────────────
+let _libroFiltro = 'todo';
+
+function setLibroFiltro(f) {
+  _libroFiltro = f || 'todo';
+  document.querySelectorAll('#libro-filtros .evo-tab').forEach((b) => b.classList.toggle('active', b.dataset.f === _libroFiltro));
+  renderLibro(esHoy() ? null : fechaVista());
+}
+
+// Arma los eventos de la cartera: compras, ventas, movimientos de efectivo,
+// alta/baja de cuentas y de FCI.
+function libroEventos() {
+  const ev = [];
+  // compras: lotes actuales + porciones ya vendidas (que salen de las ventas)
+  const cmp = {};
+  const addCompra = (fecha, ticker, tipo, cantidad, precio) => {
+    if (!fecha || !ticker) return;
+    const k = fecha + '|' + ticker + '|' + (Number(precio) || 0);
+    if (!cmp[k]) cmp[k] = { fecha, ticker, tipo, cantidad: 0, precio: Number(precio) || 0 };
+    cmp[k].cantidad += Number(cantidad) || 0;
+  };
+  for (const l of (estado.lotes || [])) addCompra(l.fecha, l.ticker, l.tipo, l.cantidad, l.precio);
+  for (const v of (estado.ventas || [])) addCompra(v.fechaCompra, v.ticker, v.tipo, v.cantidad, v.precioCompra);
+  for (const c of Object.values(cmp)) {
+    ev.push({
+      fecha: c.fecha, grupo: 'compra', titulo: 'Compra ' + c.ticker,
+      detalle: fNum(c.cantidad) + ' u. ' + (c.precio > 0 ? 'a $' + fNum(c.precio) : '(precio de cierre)'),
+      monto: '', color: '',
+    });
+  }
+  // ventas
+  for (const v of (estado.ventas || [])) {
     const r = Number(v.resultadoUSD) || 0;
-    const col = r >= 0 ? 'var(--green)' : 'var(--red)';
-    return '<div class="fila"><span class="n">' + v.fecha + ' · ' + v.ticker + '</span>' +
-      '<span class="m">' + fNum(v.cantidad) + ' u. @ $' + fNum(v.precioVenta) + ' · ' +
-      '<span style="color:' + col + '">' + (r >= 0 ? '+' : '−') + 'USD ' + Math.round(Math.abs(r)).toLocaleString('es-AR') + '</span></span></div>';
-  }).join('');
+    ev.push({
+      fecha: v.fecha, grupo: 'venta', titulo: 'Venta ' + v.ticker,
+      detalle: fNum(v.cantidad) + ' u. a $' + fNum(v.precioVenta),
+      monto: (r >= 0 ? '+' : '−') + 'USD ' + Math.round(Math.abs(r)).toLocaleString('es-AR'),
+      color: r >= 0 ? 'var(--green)' : 'var(--red)',
+    });
+  }
+  // movimientos de efectivo (las acreditaciones por venta ya están en la venta)
+  for (const c of (estado.cuentas || [])) {
+    for (const m of (c.movs || [])) {
+      if (m.origen === 'venta') continue;
+      const ajuste = m.nota === 'ajuste de saldo';
+      ev.push({
+        fecha: m.fecha, grupo: 'efectivo',
+        titulo: ajuste ? 'Ajuste de saldo' : (Number(m.monto) >= 0 ? 'Acreditación' : 'Débito'),
+        detalle: c.nombre + (m.nota && !ajuste ? ' · ' + m.nota : ''),
+        monto: (Number(m.monto) >= 0 ? '+' : '−') + (c.moneda === 'usd' ? 'USD ' : '$') + fNum(Math.abs(Number(m.monto) || 0)),
+        color: Number(m.monto) >= 0 ? 'var(--green)' : 'var(--red)',
+      });
+    }
+    const fa = fechaAltaCuenta(c);
+    if (fa) {
+      let suma = 0;
+      for (const m of (c.movs || [])) suma += Number(m.monto) || 0;
+      const inicial = (Number(c.monto) || 0) - suma;
+      ev.push({
+        fecha: fa, grupo: 'cuenta', titulo: 'Cuenta creada',
+        detalle: c.nombre + ' · saldo inicial ' + (c.moneda === 'usd' ? 'USD ' + fNum(inicial) : '$' + fNum(inicial)),
+        monto: '', color: '',
+      });
+    }
+  }
+  // altas y bajas registradas (cuentas y FCI)
+  for (const x of (estado.eventos || [])) {
+    if (x.tipo === 'cuenta_baja') {
+      ev.push({ fecha: x.fecha, grupo: 'cuenta', titulo: 'Cuenta eliminada', detalle: x.nombre, monto: (x.moneda === 'usd' ? 'USD ' : '$') + fNum(x.monto), color: 'var(--text3)' });
+    } else if (x.tipo === 'fci_baja') {
+      ev.push({ fecha: x.fecha, grupo: 'cuenta', titulo: 'FCI · baja', detalle: x.nombre, monto: (x.moneda === 'usd' ? 'USD ' : '$') + fNum(x.valor), color: 'var(--text3)' });
+    }
+  }
+  for (const f of (estado.fci || [])) {
+    if (f.fecha) ev.push({ fecha: f.fecha, grupo: 'cuenta', titulo: 'FCI · alta', detalle: f.nombre, monto: (f.moneda === 'usd' ? 'USD ' : '$') + fNum(f.valor), color: '' });
+  }
+  ev.sort((a, b) => String(b.fecha).localeCompare(String(a.fecha)) || String(a.titulo).localeCompare(String(b.titulo)));
+  return ev;
+}
+
+function renderLibro(fecha) {
+  const sec = document.getElementById('sec-libro');
+  if (!sec) return;
+  const ventasVista = (estado.ventas || []).filter((v) => !fecha || v.fecha <= fecha);
+  const todo = libroEventos().filter((e) => !fecha || !e.fecha || e.fecha <= fecha);
+  if (!todo.length) { sec.style.display = 'none'; return; }
+  sec.style.display = 'block';
+  const tot = ventasVista.reduce((s, v) => s + (Number(v.resultadoUSD) || 0), 0);
+  const totEl = document.getElementById('libro-tot');
+  if (totEl) totEl.textContent = ventasVista.length ? ('Realizado ' + (tot >= 0 ? '+' : '−') + fUSD(Math.abs(tot))) : '';
+  const ev = _libroFiltro === 'todo' ? todo : todo.filter((e) => e.grupo === _libroFiltro);
+  document.getElementById('libro-lista').innerHTML = ev.length
+    ? ev.map((e) =>
+        '<div class="libro-fila">' +
+        '<span class="lf">' + fmtFechaCorta(e.fecha) + '</span>' +
+        '<span class="lt">' + e.titulo + (e.detalle ? '<small>' + e.detalle + '</small>' : '') + '</span>' +
+        '<span class="lm" style="color:' + (e.color || 'var(--text2)') + '">' + (e.monto || '') + '</span>' +
+        '</div>').join('')
+    : '<div class="msg" style="display:block">Sin movimientos de ese tipo.</div>';
 }
 
 // ── precio objetivo ──────────────────────────────────────────────────────
@@ -2112,7 +2241,15 @@ function guardarFci() {
   estado.fci.push({ nombre, valor, moneda, fecha: document.getElementById('f-fecha').value || hoy() });
   cerrar('ov-fci'); guardarLocal(); guardarNube(); refrescar();
 }
-function borrarFci(i) { if (!esHoy()) return; estado.fci.splice(i, 1); guardarLocal(); guardarNube(); refrescar(); }
+function borrarFci(i) {
+  if (!esHoy()) return;
+  const f = estado.fci[i];
+  if (!f) return;
+  if (!Array.isArray(estado.eventos)) estado.eventos = [];
+  estado.eventos.push({ tipo: 'fci_baja', fecha: hoy(), nombre: f.nombre, moneda: f.moneda, valor: Number(f.valor) || 0 });
+  estado.fci.splice(i, 1);
+  guardarLocal(); guardarNube(); refrescar();
+}
 
 // ── auth ──────────────────────────────────────────────────────────────────
 function loginGoogle() {
@@ -2178,6 +2315,9 @@ async function refrescar() {
   });
   document.querySelectorAll('#evo-modo .evo-tab').forEach((b) => {
     b.addEventListener('click', () => setEvoModo(b.dataset.m));
+  });
+  document.querySelectorAll('#libro-filtros .evo-tab').forEach((b) => {
+    b.addEventListener('click', () => setLibroFiltro(b.dataset.f));
   });
   mostrarCustom();
   await cargarHistorialNube();
