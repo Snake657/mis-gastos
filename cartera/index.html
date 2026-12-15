@@ -647,16 +647,37 @@ function infoDe(ticker, tipo) {
   return lista.find((y) => y.t === ticker) || null;
 }
 
-// Variación (%) del BNA entre las dos últimas cotizaciones distintas.
-function bnaVarDia() {
-  const ks = Object.keys(cclSerie).sort();
-  if (ks.length < 2) return 0;
-  const ult = cclSerie[ks[ks.length - 1]];
-  for (let i = ks.length - 2; i >= 0; i--) {
-    const v = cclSerie[ks[i]];
-    if (v !== ult) return (ult / v - 1) * 100;
+// Variación (%) del BNA en la rueda de fSes: BNA de esa fecha contra el día
+// anterior. Antes se usaba "el último cambio de la serie", que podía ser de
+// varios días atrás (el 10→11/12 cuando el 14/12 no se movió).
+function bnaVarSesion(fSes) {
+  if (!fSes) return 0;
+  const vSes = fSes === hoy() ? (ccl || cclEn(fSes)) : cclEn(fSes);
+  const prev = isoDia(new Date(Date.parse(fSes + 'T12:00:00') - 86400000));
+  const vPrev = cclEn(prev);
+  if (!(vSes > 0) || !(vPrev > 0)) return 0;
+  return (vSes / vPrev - 1) * 100;
+}
+
+function fechaUltimaRueda() {
+  let max = null;
+  for (const t of Object.keys(historicos)) {
+    for (const k of Object.keys(historicos[t])) if (!max || k > max) max = k;
   }
-  return 0;
+  return max;
+}
+
+// Sesión a la que corresponde la variación (v) que trae data912: si ya abrió
+// la rueda de hoy, es hoy; si no (antes de la apertura o día no hábil), es la
+// última rueda con cierres.
+function sesionActual() {
+  if (mercado && mercado.diaHabil) {
+    const ap = String(mercado.apertura || '10:30:00').slice(0, 5).split(':');
+    const apMin = Number(ap[0]) * 60 + Number(ap[1] || 0);
+    const d = new Date();
+    if (d.getHours() * 60 + d.getMinutes() >= apMin) return hoy();
+  }
+  return fechaUltimaRueda() || hoy();
 }
 
 // Recuadro de movimiento del día: en vivo si el mercado está abierto, o el
@@ -675,14 +696,19 @@ function renderHoy(c) {
   if (!(c.valorUSD > 0)) { sec.style.display = 'none'; return; }
   sec.style.display = 'block';
   const vista = esHoy() ? null : fechaVista();
+  const fSes = sesionActual();
+  const sesionEsHoy = fSes === hoy();
+  const usaVivo = !vista && sesionEsHoy;
+  const fMostrar = vista || fSes;
 
   // La cotización del CEDEAR viene en PESOS: su variación mezcla la del activo
-  // con la del tipo de cambio. Se pasa a dólares dividiendo por el BNA.
+  // con la del tipo de cambio. En vivo se pasa a dólares dividiendo por el BNA
+  // de la rueda; en fechas pasadas (y antes de abrir) se usa la acción en EE.UU.
   let bnaVar = 0;
   let deltaUSD = 0;
   const filas = [];
-  if (!vista) {
-    bnaVar = bnaVarDia();
+  if (usaVivo) {
+    bnaVar = bnaVarSesion(hoy());
     for (const g of c.grupos) {
       const q = infoDe(g.ticker, g.tipo);
       const v = q && Number.isFinite(Number(q.v)) ? Number(q.v) : null;
@@ -694,13 +720,9 @@ function renderHoy(c) {
       filas.push({ t: g.ticker, v, vUsd, dif, val });
     }
   } else {
-    // Vista histórica. Para los CEDEARs la variación del día se toma de la
-    // ACCIÓN en EE.UU. (en dólares): es la que refleja la baja o subida real
-    // de la acción, no depende del tipo de cambio y también sirve para los
-    // que no tienen serie local (NU). Las acciones locales usan su cierre en
-    // pesos contra el BNA del día.
-    const prevBna = fechaPreviaEnSerie(cclSerie, vista);
-    if (prevBna) bnaVar = (cclEn(vista) / cclEn(prevBna) - 1) * 100;
+    // Método histórico para la fecha mostrada (la vista elegida o la última
+    // rueda): CEDEARs con la acción en EE.UU.; acciones locales con su cierre.
+    bnaVar = bnaVarSesion(fMostrar);
     for (const g of c.grupos) {
       const val = g.valorUSD;
       if (!(val > 0)) continue;
@@ -709,7 +731,7 @@ function renderHoy(c) {
       if (g.tipo === 'cedear') {
         const s = usHist[g.ticker] || [];
         let iEf = -1;
-        for (let i = 0; i < s.length; i++) if (s[i][0] <= vista) iEf = i;
+        for (let i = 0; i < s.length; i++) if (s[i][0] <= fMostrar) iEf = i;
         if (iEf > 0) {
           const p1 = Number(s[iEf][1]), p0 = Number(s[iEf - 1][1]);
           if (p1 > 0 && p0 > 0) { varPct = (p1 / p0 - 1) * 100; enDolares = true; }
@@ -719,7 +741,7 @@ function renderHoy(c) {
         const h = historicos[g.ticker];
         if (!h) continue;
         let fEf = null;
-        for (const k of Object.keys(h)) if (k <= vista && (!fEf || k > fEf)) fEf = k;
+        for (const k of Object.keys(h)) if (k <= fMostrar && (!fEf || k > fEf)) fEf = k;
         if (!fEf) continue;
         const fPrev = fechaPreviaEnSerie(h, fEf);
         if (!fPrev) continue;
@@ -736,29 +758,39 @@ function renderHoy(c) {
 
   const base = c.valorUSD - deltaUSD;
   const pct = base > 0 ? (deltaUSD / base) * 100 : 0;
-  const abierto = !!(mercado && mercado.abierto);
+  const abierto = !!(mercado && mercado.abierto) && sesionEsHoy;
   const hora = new Date().toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' });
+  const ap = (mercado && mercado.apertura) ? String(mercado.apertura).slice(0, 5) : '10:30';
 
   document.getElementById('hoy-t').textContent = vista
     ? 'Movimiento del ' + fmtFechaCorta(vista)
-    : (abierto ? 'En vivo' : 'Cierre de hoy');
+    : sesionEsHoy
+      ? (abierto ? 'En vivo' : 'Cierre de hoy')
+      : 'Última rueda · ' + fmtFechaCorta(fSes);
   document.getElementById('hoy-s').textContent = vista
     ? 'datos históricos · cierre'
-    : abierto
-      ? '🟢 mercado abierto · ' + hora
-      : '⚪ mercado cerrado · ' + hora;
+    : sesionEsHoy
+      ? (abierto ? '🟢 mercado abierto · ' + hora : '⚪ mercado cerrado · ' + hora)
+      : '⚪ sin operaciones hoy · abre ' + ap;
 
   const el = document.getElementById('hoy-var');
   const col = deltaUSD > 0 ? 'var(--green)' : deltaUSD < 0 ? 'var(--red)' : 'var(--text2)';
   el.style.color = col;
   const varHoy = (deltaUSD > 0 ? '▲ +' : deltaUSD < 0 ? '▼ ' : '') + fUSD(deltaUSD) +
     '<small>' + (pct >= 0 ? '+' : '') + pct.toFixed(2).replace('.', ',') + '% ' +
-    (vista ? 'vs. cierre anterior' : abierto ? 'hoy' : 'vs. cierre anterior') + '</small>';
+    (usaVivo && abierto ? 'hoy' : 'vs. cierre anterior') + '</small>';
   el.innerHTML = varHoy;
   // El hero muestra el movimiento del día (el resultado total ya está en los KPIs).
+  // Antes de la apertura no hay movimiento de hoy: no mostramos el de la rueda
+  // anterior como si fuera de hoy.
   const heroVar = document.getElementById('var');
-  heroVar.className = 'var ' + (deltaUSD > 0 ? 'pos' : deltaUSD < 0 ? 'neg' : 'neu');
-  heroVar.innerHTML = varHoy;
+  if (!vista && !sesionEsHoy) {
+    heroVar.className = 'var neu';
+    heroVar.textContent = '⏳ sin operaciones hoy · abre ' + ap;
+  } else {
+    heroVar.className = 'var ' + (deltaUSD > 0 ? 'pos' : deltaUSD < 0 ? 'neg' : 'neu');
+    heroVar.innerHTML = varHoy;
+  }
 
   const orden = filas.slice().sort((a, b) => Math.abs(b.dif) - Math.abs(a.dif)).slice(0, 6);
   document.getElementById('hoy-lista').innerHTML = orden.length
@@ -775,30 +807,37 @@ function renderHoy(c) {
 
   document.getElementById('hoy-lista').insertAdjacentHTML('beforeend',
     '<div class="hoy-p">En dólares al BNA' + (Math.abs(bnaVar) >= 0.01 ? ' (el BNA se movió ' + (bnaVar >= 0 ? '+' : '') + bnaVar.toFixed(2).replace('.', ',') + '%)' : '') + '.' +
-    (vista
-      ? ' Para los CEDEARs la variación es la de la acción en EE.UU. (en dólares, marca US); para las acciones locales, el cierre en pesos contra el BNA.'
-      : ' El CEDEAR cotiza en pesos: su % en ARS mezcla el activo con el tipo de cambio.') +
+    (usaVivo
+      ? ' El CEDEAR cotiza en pesos: su % en ARS mezcla el activo con el tipo de cambio.'
+      : ' Para los CEDEARs la variación es la de la acción en EE.UU. (en dólares, marca US); para las acciones locales, el cierre en pesos contra el BNA.') +
     ' El efectivo y los FCI no se mueven.</div>');
 }
 
+// Los históricos se refrescan cada hora: si se cargaban una sola vez al abrir
+// la página, el día siguiente seguía mostrando cierres viejos.
+const _HIST_TTL = 60 * 60 * 1000;
+const _histTs = {};
 async function cargarHistorico(ticker, tipo) {
-  if (historicos[ticker]) return historicos[ticker];
+  if (historicos[ticker] && Date.now() - (_histTs[ticker] || 0) < _HIST_TTL) return historicos[ticker];
   try {
-    const r = await fetch(`${API}/historico?ticker=${encodeURIComponent(ticker)}&tipo=${tipo || 'cedear'}`, { cache: 'force-cache' });
+    const r = await fetch(`${API}/historico?ticker=${encodeURIComponent(ticker)}&tipo=${tipo || 'cedear'}`, { cache: 'no-store' });
     const j = await r.json();
     const mapa = {};
     for (const [f, c] of (j.serie || [])) mapa[f] = c;
     historicos[ticker] = mapa;
+    _histTs[ticker] = Date.now();
     return mapa;
   } catch (e) { historicos[ticker] = {}; return {}; }
 }
 
+let _cclTs = 0;
 async function cargarCclSerie() {
-  if (Object.keys(cclSerie).length) return;
+  if (Object.keys(cclSerie).length && Date.now() - _cclTs < _HIST_TTL) return;
   try {
-    const r = await fetch(API + '/dolar-historico?casa=oficial', { cache: 'force-cache' });
+    const r = await fetch(API + '/dolar-historico?casa=oficial', { cache: 'no-store' });
     const j = await r.json();
     for (const [f, v] of (j.serie || [])) cclSerie[f] = v;
+    _cclTs = Date.now();
   } catch (e) {}
 }
 
@@ -1468,12 +1507,14 @@ let _evoModo = 'precios';   // 'precios' (reconstruido) o 'registro' (anotado ca
 let _evoActivo = null;      // null = cartera; ticker = acción en EE.UU.
 const usHist = {};
 
+const _usTs = {};
 async function cargarUsHistorico(t) {
-  if (usHist[t]) return usHist[t];
+  if (usHist[t] && Date.now() - (_usTs[t] || 0) < _HIST_TTL) return usHist[t];
   try {
-    const r = await fetch(API + '/us-historico?ticker=' + encodeURIComponent(t));
+    const r = await fetch(API + '/us-historico?ticker=' + encodeURIComponent(t), { cache: 'no-store' });
     const j = await r.json();
     usHist[t] = (j && j.serie) || [];
+    _usTs[t] = Date.now();
   } catch (e) { usHist[t] = []; }
   return usHist[t];
 }
@@ -2340,11 +2381,9 @@ async function refrescar() {
   });
   mostrarCustom();
   await cargarHistorialNube();
-  try { await cargarCotizaciones(); } catch (e) { mostrarBanner('Sin cotizaciones por ahora: ' + e.message); }
-  render();
-  renderEvolucion();
+  try { await refrescar(); } catch (e) { mostrarBanner('Sin cotizaciones por ahora: ' + e.message); }
   setInterval(async () => {
-    try { await cargarCotizaciones(); await cargarMercado(); render(); } catch (e) {}
+    try { await refrescar(); } catch (e) {}
   }, 60 * 1000);   // el mercado se mueve: refresco cada minuto
 })();
 </script>
