@@ -106,7 +106,9 @@ nav{display:flex;align-items:center;justify-content:space-between;padding:14px 1
 .chev{color:var(--text3);margin-left:5px;font-size:.7rem}
 tr.grupo:hover td{background:rgba(255,255,255,.02)}
 tr.lote td{padding:0 6px 8px;border-top:none}
-.lote-fila{display:flex;align-items:center;gap:10px;flex-wrap:wrap;background:var(--surface2);border-radius:8px;padding:7px 10px;font-family:'IBM Plex Mono',monospace;font-size:.66rem;color:var(--text2)}
+.lote-fila{display:flex;align-items:center;gap:10px;flex-wrap:wrap;background:var(--surface2);border-radius:8px;padding:7px 10px;font-family:'IBM Plex Mono',monospace;font-size:.66rem;color:var(--text2);cursor:pointer}
+.lote-flecha{color:var(--text3);font-size:.62rem}
+.lote-det{display:flex;flex-wrap:wrap;gap:4px 16px;background:var(--surface2);border-radius:0 0 8px 8px;border-top:1px solid var(--border);padding:8px 10px;font-family:'IBM Plex Mono',monospace;font-size:.62rem;color:var(--text2)}
 .lote-f{color:var(--text);font-weight:600}
 .lote-btns{margin-left:auto;display:flex;gap:6px}
 .lote-btns button{background:transparent;border:1px solid var(--border);border-radius:6px;color:var(--text2);font-size:.62rem;padding:3px 8px;cursor:pointer;font-family:inherit}
@@ -262,7 +264,7 @@ footer{text-align:center;padding:26px 16px 0;font-family:'IBM Plex Mono',monospa
       <thead><tr><th>Activo</th><th class="col-cant">Cant.</th><th title="Última operación en BYMA (data912). Puede diferir del bid/ask que muestra tu broker.">Precio *</th><th>Valor USD</th><th>Resultado</th><th class="col-tir">TIR anual</th><th title="Precio al que venderías. En CEDEARs va en USD sobre la acción de EE.UU.; por defecto, su máximo de 52 semanas.">Objetivo</th><th></th></tr></thead>
       <tbody></tbody>
     </table>
-    <div class="int-nota" style="margin-top:8px;color:var(--text3)">* Última operación en BYMA (data912). Puede diferir del bid/ask o del cierre que muestra tu broker.</div>
+    <div class="int-nota" style="margin-top:8px;color:var(--text3)">* Última operación en BYMA (data912). Puede diferir del bid/ask o del cierre que muestra tu broker. Tocá una compra para ver su valor actual, costo y TIR.</div>
   </div>
 
   <div class="sec" id="sec-cash">
@@ -1152,13 +1154,16 @@ function render() {
           const rendL = l.costoUSD > 0 ? (l.valorUSD / l.costoUSD - 1) : null;
           const cagr = cagrDe(l.valorUSD, l.costoUSD, l.fecha, ahoraMs);
           const pagado = l.precioPagado ? '$' + fNum(l.precioPagado) : '<span style="color:var(--text3)">cierre</span>';
+          const clave = l.idx != null ? String(l.idx) : (l.ticker + '|' + l.fecha + '|' + l.cantidad);
+          const det = _lotesAbiertos.has(clave);
           html += `<tr class="lote"><td colspan="8">
-            <div class="lote-fila">
+            <div class="lote-fila" onclick="toggleLote('${clave}')">
               <span class="lote-f">${l.fecha}</span>
               <span>${fNum(l.cantidad)} u.</span>
               <span>pagó ${pagado}</span>
+              <span class="lote-vale">vale ${fUSD(l.valorUSD)}</span>
               <span style="color:${r >= 0 ? 'var(--green)' : 'var(--red)'}">${r >= 0 ? '+' : ''}${Math.round(r).toLocaleString('es-AR')} USD${rendL == null ? '' : ' · ' + pctTexto(rendL)}</span>
-              <span class="lote-tir">TIR ${fmtPct(cagr)}</span>
+              <span class="lote-flecha">${det ? '▾' : '▸'}</span>
               <span class="lote-btns">
                 <button onclick="event.stopPropagation();abrirVenta(${l.idx})">vender</button>
                 <button onclick="event.stopPropagation();abrirLote(${l.idx})">editar</button>
@@ -1166,6 +1171,17 @@ function render() {
               </span>
             </div>
           </td></tr>`;
+          if (det) {
+            html += `<tr class="lote"><td colspan="8">
+              <div class="lote-det">
+                <span><b style="color:var(--text)">Valor actual</b> ${fUSD(l.valorUSD)} (${fARS(l.valor)})</span>
+                <span><b style="color:var(--text)">Costo</b> ${fUSD(l.costoUSD)}</span>
+                <span><b style="color:var(--text)">Resultado</b> ${r >= 0 ? '+' : ''}${Math.round(r).toLocaleString('es-AR')} USD${rendL == null ? '' : ' · ' + pctTexto(rendL)}</span>
+                <span><b style="color:var(--text)">TIR anual</b> ${fmtPct(cagr)}</span>
+                <span><b style="color:var(--text)">Precio actual</b> $${fNum(precioV)}</span>
+              </div>
+            </td></tr>`;
+          }
         }
       }
     }
@@ -1829,6 +1845,11 @@ function toggleGrupo(t) {
   render();
 }
 let abiertos = new Set();
+let _lotesAbiertos = new Set();   // trades con el detalle desplegado
+function toggleLote(clave) {
+  if (_lotesAbiertos.has(clave)) _lotesAbiertos.delete(clave); else _lotesAbiertos.add(clave);
+  render();
+}
 
 function borrarLote(i) {
   if (!esHoy()) return;   // en la vista de una fecha pasada no se edita
