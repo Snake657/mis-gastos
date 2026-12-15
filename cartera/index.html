@@ -469,6 +469,7 @@ let ccl = 0;
 let historicos = {};       // ticker -> { date: close }
 let cclSerie = {};         // fecha -> ccl
 let usuario = null;
+let _nubeOk = false;   // la nube se leyó/guardó bien: recién ahí se manda la copia al worker
 let guardando = false;
 let mercado = null;
 
@@ -568,6 +569,7 @@ async function guardarNube() {
   try {
     await db.collection('usuarios').doc(usuario.uid).collection('cartera').doc('posiciones').set(estado);
     try { localStorage.removeItem(KEY); } catch (e) {}   // ya migrado a la cuenta
+    _nubeOk = true;
     syncAvisos();
     mostrarBanner('');
     setSync('ok');
@@ -597,6 +599,7 @@ async function cargarNube() {
       if (hayLocal) await guardarNube();
       else setSync('ok');
     }
+    _nubeOk = true;
     setSync('ok');
   } catch (e) {
     setSync('err');
@@ -717,7 +720,12 @@ function renderHoy(c) {
       const vUsd = ((1 + v / 100) / (1 + bnaVar / 100) - 1) * 100;
       const dif = val - val / (1 + vUsd / 100);
       deltaUSD += dif;
-      filas.push({ t: g.ticker, v, vUsd, dif, val });
+      // El % que se muestra es el de la ACCIÓN: la de EE.UU. para los CEDEARs
+      // (si EE.UU. ya operó hoy) y el precio local para las acciones. El monto
+      // en USD sigue siendo lo que movió la tenencia.
+      let pctAccion = v;
+      if (g.tipo === 'cedear') pctAccion = usPctDiaHoy(g.ticker);
+      filas.push({ t: g.ticker, v, vUsd, pctAccion, dif, val });
     }
   } else {
     // Método histórico para la fecha mostrada (la vista elegida o la última
@@ -752,7 +760,7 @@ function renderHoy(c) {
       const vUsd = enDolares ? varPct : ((1 + varPct / 100) / (1 + bnaVar / 100) - 1) * 100;
       const dif = val - val / (1 + vUsd / 100);
       deltaUSD += dif;
-      filas.push({ t: g.ticker, v: varPct, vUsd, dif, val, enDolares });
+      filas.push({ t: g.ticker, v: varPct, vUsd, pctAccion: varPct, dif, val, enDolares });
     }
   }
 
@@ -795,21 +803,20 @@ function renderHoy(c) {
   const orden = filas.slice().sort((a, b) => Math.abs(b.dif) - Math.abs(a.dif)).slice(0, 6);
   document.getElementById('hoy-lista').innerHTML = orden.length
     ? orden.map((f) => {
-        const c2 = f.vUsd >= 0 ? 'var(--green)' : 'var(--red)';
-        const flecha = f.vUsd >= 0 ? '▲' : '▼';
+        const pacc = f.pctAccion != null ? f.pctAccion : f.vUsd;
+        const c2 = pacc >= 0 ? 'var(--green)' : 'var(--red)';
+        const flecha = pacc >= 0 ? '▲' : '▼';
+        const pctTxt = f.pctAccion == null ? '—' : ((f.pctAccion >= 0 ? '+' : '') + f.pctAccion.toFixed(1).replace('.', ',') + '%');
         return '<div class="hoy-fila">' +
           '<span class="t">' + flecha + '  ' + f.t + '</span>' +
-          '<span class="ars">' + (f.enDolares ? 'US' : ((f.v >= 0 ? '+' : '') + f.v.toFixed(1).replace('.', ',') + '% ARS')) + '</span>' +
-          '<span class="pct" style="color:' + c2 + '">' + (f.vUsd >= 0 ? '+' : '') + f.vUsd.toFixed(1).replace('.', ',') + '%</span>' +
+          '<span class="pct" style="color:' + (f.pctAccion == null ? 'var(--text3)' : c2) + '">' + pctTxt + '</span>' +
           '<span class="usd">' + (f.dif >= 0 ? '+' : '−') + 'USD ' + Math.round(Math.abs(f.dif)).toLocaleString('es-AR') + '</span></div>';
       }).join('')
     : '<div class="hoy-p">Sin variaciones para mostrar.</div>';
 
   document.getElementById('hoy-lista').insertAdjacentHTML('beforeend',
     '<div class="hoy-p">En dólares al BNA' + (Math.abs(bnaVar) >= 0.01 ? ' (el BNA se movió ' + (bnaVar >= 0 ? '+' : '') + bnaVar.toFixed(2).replace('.', ',') + '%)' : '') + '.' +
-    (usaVivo
-      ? ' El CEDEAR cotiza en pesos: su % en ARS mezcla el activo con el tipo de cambio.'
-      : ' Para los CEDEARs la variación es la de la acción en EE.UU. (en dólares, marca US); para las acciones locales, el cierre en pesos contra el BNA.') +
+    ' El % es la variación de la acción (la acción en EE.UU. para los CEDEARs; el precio local para las acciones); si EE.UU. todavía no operó hoy, el % aparece como —. El monto en USD es lo que movió tu tenencia.' +
     ' El efectivo y los FCI no se mueven.</div>');
 }
 
@@ -1508,15 +1515,37 @@ let _evoActivo = null;      // null = cartera; ticker = acción en EE.UU.
 const usHist = {};
 
 const _usTs = {};
+const usMeta = {};
 async function cargarUsHistorico(t) {
-  if (usHist[t] && Date.now() - (_usTs[t] || 0) < _HIST_TTL) return usHist[t];
+  if (usHist[t] && Date.now() - (_usTs[t] || 0) < 5 * 60 * 1000) return usHist[t];
   try {
     const r = await fetch(API + '/us-historico?ticker=' + encodeURIComponent(t), { cache: 'no-store' });
     const j = await r.json();
     usHist[t] = (j && j.serie) || [];
+    usMeta[t] = {
+      actual: Number(j && j.actual) || null,
+      cambio: (j && j.cambio != null && Number.isFinite(Number(j.cambio))) ? Number(j.cambio) : null,
+      hora: Number(j && j.hora) || null,
+    };
     _usTs[t] = Date.now();
   } catch (e) { usHist[t] = []; }
   return usHist[t];
+}
+
+// Variación del día de la ACCIÓN en EE.UU. (%). Devuelve null si la rueda de
+// EE.UU. todavía no operó hoy (pre-market): en ese caso no hay % de la acción.
+function usPctDiaHoy(ticker) {
+  const m = usMeta[ticker];
+  if (m && m.cambio != null && m.hora) {
+    const f = isoDia(new Date(m.hora));
+    return f === hoy() ? m.cambio : null;
+  }
+  const s = usHist[ticker] || [];
+  if (s.length < 2) return null;
+  const last = s[s.length - 1];
+  if (last[0] !== hoy()) return null;
+  const p1 = Number(last[1]), p0 = Number(s[s.length - 2][1]);
+  return p1 > 0 && p0 > 0 ? (p1 / p0 - 1) * 100 : null;
 }
 
 // Un botón por cada activo de la cartera (más "Cartera" para volver).
@@ -2335,7 +2364,7 @@ auth.onAuthStateChanged(async (u) => {
   // 2) después la nube: si existe manda; si está vacía, sube lo local
   if (u) await cargarNube();
   await refrescar();
-  if (u) syncAvisos();   // deja la copia lista para el cierre de las 19:00
+  if (u && _nubeOk) syncAvisos();   // deja la copia lista para el cierre de las 19:00
 });
 
 // ── arranque ──────────────────────────────────────────────────────────────
