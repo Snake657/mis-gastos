@@ -68,6 +68,8 @@ button{font-family:inherit;cursor:pointer}
 .resumen b{color:var(--text)}
 .prio-btn{background:transparent;border:none;color:var(--text2);padding:4px 10px;border-radius:999px;font-size:.76rem}
 .prio-btn.on{background:var(--teal);color:#04211d;font-weight:700}
+.btn-mas{display:block;width:100%;margin-top:8px;padding:10px;border-radius:10px;border:1px solid var(--border);background:var(--surface2);color:var(--text2);font-size:.8rem;font-family:inherit;cursor:pointer}
+.btn-mas:hover{border-color:var(--teal);color:var(--text)}
 .lugares{display:flex;flex-wrap:wrap;gap:6px;margin:7px 0 2px}
 .lug{font-size:.73rem;color:var(--text2);border:1px solid var(--border);border-radius:999px;padding:3px 10px;cursor:pointer;background:var(--surface2)}
 .lug:hover{border-color:var(--teal)}
@@ -145,6 +147,7 @@ var RED = null, PREP = null, MAPA = null, CAPA = null, MARK = {};
 var ORIGEN = null, DESTINO = null, RESULTADOS = [], SELECCIONADO = -1, PENDIENTE = null;
 var PRIORIDAD = "rapida";
 var MEJOR_COMBO = null, MEJOR_CAM = null;
+var _verTodas = false;
 var VECINOS_CACHE = new Map();
 
 function hav(lat1, lon1, lat2, lon2) {
@@ -687,19 +690,30 @@ function pedirLugares(q, cat, signal) {
   return fetch(u, { signal: signal }).then(function (r) { return r.json(); })
     .then(function (j) { return (j && j.lugares) || []; }).catch(function () { return []; });
 }
+function claveLugar(l) { return (l.nombre || "") + "|" + (Number(l.lat) || 0).toFixed(4) + "," + (Number(l.lon) || 0).toFixed(4); }
+function normTxt(s) { return String(s || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, ""); }
 function buscarLugares(txt, signal) {
   var d = detectarCategoria(txt);
-  var p1 = pedirLugares(txt, "", signal);
-  if (!d) return p1;
-  // también se prueba como "tipo + resto del texto" (ej. "cervecería patagonia")
-  return Promise.all([p1, pedirLugares(d.texto || txt, d.cat, signal)]).then(function (r) {
-    var out = [], vistos = {};
-    r[0].concat(r[1]).forEach(function (l) {
-      var k = (l.nombre || "") + "|" + (Number(l.lat) || 0).toFixed(4) + "," + (Number(l.lon) || 0).toFixed(4);
-      if (vistos[k]) return;
-      vistos[k] = 1; out.push(l);
+  if (!d) {
+    return pedirLugares(txt, "", signal).then(function (l) { return { principales: l.slice(0, 6), otros: [] }; });
+  }
+  // Se pide el tipo filtrado ("bar" + "patagonia") y también el texto completo;
+  // los del tipo van primero, los que coinciden con el nombre exacto también, y
+  // el resto (bancos, direcciones…) queda en "Otros resultados" aparte.
+  return Promise.all([pedirLugares(d.texto || txt, d.cat, signal), pedirLugares(txt, "", signal)]).then(function (r) {
+    var uniq = [], vistos = {};
+    r[0].concat(r[1]).forEach(function (l) { var k = claveLugar(l); if (vistos[k]) return; vistos[k] = 1; uniq.push(l); });
+    var q = normTxt(txt);
+    var prin = [], enPrin = {};
+    uniq.forEach(function (l) {
+      if (normTxt(l.nombre).indexOf(q) < 0) return;
+      var k = claveLugar(l); enPrin[k] = 1; prin.push(l);
     });
-    return out.slice(0, 8);
+    r[0].forEach(function (l) {
+      var k = claveLugar(l); if (!enPrin[k]) { enPrin[k] = 1; prin.push(l); }
+    });
+    var otros = uniq.filter(function (l) { return !enPrin[claveLugar(l)]; });
+    return { principales: prin.slice(0, 6), otros: otros.slice(0, 4) };
   });
 }
 
@@ -708,9 +722,10 @@ function mostrarSug(campo, lista, lug, error) {
   var caba = (lista || []).filter(function (x) { return x.cod_partido === "caba"; });
   var uso = (caba.length ? caba : (lista || [])).slice(0, 6);
   window["SUG_" + campo] = uso;
-  window["LUG_" + campo] = (lug || []).slice(0, 6);
-  var L = window["LUG_" + campo];
-  if (!uso.length && !L.length) {
+  var L = (lug && lug.principales) || [];
+  var Lo = (lug && lug.otros) || [];
+  window["LUG_" + campo] = L.concat(Lo);
+  if (!uso.length && !L.length && !Lo.length) {
     el.style.display = "block";
     if (error && error.message) {
       el.innerHTML = "<div>" + (error.name === "AbortError" ? "USIG tardó demasiado." : "No pude buscar la dirección.") +
@@ -721,14 +736,19 @@ function mostrarSug(campo, lista, lug, error) {
     return;
   }
   var html = "";
+  function filaLugar(l, i) {
+    return "<div onclick='elegirLugar(\"" + campo + "\"," + i + ")'><b>📍 " + esc(l.nombre) + "</b>" + (l.direccion || l.tipo ? " <span style='color:var(--text3)'>" + esc(l.direccion || "") + (l.tipo ? (l.direccion ? " · " : "") + esc(tipoLugar(l.tipo)) : "") + "</span>" : "") + "</div>";
+  }
   if (L.length) {
     html += "<div style='color:var(--text3);font-size:.68rem;margin:4px 6px 2px'>Lugares</div>";
-    html += L.map(function (l, i) {
-      return "<div onclick='elegirLugar(\"" + campo + "\"," + i + ")'><b>📍 " + esc(l.nombre) + "</b>" + (l.direccion || l.tipo ? " <span style='color:var(--text3)'>" + esc(l.direccion || "") + (l.tipo ? (l.direccion ? " · " : "") + esc(tipoLugar(l.tipo)) : "") + "</span>" : "") + "</div>";
-    }).join("");
+    html += L.map(filaLugar).join("");
+  }
+  if (Lo.length) {
+    html += "<div style='color:var(--text3);font-size:.68rem;margin:6px 6px 2px'>Otros resultados</div>";
+    html += Lo.map(function (l, i) { return filaLugar(l, L.length + i); }).join("");
   }
   if (uso.length) {
-    if (L.length) html += "<div style='color:var(--text3);font-size:.68rem;margin:6px 6px 2px'>Direcciones</div>";
+    if (L.length || Lo.length) html += "<div style='color:var(--text3);font-size:.68rem;margin:6px 6px 2px'>Direcciones</div>";
     html += uso.map(function (x, i) {
       var etq = x.direccion || ((x.nombre_calle || "") + " " + (x.altura || ""));
       var tipo = x.tipo === "calle_calle" ? " (esquina)" : "";
@@ -849,6 +869,7 @@ function buscar() {
       }
     }
     SELECCIONADO = -1;
+    _verTodas = false;
     MEJOR_COMBO = null; MEJOR_CAM = null;
     if (RESULTADOS.length && caminarUsado > caminar) {
       estado("Con " + caminar + " min de caminata no hay un solo medio: te muestro hasta " + caminarUsado + " min.");
@@ -900,7 +921,7 @@ function pintarResultados() {
       ". No vale la pena esperar por tan poca diferencia." + pistas;
   } else if (rz) rz.innerHTML = "Encontré <b>" + RESULTADOS.length + "</b> opci" + (RESULTADOS.length === 1 ? "ón" : "ones") +
     " · " + (PRIORIDAD === "barata" ? "más barata" : "más rápida") + ": <b>" + esc(como) + "</b> · " + fmins(mejor.total) + " min (caminando " + fmins(mejor.caminar) + " min) · ≈ " + fpesos(mejor.precio) + pistas;
-  el.innerHTML = RESULTADOS.map(function (op, idx) {
+  el.innerHTML = (_verTodas ? RESULTADOS : RESULTADOS.slice(0, 2)).map(function (op, idx) {
     var b = op.transbordos === -1 ? "<span class='badge walk'>" + (op.recomendado ? "✓ conviene caminar" : "solo caminando") + "</span>" : op.transbordos === 0 ? "<span class='badge dir'>directo</span>" : "<span class='badge comb'>1 combinación</span>";
     var pasos = op.pasos.map(function (ps) {
       if (ps.k === "walk") {
@@ -921,8 +942,10 @@ function pintarResultados() {
       "<div class='card-head'><span class='card-total'>" + fmins(op.total) + " min</span><span class='card-sub'>caminando " + fmins(op.caminar) + " min</span>" + b +
       "<span class='badge' title='Tarifa estimada, SUBE registrada (dic-2026)'>≈ " + fpesos(op.precio) + "</span></div>" +
       "<div class='pasos'>" + pasos + "</div></div>";
-  }).join("");
+  }).join("") +
+  (RESULTADOS.length > 2 ? "<button class='btn-mas' onclick='verMasAlt()'>" + (_verTodas ? "Ver menos" : "Ver más alternativas (" + (RESULTADOS.length - 2) + ")") + "</button>" : "");
 }
+function verMasAlt() { _verTodas = !_verTodas; pintarResultados(); }
 function ultimoEstadoVacio() { return "No hay viajes para mostrar. Probá ampliar la caminata, habilitar los dos medios o destildar “Solo un medio” (para permitir una combinación)."; }
 
 function limpiarCapa() { if (CAPA && MAPA) { MAPA.removeLayer(CAPA); CAPA = null; } }
