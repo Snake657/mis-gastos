@@ -629,14 +629,57 @@ function iniciarCuenta() {
   });
 }
 
-// Buscador de lugares (cines, shoppings, estaciones) vía el worker de luz
-// (Photon/OpenStreetMap), que hace de puente porque no tiene CORS.
+// Buscador de lugares (cines, shoppings, estaciones, bares, restaurantes) vía
+// el worker de luz (Photon/OpenStreetMap), que hace de puente porque no tiene CORS.
+// Si el texto nombra un tipo ("bar patagonia", "cervecería patagonia", "café …"),
+// se filtra por ese tipo y se busca el resto del texto.
 var API_LUGAR = "https://canuto-luz.lenzimartin.workers.dev/lugar?q=";
+var CATS_LUGAR = {
+  bar: ["bar", "bares", "cerveceria", "cervecería", "cervecerias", "cervecerías", "pub", "pubs", "boliche", "boliches"],
+  cafe: ["cafe", "café", "cafes", "cafés", "cafeteria", "cafetería", "cafeterias", "cafeterías"],
+  restaurante: ["restaurante", "restaurantes", "resto", "restos"],
+  cine: ["cine", "cines", "cinemark", "cinema", "cinemas"],
+  farmacia: ["farmacia", "farmacias"],
+  super: ["super", "supermercado", "supermercados"],
+  shopping: ["shopping", "shoppings", "mall"],
+  estacion: ["estacion", "estación", "estaciones", "subte"],
+  banco: ["banco", "bancos"],
+  hotel: ["hotel", "hoteles"],
+  hospital: ["hospital", "hospitales"],
+};
+var TIPOS_LUGAR = { bar: "bar", pub: "pub", nightclub: "boliche", restaurant: "restaurante", fast_food: "comida rápida", cafe: "café", cinema: "cine", pharmacy: "farmacia", supermarket: "supermercado", mall: "shopping", bank: "banco", hotel: "hotel", hospital: "hospital", railway: "estación", station: "estación", subway_entrance: "subte", brewery: "cervecería", craft: "artesanal" };
+function tipoLugar(t) { return TIPOS_LUGAR[t] || t || ""; }
+function detectarCategoria(txt) {
+  var palabras = String(txt || "").toLowerCase().split(/\s+/).filter(Boolean);
+  for (var k in CATS_LUGAR) {
+    for (var i = 0; i < palabras.length; i++) {
+      if (CATS_LUGAR[k].indexOf(palabras[i]) >= 0) {
+        var resto = palabras.slice(); resto.splice(i, 1);
+        return { cat: k, texto: resto.join(" ") };
+      }
+    }
+  }
+  return null;
+}
+function pedirLugares(q, cat, signal) {
+  var u = API_LUGAR + encodeURIComponent(q) + (cat ? "&cat=" + encodeURIComponent(cat) : "");
+  return fetch(u, { signal: signal }).then(function (r) { return r.json(); })
+    .then(function (j) { return (j && j.lugares) || []; }).catch(function () { return []; });
+}
 function buscarLugares(txt, signal) {
-  return fetch(API_LUGAR + encodeURIComponent(txt), { signal: signal })
-    .then(function (r) { return r.json(); })
-    .then(function (j) { return (j && j.lugares) || []; })
-    .catch(function () { return []; });
+  var d = detectarCategoria(txt);
+  var p1 = pedirLugares(txt, "", signal);
+  if (!d) return p1;
+  // también se prueba como "tipo + resto del texto" (ej. "cervecería patagonia")
+  return Promise.all([p1, pedirLugares(d.texto || txt, d.cat, signal)]).then(function (r) {
+    var out = [], vistos = {};
+    r[0].concat(r[1]).forEach(function (l) {
+      var k = (l.nombre || "") + "|" + (Number(l.lat) || 0).toFixed(4) + "," + (Number(l.lon) || 0).toFixed(4);
+      if (vistos[k]) return;
+      vistos[k] = 1; out.push(l);
+    });
+    return out.slice(0, 8);
+  });
 }
 
 function mostrarSug(campo, lista, lug, error) {
@@ -652,7 +695,7 @@ function mostrarSug(campo, lista, lug, error) {
       el.innerHTML = "<div>" + (error.name === "AbortError" ? "USIG tardó demasiado." : "No pude buscar la dirección.") +
         " <b style='color:var(--teal);cursor:pointer' onclick=\"buscarDatos('" + campo + "', document.getElementById('" + campo + "').value)\">Reintentar</b></div>";
     } else {
-      el.innerHTML = "<div>No encontré esa dirección ni ese lugar en CABA.</div>";
+      el.innerHTML = "<div>No encontré esa dirección ni ese lugar en CABA. Probá con el nombre o el tipo (bar, café, restaurante…).</div>";
     }
     return;
   }
@@ -660,7 +703,7 @@ function mostrarSug(campo, lista, lug, error) {
   if (L.length) {
     html += "<div style='color:var(--text3);font-size:.68rem;margin:4px 6px 2px'>Lugares</div>";
     html += L.map(function (l, i) {
-      return "<div onclick='elegirLugar(\"" + campo + "\"," + i + ")'><b>📍 " + esc(l.nombre) + "</b>" + (l.direccion ? " <span style='color:var(--text3)'>" + esc(l.direccion) + "</span>" : "") + "</div>";
+      return "<div onclick='elegirLugar(\"" + campo + "\"," + i + ")'><b>📍 " + esc(l.nombre) + "</b>" + (l.direccion || l.tipo ? " <span style='color:var(--text3)'>" + esc(l.direccion || "") + (l.tipo ? (l.direccion ? " · " : "") + esc(tipoLugar(l.tipo)) : "") + "</span>" : "") + "</div>";
     }).join("");
   }
   if (uso.length) {
