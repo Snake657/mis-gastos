@@ -1,0 +1,536 @@
+<!DOCTYPE html>
+<html lang="es" data-theme="dark">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<meta name="theme-color" content="#0d0f14"/>
+<title>Llegar — qué tomar en CABA</title>
+<meta name="description" content="Llegar: qué colectivo o subte tomar en Buenos Aires, cuánto caminar y si conviene combinar."/>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+<style>
+:root{--bg:#0d0f14;--surface:#151a22;--surface2:#1b212c;--border:#252c39;--text:#e8ecf4;--text2:#9aa4b8;--text3:#6b7590;--teal:#2dd4bf;--green:#4ade80;--red:#f87171;--amber:#fbbf24;--violet:#a78bfa}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0;background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+.wrap{max-width:860px;margin:0 auto;padding:14px 14px 40px}
+h1{font-size:1.5rem;margin:6px 0 0;letter-spacing:-.02em}
+.sub{color:var(--text3);font-size:.78rem;margin:4px 0 14px}
+.row{display:flex;gap:8px;align-items:center}
+.field{flex:1;position:relative}
+.field label{display:block;font-size:.62rem;letter-spacing:.08em;text-transform:uppercase;color:var(--text3);margin-bottom:4px}
+input[type=text],input[type=number]{width:100%;background:var(--surface);border:1px solid var(--border);border-radius:10px;color:var(--text);font-size:.95rem;padding:11px 12px;font-family:inherit}
+input:focus{outline:none;border-color:var(--teal)}
+button{font-family:inherit;cursor:pointer}
+.btn{background:var(--teal);color:#04211d;border:none;border-radius:10px;padding:11px 14px;font-weight:700;font-size:.88rem}
+.btn2{background:var(--surface2);color:var(--text);border:1px solid var(--border);border-radius:10px;padding:9px 12px;font-size:.78rem}
+.btn2:hover{border-color:var(--teal);color:var(--teal)}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px;align-items:center}
+.chip{display:inline-flex;align-items:center;gap:6px;background:var(--surface);border:1px solid var(--border);border-radius:999px;padding:6px 11px;font-size:.76rem;color:var(--text2);user-select:none}
+.chip input{accent-color:var(--teal)}
+.chip.on{border-color:var(--teal);color:var(--text)}
+.sug{margin-top:6px;background:var(--surface);border:1px solid var(--border);border-radius:10px;overflow:hidden}
+.sug div{padding:9px 11px;font-size:.82rem;color:var(--text2);border-top:1px solid var(--border);cursor:pointer}
+.sug div:first-child{border-top:none}
+.sug div:hover{background:var(--surface2);color:var(--text)}
+.sug div b{color:var(--text);font-weight:600}
+#map{height:300px;border-radius:14px;margin:14px 0;border:1px solid var(--border);background:var(--surface)}
+.leaflet-container{background:#0b0e14}
+.leaflet-container a{color:#7dd3fc}
+.mapa-ayuda{font-size:.68rem;color:var(--text3);margin-top:-8px;margin-bottom:10px}
+.punto{font-size:.78rem;color:var(--text2);margin-top:6px}
+.punto b{color:var(--text)}
+.punto .x{color:var(--text3);cursor:pointer;margin-left:6px}
+#res{display:flex;flex-direction:column;gap:10px;margin-top:8px}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:12px 14px;cursor:pointer}
+.card.sel{border-color:var(--teal)}
+.card-head{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+.card-total{font-family:'IBM Plex Mono',ui-monospace,monospace;font-size:1.35rem;font-weight:700;letter-spacing:-.02em}
+.card-sub{font-size:.74rem;color:var(--text2)}
+.badge{font-size:.62rem;padding:2px 8px;border-radius:999px;background:var(--surface2);border:1px solid var(--border);color:var(--text3)}
+.badge.dir{border-color:#2f6f63;color:var(--teal)}
+.badge.comb{border-color:#6b5a2a;color:var(--amber)}
+.badge.walk{border-color:#3b6b43;color:var(--green)}
+.pasos{margin-top:10px;display:flex;flex-direction:column;gap:6px}
+.paso{display:flex;gap:8px;font-size:.82rem;color:var(--text2);align-items:flex-start}
+.ico{width:18px;text-align:center;flex:none}
+.paso b{color:var(--text)}
+.paso small{color:var(--text3)}
+.linea{display:inline-block;font-family:'IBM Plex Mono',ui-monospace,monospace;font-weight:700;font-size:.78rem;padding:1px 7px;border-radius:6px;background:var(--surface2);border:1px solid var(--border);color:var(--text);margin-right:4px}
+.linea.col{color:var(--teal)}
+.linea.sub{color:var(--violet)}
+.vacio{color:var(--text3);font-size:.82rem;padding:10px 2px}
+.nota{color:var(--text3);font-size:.68rem;line-height:1.6;margin-top:14px}
+.estado{font-size:.78rem;color:var(--text2);min-height:18px}
+footer{margin-top:26px;color:var(--text3);font-size:.66rem;line-height:1.7}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Llegar</h1>
+  <div class="sub">Qué colectivo o subte tomar en CABA · cuánto caminar · si conviene combinar</div>
+
+  <div class="row">
+    <div class="field"><label>Desde</label><input id="o" type="text" placeholder="Santa Fe 1234" autocomplete="off" spellcheck="false"/></div>
+    <button class="btn2" id="o-mapa" title="Elegir en el mapa" style="margin-top:16px">en mapa</button>
+  </div>
+  <div id="o-sug" class="sug" style="display:none"></div>
+  <div id="o-punto" class="punto" style="display:none"></div>
+
+  <div class="row" style="margin-top:12px">
+    <div class="field"><label>Hasta</label><input id="d" type="text" placeholder="Corrientes 2000" autocomplete="off" spellcheck="false"/></div>
+    <button class="btn2" id="d-mapa" title="Elegir en el mapa" style="margin-top:16px">en mapa</button>
+  </div>
+  <div id="d-sug" class="sug" style="display:none"></div>
+  <div id="d-punto" class="punto" style="display:none"></div>
+
+  <div class="chips">
+    <span class="chip" id="c-caminar">Caminar hasta <input id="caminar" type="number" min="0" max="40" value="10" style="width:52px;padding:3px 6px;font-size:.78rem;text-align:center;border-radius:7px"/> min en total</span>
+    <label class="chip on" id="l-col"><input type="checkbox" id="m-col" checked/> Colectivo</label>
+    <label class="chip on" id="l-sub"><input type="checkbox" id="m-sub" checked/> Subte</label>
+    <label class="chip on" id="l-comb"><input type="checkbox" id="combinar" checked/> Permitir combinar</label>
+  </div>
+
+  <div class="row" style="margin-top:12px">
+    <button class="btn" id="go">Buscar viaje</button>
+    <span class="estado" id="estado"></span>
+  </div>
+
+  <div id="map"></div>
+  <div class="mapa-ayuda">Tocá el mapa para fijar el origen o el destino (con los botones "en mapa").</div>
+
+  <div id="res"></div>
+
+  <div class="nota">Tiempos estimados: caminata a paso normal (1,3 × la distancia en línea recta, 80 m/min), espera = media frecuencia del horario, viaje según los horarios oficiales. Es una guía: el tránsito, las frecuencias reales y las obras pueden cambiar los tiempos. Solo CABA por ahora.</div>
+
+  <footer>Datos: <a href="https://data.buenosaires.gob.ar/" style="color:var(--text2)">Buenos Aires Data</a> — Colectivos GTFS y Subte GTFS (GCBA) · Direcciones: USIG (GCBA) · Mapas: © OpenStreetMap contributors.</footer>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+"use strict";
+/* ===================== util ===================== */
+var RED = null, PREP = null, MAPA = null, CAPA = null, MARK = {};
+var ORIGEN = null, DESTINO = null, RESULTADOS = [], SELECCIONADO = -1, PENDIENTE = null;
+var VECINOS_CACHE = new Map();
+
+function hav(lat1, lon1, lat2, lon2) {
+  var R = 6371000, p = Math.PI / 180;
+  var a = Math.sin((lat2 - lat1) * p / 2) * Math.sin((lat2 - lat1) * p / 2) +
+    Math.cos(lat1 * p) * Math.cos(lat2 * p) * Math.sin((lon2 - lon1) * p / 2) * Math.sin((lon2 - lon1) * p / 2);
+  return 2 * R * Math.asin(Math.sqrt(a));
+}
+function tipoDia(d) { var g = d.getDay(); return g === 0 ? "DI" : g === 6 ? "SI" : "HI"; }
+function segDia(d) { return d.getHours() * 3600 + d.getMinutes() * 60 + d.getSeconds(); }
+
+function preparar(red) {
+  var S = red.stops, P = red.pats, sp = [], grid = new Map(), G = 0.0025;
+  for (var i = 0; i < S.length; i++) sp.push([]);
+  for (var pi = 0; pi < P.length; pi++) {
+    var p = P[pi];
+    for (var k = 0; k < p.s.length; k++) sp[p.s[k]].push([pi, k]);
+  }
+  for (var s = 0; s < S.length; s++) {
+    var ky = Math.floor(S[s][0] / G) + "," + Math.floor(S[s][1] / G);
+    var a = grid.get(ky);
+    if (!a) { a = []; grid.set(ky, a); }
+    a.push(s);
+  }
+  return { sp: sp, grid: grid, G: G };
+}
+
+function headway(p, dia, t) {
+  var f = p.f && p.f[dia];
+  if (!f || !f.length) return null;
+  var best = null;
+  for (var i = 0; i < f.length; i++) {
+    var r = f[i];
+    if (r[0] <= t && t < r[1]) return r[2];
+    var d = t < r[0] ? r[0] - t : t - r[1];
+    if (!best || d < best.d) best = { d: d, h: r[2] };
+  }
+  return best && best.d <= 1800 ? best.h : null;
+}
+
+/* ===================== ruteo ===================== */
+function rutear(red, prep, o, d, opt) {
+  opt = opt || {};
+  var caminar = Math.max(0, Number(opt.caminar)); if (!isFinite(caminar)) caminar = 10;
+  var medios = opt.medios || ["colectivo", "subte"];
+  var combinar = !!opt.combinar;
+  var ahora = opt.ahora || new Date();
+  var dia = tipoDia(ahora), t0 = segDia(ahora);
+  var S = red.stops, P = red.pats, sp = prep.sp, grid = prep.grid, G = prep.G;
+  var hay = function (tipo) { return medios.indexOf(tipo) >= 0; };
+  var oSet = new Map(), dSet = new Map(), oDist = new Map(), dDist = new Map();
+  for (var i = 0; i < S.length; i++) {
+    var dmO = hav(o.lat, o.lon, S[i][0], S[i][1]);
+    var wO = dmO * 1.3 / 80;
+    if (wO <= caminar) { oSet.set(i, wO); oDist.set(i, dmO); }
+    var dmD = hav(d.lat, d.lon, S[i][0], S[i][1]);
+    var wD = dmD * 1.3 / 80;
+    if (wD <= caminar) { dSet.set(i, wD); dDist.set(i, dmD); }
+  }
+  var opciones = [], vistos = new Set();
+  function sitio(i) { return { i: i, lat: S[i][0], lon: S[i][1], nom: S[i][2] }; }
+  function agregar(op) {
+    var k = op.pasos.filter(function (x) { return x.k === "ride"; }).map(function (x) { return x.pat + ":" + x.desde.i + ":" + x.hasta.i; }).join("|");
+    if (vistos.has(k)) return;
+    vistos.add(k); opciones.push(op);
+  }
+
+  // solo caminar
+  var dmOD = hav(o.lat, o.lon, d.lat, d.lon);
+  var minOD = dmOD * 1.3 / 80;
+  if (minOD <= caminar) agregar({ total: minOD, caminar: minOD, transbordos: -1, pasos: [{ k: "walk", min: minOD, m: dmOD }] });
+
+  // directos
+  for (var pi = 0; pi < P.length; pi++) {
+    var p = P[pi];
+    if (!hay(p.tipo)) continue;
+    var oPos = [], dPos = [];
+    for (var k = 0; k < p.s.length; k++) {
+      var si = p.s[k];
+      if (oSet.has(si)) oPos.push(k);
+      if (dSet.has(si)) dPos.push(k);
+    }
+    if (!oPos.length || !dPos.length) continue;
+    var mejor = null;
+    for (var a = 0; a < oPos.length; a++) {
+      var io = oPos[a], wO = oSet.get(p.s[io]);
+      for (var b = 0; b < dPos.length; b++) {
+        var id = dPos[b];
+        if (id <= io) continue;
+        var wD = dSet.get(p.s[id]);
+        if (wO + wD > caminar) continue;
+        var h = headway(p, dia, t0 + wO * 60);
+        if (h == null) continue;
+        var espera = Math.min(h / 2 / 60, 30);
+        var min = (p.t[id] - p.t[io]) / 60;
+        var total = wO + espera + min + wD;
+        if (!mejor || total < mejor.total) mejor = { io: io, id: id, wO: wO, wD: wD, h: h, espera: espera, min: min, total: total };
+      }
+    }
+    if (mejor) {
+      agregar({
+        total: mejor.total, caminar: mejor.wO + mejor.wD, transbordos: 0,
+        pasos: [
+          { k: "walk", min: mejor.wO, m: oDist.get(p.s[mejor.io]), hasta: sitio(p.s[mejor.io]) },
+          { k: "ride", modo: p.tipo, l: p.l, ra: p.ra, h: p.h, pat: pi, pos0: mejor.io, pos1: mejor.id, desde: sitio(p.s[mejor.io]), hasta: sitio(p.s[mejor.id]), min: mejor.min, espera: mejor.espera, hw: mejor.h, paradas: mejor.id - mejor.io },
+          { k: "walk", min: mejor.wD, m: dDist.get(p.s[mejor.id]), desdeStop: sitio(p.s[mejor.id]) }
+        ]
+      });
+    }
+  }
+
+  // una combinación
+  if (combinar && caminar > 0) {
+    var nCache = new Map();
+    function vecinos(idx, radio) {
+      var k0 = idx + ":" + radio;
+      if (nCache.has(k0)) return nCache.get(k0);
+      var ss = S[idx], cx = Math.floor(ss[0] / G), cy = Math.floor(ss[1] / G), out = [];
+      for (var dx = -1; dx <= 1; dx++) for (var dy = -1; dy <= 1; dy++) {
+        var arr = grid.get((cx + dx) + "," + (cy + dy));
+        if (!arr) continue;
+        for (var j = 0; j < arr.length; j++) {
+          var q = arr[j];
+          if (q === idx) continue;
+          var dm = hav(ss[0], ss[1], S[q][0], S[q][1]);
+          if (dm <= radio) out.push([q, dm]);
+        }
+      }
+      nCache.set(k0, out); return out;
+    }
+    var dPosCache = new Map();
+    function dPosDe(pi2) {
+      if (dPosCache.has(pi2)) return dPosCache.get(pi2);
+      var pp = P[pi2], arr = [];
+      for (var kk = 0; kk < pp.s.length; kk++) { var w = dSet.get(pp.s[kk]); if (w != null) arr.push([kk, w]); }
+      dPosCache.set(pi2, arr); return arr;
+    }
+    var TRANSRADIO = 200;
+    for (var pi1 = 0; pi1 < P.length; pi1++) {
+      var p1 = P[pi1];
+      if (!hay(p1.tipo)) continue;
+      var oPos1 = [];
+      for (var k1 = 0; k1 < p1.s.length; k1++) { var w1 = oSet.get(p1.s[k1]); if (w1 != null) oPos1.push([k1, w1]); }
+      if (!oPos1.length) continue;
+      for (var q1 = 0; q1 < oPos1.length; q1++) {
+        var io1 = oPos1[q1][0], wO1 = oPos1[q1][1];
+        var h1 = headway(p1, dia, t0 + wO1 * 60);
+        if (h1 == null) continue;
+        var espera1 = Math.min(h1 / 2 / 60, 30);
+        for (var kx = io1 + 1; kx < p1.s.length; kx++) {
+          var x = p1.s[kx];
+          var tX = wO1 + espera1 + (p1.t[kx] - p1.t[io1]) / 60;
+          if (tX > 120) continue;
+          var nb = vecinos(x, TRANSRADIO);
+          for (var ny = 0; ny < nb.length; ny++) {
+            var y = nb[ny][0], dmT = nb[ny][1];
+            var wT = dmT * 1.3 / 80;
+            if (wO1 + wT > caminar) continue;
+            var lista = sp[y];
+            for (var lz = 0; lz < lista.length; lz++) {
+              var pi2 = lista[lz][0], pos2 = lista[lz][1];
+              if (pi2 === pi1) continue;
+              var p2 = P[pi2];
+              if (!hay(p2.tipo)) continue;
+              var dpos = dPosDe(pi2);
+              if (!dpos.length) continue;
+              if (dpos[dpos.length - 1][0] <= pos2) continue;
+              var h2 = headway(p2, dia, t0 + (tX + wT) * 60);
+              if (h2 == null) continue;
+              var espera2 = Math.min(h2 / 2 / 60, 30);
+              for (var dd = 0; dd < dpos.length; dd++) {
+                var id2 = dpos[dd][0], wD2 = dpos[dd][1];
+                if (id2 <= pos2) continue;
+                if (wO1 + wT + wD2 > caminar) continue;
+                var total2 = tX + wT + espera2 + (p2.t[id2] - p2.t[pos2]) / 60 + wD2;
+                agregar({
+                  total: total2, caminar: wO1 + wT + wD2, transbordos: 1,
+                  pasos: [
+                    { k: "walk", min: wO1, m: oDist.get(p1.s[io1]), hasta: sitio(p1.s[io1]) },
+                    { k: "ride", modo: p1.tipo, l: p1.l, ra: p1.ra, h: p1.h, pat: pi1, pos0: io1, pos1: kx, desde: sitio(p1.s[io1]), hasta: sitio(x), min: (p1.t[kx] - p1.t[io1]) / 60, espera: espera1, hw: h1, paradas: kx - io1 },
+                    { k: "walk", min: wT, m: dmT, transbordo: true, desde: x, hasta: y },
+                    { k: "ride", modo: p2.tipo, l: p2.l, ra: p2.ra, h: p2.h, pat: pi2, pos0: pos2, pos1: id2, desde: sitio(y), hasta: sitio(p2.s[id2]), min: (p2.t[id2] - p2.t[pos2]) / 60, espera: espera2, hw: h2, paradas: id2 - pos2 },
+                    { k: "walk", min: wD2, m: dDist.get(p2.s[id2]), desdeStop: sitio(p2.s[id2]) }
+                  ]
+                });
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+
+  opciones.sort(function (a, b) { return a.total - b.total; });
+  return opciones.slice(0, 6);
+}
+
+/* ===================== geocodificación (USIG) ===================== */
+function normalizar(txt) {
+  var u = "https://servicios.usig.buenosaires.gob.ar/normalizar/?direccion=" + encodeURIComponent(txt) + "&geocodificar=true";
+  return fetch(u).then(function (r) { return r.json(); }).then(function (j) {
+    return (j.direccionesNormalizadas || []).filter(function (x) {
+      return x.coordenadas && Number(x.coordenadas.srid) === 4326;
+    });
+  });
+}
+
+/* ===================== UI ===================== */
+var estadoEl = document.getElementById("estado");
+function estado(t) { estadoEl.textContent = t || ""; }
+function esc(s) { return String(s == null ? "" : s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
+function fnum(n) { return Math.round(n).toLocaleString("es-AR"); }
+function fmins(n) { return (Math.round(n * 2) / 2).toLocaleString("es-AR"); }
+
+function mostrarPunto(campo) {
+  var pt = campo === "o" ? ORIGEN : DESTINO;
+  var el = document.getElementById(campo + "-punto");
+  if (!pt) { el.style.display = "none"; return; }
+  el.style.display = "block";
+  el.innerHTML = "<b>" + esc(pt.texto) + "</b> <span class='x' onclick='borrarPunto(\"" + campo + "\")'>✕</span>";
+}
+function borrarPunto(campo) {
+  if (campo === "o") { ORIGEN = null; document.getElementById("o").value = ""; } else { DESTINO = null; document.getElementById("d").value = ""; }
+  mostrarPunto(campo);
+  if (MARK[campo]) { MAPA.removeLayer(MARK[campo]); MARK[campo] = null; }
+  estado("");
+}
+
+function elegirPunto(campo, sug) {
+  var pt = { lat: Number(sug.coordenadas.y), lon: Number(sug.coordenadas.x), texto: sug.direccion || (sug.nombre_calle + " " + sug.altura), sug: sug };
+  if (campo === "o") ORIGEN = pt; else DESTINO = pt;
+  document.getElementById(campo + "-sug").style.display = "none";
+  mostrarPunto(campo);
+  if (MAPA && window.L) {
+    if (MARK[campo]) MAPA.removeLayer(MARK[campo]);
+    MARK[campo] = L.circleMarker([pt.lat, pt.lon], { radius: 7, color: campo === "o" ? "#4ade80" : "#f87171", fillColor: campo === "o" ? "#4ade80" : "#f87171", fillOpacity: 0.9, weight: 2 }).addTo(MAPA);
+    if (!ORIGEN || !DESTINO) MAPA.setView([pt.lat, pt.lon], 14);
+  }
+  if (ORIGEN && DESTINO) buscar();
+}
+
+function mostrarSug(campo, lista) {
+  var el = document.getElementById(campo + "-sug");
+  var caba = lista.filter(function (x) { return x.cod_partido === "caba"; });
+  var uso = caba.length ? caba : lista;
+  uso = uso.slice(0, 6);
+  if (!uso.length) { el.style.display = "block"; el.innerHTML = "<div>No encontré esa dirección en CABA.</div>"; return; }
+  el.style.display = "block";
+  el.innerHTML = uso.map(function (x, i) {
+    var etq = x.direccion || ((x.nombre_calle || "") + " " + (x.altura || ""));
+    var tipo = x.tipo === "calle_calle" ? " (esquina)" : "";
+    return "<div onclick='elegirPunto(\"" + campo + "\", SUG_" + campo + "[" + i + "])'><b>" + esc(etq) + "</b>" + esc(tipo) + (x.cod_partido !== "caba" ? " · " + esc(x.nombre_partido || "") : "") + "</div>";
+  }).join("");
+  window["SUG_" + campo] = uso;
+}
+
+function buscarDatos(campo, txt) {
+  var el = document.getElementById(campo + "-sug");
+  txt = String(txt || "").trim();
+  if (!txt) { el.style.display = "none"; return; }
+  el.style.display = "block"; el.innerHTML = "<div>Buscando…</div>";
+  normalizar(txt).then(function (lista) {
+    if (campo === "o") SUG_o = lista; else SUG_d = lista;   // compat
+    mostrarSug(campo, lista);
+  }).catch(function () {
+    el.style.display = "block"; el.innerHTML = "<div>No pude buscar la dirección (USIG no respondió).</div>";
+  });
+}
+var SUG_o = [], SUG_d = [];
+
+function buscar() {
+  if (!ORIGEN || !DESTINO) { estado("Faltan origen o destino."); return; }
+  if (!RED) { estado("Cargando datos…"); return; }
+  estado("Calculando…");
+  setTimeout(function () {
+    var medios = [];
+    if (document.getElementById("m-col").checked) medios.push("colectivo");
+    if (document.getElementById("m-sub").checked) medios.push("subte");
+    if (!medios.length) { estado("Elegí al menos un medio (colectivo o subte)."); return; }
+    var caminar = Number(document.getElementById("caminar").value) || 0;
+    var combinar = document.getElementById("combinar").checked;
+    var t0 = Date.now();
+    RESULTADOS = rutear(RED, PREP, ORIGEN, DESTINO, { caminar: caminar, medios: medios, combinar: combinar, ahora: new Date() });
+    SELECCIONADO = -1;
+    estado(RESULTADOS.length ? ("Listo · " + (Date.now() - t0) + " ms") : "No encontré viajes con esas condiciones.");
+    pintarResultados();
+    if (RESULTADOS.length) seleccionar(0);
+    else limpiarCapa();
+  }, 30);
+}
+
+function tipoClase(paso) {
+  if (paso.k === "walk") return "🚶";
+  return paso.modo === "subte" ? "🚇" : "🚌";
+}
+function nombreLinea(paso) {
+  var n = String(paso.l || "").replace(/^0+/, "") || paso.l;
+  return (paso.modo === "subte" ? "Subte " : "Colectivo ") + n + (paso.ra ? paso.ra : "") + (paso.h ? " → " + paso.h : "");
+}
+
+function pintarResultados() {
+  var el = document.getElementById("res");
+  if (!RESULTADOS.length) { el.innerHTML = "<div class='vacio'>" + esc(ultimoEstadoVacio()) + "</div>"; return; }
+  el.innerHTML = RESULTADOS.map(function (op, idx) {
+    var b = op.transbordos === -1 ? "<span class='badge walk'>solo caminando</span>" : op.transbordos === 0 ? "<span class='badge dir'>directo</span>" : "<span class='badge comb'>1 combinación</span>";
+    var pasos = op.pasos.map(function (ps) {
+      if (ps.k === "walk") {
+        if (ps.transbordo) return "<div class='paso'><span class='ico'>🚶</span><div>Cambiá caminando <b>" + fnum(ps.m) + " m</b> <small>(" + fmins(ps.min) + " min)</small></div></div>";
+        if (op.transbordos === -1) return "<div class='paso'><span class='ico'>🚶</span><div><b>Ir caminando</b> <small>(" + fmins(ps.min) + " min · " + fnum(ps.m) + " m)</small></div></div>";
+        if (ps.hasta) return "<div class='paso'><span class='ico'>🚶</span><div>Caminá <b>" + fmins(ps.min) + " min</b> <small>(" + fnum(ps.m) + " m)</small> hasta <b>" + esc(ps.hasta.nom) + "</b></div></div>";
+        if (ps.desdeStop) return "<div class='paso'><span class='ico'>🚶</span><div>Caminá <b>" + fmins(ps.min) + " min</b> <small>(" + fnum(ps.m) + " m)</small> desde <b>" + esc(ps.desdeStop.nom) + "</b> hasta tu destino</div></div>";
+        return "<div class='paso'><span class='ico'>🚶</span><div>Caminá <b>" + fmins(ps.min) + " min</b> <small>(" + fnum(ps.m) + " m)</small></div></div>";
+      }
+      var clase = ps.modo === "subte" ? "sub" : "col";
+      var extra = ps.hw ? " · pasa cada ~" + Math.round(ps.hw / 60) + " min" : "";
+      return "<div class='paso'><span class='ico'>" + tipoClase(ps) + "</span><div><span class='linea " + clase + "'>" + esc(nombreLinea(ps)) + "</span><br/>subí en <b>" + esc(ps.desde.nom) + "</b> → bajá en <b>" + esc(ps.hasta.nom) + "</b><br/><small>" + fmins(ps.min) + " min de viaje · espera ~" + fmins(ps.espera) + " min" + extra + "</small></div></div>";
+    }).join("");
+    return "<div class='card" + (idx === SELECCIONADO ? " sel" : "") + "' onclick='seleccionar(" + idx + ")'>" +
+      "<div class='card-head'><span class='card-total'>" + fmins(op.total) + " min</span><span class='card-sub'>caminando " + fmins(op.caminar) + " min</span>" + b + "</div>" +
+      "<div class='pasos'>" + pasos + "</div></div>";
+  }).join("");
+}
+function ultimoEstadoVacio() { return "No hay viajes para mostrar. Probá ampliar la caminata, habilitar los dos medios o permitir combinar."; }
+
+function limpiarCapa() { if (CAPA && MAPA) { MAPA.removeLayer(CAPA); CAPA = null; } }
+
+function seleccionar(idx) {
+  SELECCIONADO = idx;
+  var cards = document.querySelectorAll("#res .card");
+  cards.forEach(function (c, i) { c.classList.toggle("sel", i === idx); });
+  var op = RESULTADOS[idx];
+  if (!op || !MAPA || !window.L) return;
+  limpiarCapa();
+  CAPA = L.layerGroup().addTo(MAPA);
+  var todos = [];
+  if (ORIGEN) todos.push([ORIGEN.lat, ORIGEN.lon]);
+  if (DESTINO) todos.push([DESTINO.lat, DESTINO.lon]);
+  op.pasos.forEach(function (ps) {
+    if (ps.k === "ride") {
+      var pat = RED.pats[ps.pat];
+      var pts = [];
+      for (var j = ps.pos0; j <= ps.pos1 && j < pat.s.length; j++) {
+        var st = RED.stops[pat.s[j]];
+        pts.push([st[0], st[1]]);
+      }
+      if (pts.length) {
+        L.polyline(pts, { color: ps.modo === "subte" ? "#a78bfa" : "#2dd4bf", weight: 5, opacity: 0.9 }).addTo(CAPA);
+        for (var q = 0; q < pts.length; q++) todos.push(pts[q]);
+      }
+    } else if (ps.k === "walk") {
+      if (ps.transbordo) {
+        var a = RED.stops[ps.desde], b = RED.stops[ps.hasta];
+        if (a && b) { L.polyline([[a[0], a[1]], [b[0], b[1]]], { color: "#9aa4b8", weight: 3, opacity: 0.8, dashArray: "5 6" }).addTo(CAPA); todos.push([a[0], a[1]], [b[0], b[1]]); }
+      } else if (ps.hasta) {
+        if (ORIGEN) { L.polyline([[ORIGEN.lat, ORIGEN.lon], [ps.hasta.lat, ps.hasta.lon]], { color: "#9aa4b8", weight: 3, opacity: 0.8, dashArray: "5 6" }).addTo(CAPA); todos.push([ps.hasta.lat, ps.hasta.lon]); }
+      } else if (ps.desdeStop) {
+        if (DESTINO) { L.polyline([[ps.desdeStop.lat, ps.desdeStop.lon], [DESTINO.lat, DESTINO.lon]], { color: "#9aa4b8", weight: 3, opacity: 0.8, dashArray: "5 6" }).addTo(CAPA); todos.push([ps.desdeStop.lat, ps.desdeStop.lon]); }
+      } else if (op.transbordos === -1 && ORIGEN && DESTINO) {
+        L.polyline([[ORIGEN.lat, ORIGEN.lon], [DESTINO.lat, DESTINO.lon]], { color: "#4ade80", weight: 4, opacity: 0.8, dashArray: "5 6" }).addTo(CAPA);
+      }
+    }
+  });
+  if (ORIGEN) L.circleMarker([ORIGEN.lat, ORIGEN.lon], { radius: 8, color: "#4ade80", fillColor: "#4ade80", fillOpacity: 1 }).addTo(CAPA);
+  if (DESTINO) L.circleMarker([DESTINO.lat, DESTINO.lon], { radius: 8, color: "#f87171", fillColor: "#f87171", fillOpacity: 1 }).addTo(CAPA);
+  if (todos.length) MAPA.fitBounds(L.latLngBounds(todos).pad(0.15));
+}
+
+/* ===================== mapa ===================== */
+function initMapa() {
+  if (!window.L) return;
+  MAPA = L.map("map", { zoomControl: true }).setView([-34.6037, -58.3816], 12);
+  L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+    maxZoom: 19, attribution: "© OpenStreetMap"
+  }).addTo(MAPA);
+  MAPA.on("click", function (ev) {
+    if (!PENDIENTE) return;
+    var pt = { lat: ev.latlng.lat, lon: ev.latlng.lng, texto: "Punto en el mapa (" + ev.latlng.lat.toFixed(5) + ", " + ev.latlng.lng.toFixed(5) + ")" };
+    if (PENDIENTE === "o") ORIGEN = pt; else DESTINO = pt;
+    document.getElementById(PENDIENTE + "-punto").innerHTML = "<b>" + esc(pt.texto) + "</b>";
+    document.getElementById(PENDIENTE + "-punto").style.display = "block";
+    if (MARK[PENDIENTE]) MAPA.removeLayer(MARK[PENDIENTE]);
+    MARK[PENDIENTE] = L.circleMarker([pt.lat, pt.lon], { radius: 7, color: PENDIENTE === "o" ? "#4ade80" : "#f87171", fillOpacity: 1 }).addTo(MAPA);
+    PENDIENTE = null;
+    if (ORIGEN && DESTINO) buscar();
+  });
+}
+
+/* ===================== arranque ===================== */
+function iniciar() {
+  initMapa();
+  ["o", "d"].forEach(function (campo) {
+    var inp = document.getElementById(campo);
+    var timer = null;
+    inp.addEventListener("input", function () {
+      clearTimeout(timer); timer = setTimeout(function () { buscarDatos(campo, inp.value); }, 350);
+    });
+    inp.addEventListener("keydown", function (ev) {
+      if (ev.key === "Enter") { ev.preventDefault(); buscarDatos(campo, inp.value); }
+    });
+    document.getElementById(campo + "-mapa").addEventListener("click", function () {
+      PENDIENTE = campo; estado("Tocá el mapa para fijar el " + (campo === "o" ? "origen" : "destino") + ".");
+      if (MAPA) MAPA.getContainer().style.cursor = "crosshair";
+    });
+  });
+  ["m-col", "m-sub", "combinar"].forEach(function (id) {
+    var el = document.getElementById(id);
+    el.addEventListener("change", function () {
+      var chip = el.closest(".chip"); if (chip) chip.classList.toggle("on", el.checked);
+    });
+  });
+  document.getElementById("go").addEventListener("click", buscar);
+  document.getElementById("caminar").addEventListener("keydown", function (ev) { if (ev.key === "Enter") buscar(); });
+  estado("Cargando red…");
+  fetch("data.json").then(function (r) { return r.json(); }).then(function (red) {
+    RED = red; PREP = preparar(RED);
+    estado("Listo: " + red.pats.length + " recorridos, " + red.stops.length + " paradas.");
+  }).catch(function (e) { estado("No pude cargar data.json (" + e.message + ")."); });
+}
+document.addEventListener("DOMContentLoaded", iniciar);
+window.rutear = rutear;
+window.preparar = preparar;
+</script>
+</body>
+</html>
