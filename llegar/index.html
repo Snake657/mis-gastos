@@ -7,11 +7,15 @@
 <title>Llegar — qué tomar en CABA</title>
 <meta name="description" content="Llegar: qué colectivo o subte tomar en Buenos Aires, cuánto caminar y si conviene combinar."/>
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+<script defer src="/canuto-nav.js"></script>
 <style>
 :root{--bg:#0d0f14;--surface:#151a22;--surface2:#1b212c;--border:#252c39;--text:#e8ecf4;--text2:#9aa4b8;--text3:#6b7590;--teal:#2dd4bf;--green:#4ade80;--red:#f87171;--amber:#fbbf24;--violet:#a78bfa}
 *{box-sizing:border-box}
 html,body{margin:0;padding:0;background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
 .wrap{max-width:860px;margin:0 auto;padding:14px 14px 40px}
+.head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
+.sesion{font-family:'IBM Plex Mono',ui-monospace,monospace;font-size:.64rem;color:var(--text3);margin-top:6px;line-height:1.5}
+#cuenta{font-size:.72rem;padding:6px 10px;border-radius:8px;white-space:nowrap}
 h1{font-size:1.5rem;margin:6px 0 0;letter-spacing:-.02em}
 .sub{color:var(--text3);font-size:.78rem;margin:4px 0 14px}
 .row{display:flex;gap:8px;align-items:center}
@@ -64,13 +68,27 @@ button{font-family:inherit;cursor:pointer}
 .resumen b{color:var(--text)}
 .prio-btn{background:transparent;border:none;color:var(--text2);padding:4px 10px;border-radius:999px;font-size:.76rem}
 .prio-btn.on{background:var(--teal);color:#04211d;font-weight:700}
+.lugares{display:flex;flex-wrap:wrap;gap:6px;margin:7px 0 2px}
+.lug{font-size:.73rem;color:var(--text2);border:1px solid var(--border);border-radius:999px;padding:3px 10px;cursor:pointer;background:var(--surface2)}
+.lug:hover{border-color:var(--teal)}
+.lug.add{color:var(--teal)}
+.lug.vacio{color:var(--text3);border-style:dashed;background:transparent}
+.lug b{font-weight:400;opacity:.55;margin-left:6px;padding:0 2px}
+.lug input{width:150px;padding:3px 7px;font-size:.74rem;border-radius:8px;border:1px solid var(--border);background:var(--surface);color:var(--text);font-family:inherit}
 footer{margin-top:26px;color:var(--text3);font-size:.66rem;line-height:1.7}
 </style>
 </head>
 <body>
+<div id="canuto-nav"></div>
 <div class="wrap">
-  <h1>Llegar</h1>
-  <div class="sub">Qué colectivo o subte tomar en CABA · cuánto caminar · si conviene combinar</div>
+  <div class="head">
+    <div>
+      <h1>Llegar</h1>
+      <div class="sub">Qué colectivo o subte tomar en CABA · cuánto caminar · si conviene combinar</div>
+      <div class="sesion" id="sesion"></div>
+    </div>
+    <button class="btn2" id="cuenta" onclick="loginGoogle()" title="Conectar con Google">👤 Ingresar</button>
+  </div>
 
   <div class="row">
     <div class="field"><label>Desde</label><input id="o" type="text" placeholder="Santa Fe 1234" autocomplete="off" spellcheck="false"/></div>
@@ -78,6 +96,7 @@ footer{margin-top:26px;color:var(--text3);font-size:.66rem;line-height:1.7}
   </div>
   <div id="o-sug" class="sug" style="display:none"></div>
   <div id="o-punto" class="punto" style="display:none"></div>
+  <div class="lugares" id="o-lugares"></div>
 
   <div class="row" style="margin-top:12px">
     <div class="field"><label>Hasta</label><input id="d" type="text" placeholder="Corrientes 2000" autocomplete="off" spellcheck="false"/></div>
@@ -85,6 +104,7 @@ footer{margin-top:26px;color:var(--text3);font-size:.66rem;line-height:1.7}
   </div>
   <div id="d-sug" class="sug" style="display:none"></div>
   <div id="d-punto" class="punto" style="display:none"></div>
+  <div class="lugares" id="d-lugares"></div>
 
   <div class="chips">
     <span class="chip" id="c-caminar">Caminar hasta <input id="caminar" type="number" min="0" max="40" value="10" style="width:52px;padding:3px 6px;font-size:.78rem;text-align:center;border-radius:7px"/> min por tramo</span>
@@ -115,6 +135,9 @@ footer{margin-top:26px;color:var(--text3);font-size:.66rem;line-height:1.7}
 </div>
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore-compat.js"></script>
 <script>
 "use strict";
 /* ===================== util ===================== */
@@ -391,7 +414,7 @@ function mostrarPunto(campo) {
   var el = document.getElementById(campo + "-punto");
   if (!pt) { el.style.display = "none"; return; }
   el.style.display = "block";
-  el.innerHTML = "<b>" + esc(pt.texto) + "</b> <span class='x' onclick='borrarPunto(\"" + campo + "\")'>✕</span>";
+  el.innerHTML = (pt.nombre ? "<b>" + esc(pt.nombre) + "</b> <span style='color:var(--text3)'>· " + esc(pt.texto) + "</span>" : "<b>" + esc(pt.texto) + "</b>") + " <span class='x' onclick='borrarPunto(\"" + campo + "\")'>✕</span>";
 }
 function borrarPunto(campo) {
   if (campo === "o") { ORIGEN = null; document.getElementById("o").value = ""; } else { DESTINO = null; document.getElementById("d").value = ""; }
@@ -401,7 +424,7 @@ function borrarPunto(campo) {
 }
 
 function fijarPunto(campo, sug) {
-  var pt = { lat: Number(sug.coordenadas.y), lon: Number(sug.coordenadas.x), texto: sug.direccion || (sug.nombre_calle + " " + sug.altura), sug: sug };
+  var pt = { lat: Number(sug.coordenadas.y), lon: Number(sug.coordenadas.x), texto: sug.direccion || (sug.nombre_calle + " " + sug.altura), nombre: sug.nombre || "", sug: sug };
   if (campo === "o") ORIGEN = pt; else DESTINO = pt;
   document.getElementById(campo + "-sug").style.display = "none";
   mostrarPunto(campo);
@@ -439,6 +462,137 @@ function elegirPunto(campo, idx) {
     el.style.display = "block";
     el.innerHTML = "<div>" + (cortado ? "USIG tardó demasiado." : "No pude ubicar esa dirección.") +
       " <b style='color:var(--teal);cursor:pointer' onclick=\"elegirPunto('" + campo + "'," + idx + ")\">Reintentar</b></div>";
+  });
+}
+
+/* ===================== lugares guardados ===================== */
+var LUGARES = [];
+function asegurarCasaTrabajo() {
+  if (!LUGARES.some(function (l) { return l.nombre === "Casa"; })) LUGARES.unshift({ nombre: "Casa" });
+  if (!LUGARES.some(function (l) { return l.nombre === "Trabajo"; })) LUGARES.splice(1, 0, { nombre: "Trabajo" });
+}
+function cargarLugares() {
+  try { LUGARES = JSON.parse(localStorage.getItem("llegar.lugares.v1") || "[]") || []; } catch (e) { LUGARES = []; }
+  asegurarCasaTrabajo();
+}
+function guardarLugares() {
+  try { localStorage.setItem("llegar.lugares.v1", JSON.stringify(LUGARES)); } catch (e) {}
+  nubeGuardar();
+}function pintarLugares() {
+  ["o", "d"].forEach(function (campo) {
+    var el = document.getElementById(campo + "-lugares");
+    if (!el) return;
+    el.innerHTML = LUGARES.map(function (l, i) {
+      if (l.lat == null) return "<span class='lug vacio' onclick='asignarLugar(\"" + campo + "\"," + i + ")' title='Elegí la dirección en el campo y tocá acá para guardarla'>" + esc(l.nombre) + " · asignar</span>";
+      return "<span class='lug' onclick='usarLugar(\"" + campo + "\"," + i + ")' title='" + esc(l.texto) + "'>" + esc(l.nombre) + "<b onclick='event.stopPropagation();borrarLugar(" + i + ")' title='Borrar'>✕</b></span>";
+    }).join("") + "<span class='lug add' onclick='pedirLugar(\"" + campo + "\")' title='Guardar la dirección de este campo'>＋</span>";
+  });
+}
+function pedirLugar(campo) {
+  var p = campo === "o" ? ORIGEN : DESTINO;
+  if (!p) { estado("Elegí la dirección en " + (campo === "o" ? "Desde" : "Hasta") + " y después tocá ＋ para guardarla."); return; }
+  var el = document.getElementById(campo + "-lugares");
+  el.innerHTML = "<span class='lug' style='padding:2px 6px'><input id='lug-nombre' placeholder='Casa, Trabajo…' maxlength='24'/></span>" +
+    "<span class='lug' onclick='confirmarLugar(\"" + campo + "\")'>Guardar</span>" +
+    "<span class='lug' onclick='pintarLugares()'>Cancelar</span>";
+  var inp = document.getElementById("lug-nombre");
+  if (inp) { inp.focus(); inp.addEventListener("keydown", function (ev) { if (ev.key === "Enter") confirmarLugar(campo); }); }
+}
+function confirmarLugar(campo) {
+  var inp = document.getElementById("lug-nombre");
+  var nombre = inp ? inp.value.trim() : "";
+  var p = campo === "o" ? ORIGEN : DESTINO;
+  if (!p) { estado("Elegí una dirección primero."); return; }
+  if (!nombre) { estado("Poné un nombre para el lugar."); return; }
+  var i = LUGARES.findIndex(function (l) { return l.nombre.toLowerCase() === nombre.toLowerCase(); });
+  var rec = { nombre: nombre, lat: p.lat, lon: p.lon, texto: p.texto };
+  if (i >= 0) LUGARES[i] = rec; else LUGARES.push(rec);
+  guardarLugares(); pintarLugares();
+  estado("Guardé “" + nombre + "”.");
+}
+function asignarLugar(campo, i) {
+  var p = campo === "o" ? ORIGEN : DESTINO, l = LUGARES[i];
+  if (!l) return;
+  if (!p) { estado("Elegí la dirección en " + (campo === "o" ? "Desde" : "Hasta") + " y volvé a tocar “" + l.nombre + "” para guardarla."); return; }
+  LUGARES[i] = { nombre: l.nombre, lat: p.lat, lon: p.lon, texto: p.texto };
+  guardarLugares(); pintarLugares();
+  estado("Guardé “" + l.nombre + "”.");
+}
+function usarLugar(campo, i) {
+  var l = LUGARES[i];
+  if (!l) return;
+  if (l.lat == null) { asignarLugar(campo, i); return; }
+  document.getElementById(campo).value = l.nombre;
+  fijarPunto(campo, { direccion: l.texto, coordenadas: { srid: 4326, x: l.lon, y: l.lat }, nombre: l.nombre });
+}
+function borrarLugar(i) {
+  var l = LUGARES[i];
+  if (!l || l.lat == null) return;
+  if (!(window.confirm && window.confirm("¿Borrar “" + l.nombre + "”?"))) return;
+  if (l.nombre === "Casa" || l.nombre === "Trabajo") LUGARES[i] = { nombre: l.nombre }; else LUGARES.splice(i, 1);
+  guardarLugares(); pintarLugares();
+}
+
+/* ===================== cuenta Google: lugares en la nube ===================== */
+var USUARIO = null, FB = { ok: false };
+try {
+  firebase.initializeApp({ apiKey: "AIzaSyD6BbHd5K6UNaevJx5MO9JiVc2XLgKczxM", authDomain: "gastos-fijos-886cc.firebaseapp.com", projectId: "gastos-fijos-886cc", storageBucket: "gastos-fijos-886cc.firebasestorage.app", messagingSenderId: "340666288060", appId: "1:340666288060:web:867278822516383328cdb9" });
+  FB.auth = firebase.auth(); FB.db = firebase.firestore(); FB.ok = true;
+} catch (e) { console.warn("Firebase no disponible:", e); }
+
+function loginGoogle() {
+  if (!FB.ok) { estado("No se pudo cargar Firebase (¿sin conexión?)."); return; }
+  if (USUARIO) { if (window.confirm && window.confirm("¿Cerrar sesión?")) FB.auth.signOut(); return; }
+  FB.auth.signInWithPopup(new firebase.auth.GoogleAuthProvider()).catch(function (e) {
+    estado("No se pudo conectar: " + (e && e.message ? e.message : e));
+  });
+}
+function pintarCuenta() {
+  var b = document.getElementById("cuenta"), s = document.getElementById("sesion");
+  if (!b) return;
+  if (USUARIO) {
+    b.textContent = "👤 " + String(USUARIO.displayName || USUARIO.email || "Cuenta").split(" ")[0];
+    b.title = USUARIO.email || "";
+    if (s) s.textContent = "Lugares sincronizados con tu cuenta (" + (USUARIO.email || "") + "). Tocá tu nombre para cerrar sesión.";
+  } else {
+    b.textContent = "👤 Ingresar";
+    b.title = "Conectar con Google";
+    if (s) s.textContent = "Lugares guardados solo en este dispositivo. Ingresá con Google para tenerlos en todos.";
+  }
+}
+function refLugares() { return FB.db.collection("usuarios").doc(USUARIO.uid).collection("llegar").doc("lugares"); }
+function errorNube(e) {
+  var msg = "No pude guardar los lugares en tu cuenta (" + ((e && e.code) || (e && e.message) || e) + "). Quedan en este dispositivo.";
+  if (e && e.code === "permission-denied") msg += " En Firebase → Firestore → Reglas agregá: match /usuarios/{uid}/llegar/{doc} { allow read, write: if request.auth.uid == uid; }";
+  estado(msg);
+}
+function nubeGuardar() {
+  if (!USUARIO || !FB.ok) return;
+  refLugares().set({ lugares: LUGARES, updated: Date.now() }).catch(errorNube);
+}
+function nubeCargar() {
+  if (!USUARIO || !FB.ok) return;
+  refLugares().get().then(function (snap) {
+    var d = snap && snap.exists ? snap.data() : null;
+    var nube = d && Array.isArray(d.lugares) ? d.lugares.slice() : [];
+    // combinar: lo de la nube y lo local que no esté
+    var porNombre = {};
+    nube.forEach(function (l) { if (l && l.nombre) porNombre[l.nombre] = true; });
+    LUGARES.forEach(function (l) { if (l && l.nombre && !porNombre[l.nombre]) { nube.push(l); porNombre[l.nombre] = true; } });
+    LUGARES = nube;
+    asegurarCasaTrabajo();
+    try { localStorage.setItem("llegar.lugares.v1", JSON.stringify(LUGARES)); } catch (e) {}
+    pintarLugares();
+    if (nube.some(function (l) { return l.lat != null; })) estado("Lugares cargados de tu cuenta.");
+    nubeGuardar();
+  }).catch(errorNube);
+}
+function iniciarCuenta() {
+  if (!FB.ok) { pintarCuenta(); return; }
+  FB.auth.onAuthStateChanged(function (u) {
+    USUARIO = u;
+    pintarCuenta();
+    if (u) nubeCargar();
   });
 }
 
@@ -771,6 +925,8 @@ function initMapa() {
 /* ===================== arranque ===================== */
 function iniciar() {
   initMapa();
+  cargarLugares(); pintarLugares();
+  iniciarCuenta();
   ["o", "d"].forEach(function (campo) {
     var inp = document.getElementById(campo);
     var timer = null;
