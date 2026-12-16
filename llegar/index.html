@@ -86,7 +86,7 @@ footer{margin-top:26px;color:var(--text3);font-size:.66rem;line-height:1.7}
     <span class="chip" id="c-caminar">Caminar hasta <input id="caminar" type="number" min="0" max="40" value="10" style="width:52px;padding:3px 6px;font-size:.78rem;text-align:center;border-radius:7px"/> min en total</span>
     <label class="chip on" id="l-col"><input type="checkbox" id="m-col" checked/> Colectivo</label>
     <label class="chip on" id="l-sub"><input type="checkbox" id="m-sub" checked/> Subte</label>
-    <label class="chip on" id="l-comb"><input type="checkbox" id="combinar" checked/> Permitir combinar</label>
+    <label class="chip on" id="l-solo" title="Un solo colectivo o subte. Si no hay directo, te propone caminar más antes que combinar."><input type="checkbox" id="solo" checked/> Solo un medio</label>
   </div>
 
   <div class="row" style="margin-top:12px">
@@ -99,7 +99,7 @@ footer{margin-top:26px;color:var(--text3);font-size:.66rem;line-height:1.7}
 
   <div id="res"></div>
 
-  <div class="nota">Tiempos estimados: caminata a paso normal (1,3 × la distancia en línea recta, 80 m/min), espera = media frecuencia del horario, viaje según los horarios oficiales. Es una guía: el tránsito, las frecuencias reales y las obras pueden cambiar los tiempos. Solo CABA por ahora.</div>
+  <div class="nota">Tiempos estimados: caminata a paso normal (1,3 × la distancia en línea recta, 80 m/min), espera = media frecuencia del horario, viaje según los horarios oficiales. Con <b>Solo un medio</b> se muestra únicamente un colectivo o un subte (sin combinar); si no hay con la caminata pedida, se amplía la caminata antes que sugerir una combinación. Es una guía: el tránsito, las frecuencias reales y las obras pueden cambiar los tiempos. Solo CABA por ahora.</div>
 
   <footer>Datos: <a href="https://data.buenosaires.gob.ar/" style="color:var(--text2)">Buenos Aires Data</a> — Colectivos GTFS y Subte GTFS (GCBA) · Direcciones: USIG (GCBA) · Mapas: © OpenStreetMap contributors.</footer>
 </div>
@@ -414,11 +414,26 @@ function buscar() {
     if (document.getElementById("m-sub").checked) medios.push("subte");
     if (!medios.length) { estado("Elegí al menos un medio (colectivo o subte)."); return; }
     var caminar = Number(document.getElementById("caminar").value) || 0;
-    var combinar = document.getElementById("combinar").checked;
+    var solo = document.getElementById("solo").checked;
+    var combinar = !solo;
     var t0 = Date.now();
     RESULTADOS = rutear(RED, PREP, ORIGEN, DESTINO, { caminar: caminar, medios: medios, combinar: combinar, ahora: new Date() });
+    var caminarUsado = caminar;
+    if (solo && !RESULTADOS.length) {
+      // No hay un solo medio caminando lo pedido: probamos caminar un poco más
+      // antes que proponer una combinación (preferencia del usuario).
+      var intentos = [15, 20, 25, 30].filter(function (x) { return x > caminar; });
+      for (var ii = 0; ii < intentos.length; ii++) {
+        RESULTADOS = rutear(RED, PREP, ORIGEN, DESTINO, { caminar: intentos[ii], medios: medios, combinar: false, ahora: new Date() });
+        if (RESULTADOS.length) { caminarUsado = intentos[ii]; break; }
+      }
+    }
     SELECCIONADO = -1;
-    estado(RESULTADOS.length ? ("Listo · " + (Date.now() - t0) + " ms") : "No encontré viajes con esas condiciones.");
+    if (RESULTADOS.length && caminarUsado > caminar) {
+      estado("Con " + caminar + " min de caminata no hay un solo medio: te muestro hasta " + caminarUsado + " min.");
+    } else {
+      estado(RESULTADOS.length ? ("Listo · " + (Date.now() - t0) + " ms") : "No encontré viajes con esas condiciones.");
+    }
     pintarResultados();
     if (RESULTADOS.length) seleccionar(0);
     else limpiarCapa();
@@ -456,7 +471,7 @@ function pintarResultados() {
       "<div class='pasos'>" + pasos + "</div></div>";
   }).join("");
 }
-function ultimoEstadoVacio() { return "No hay viajes para mostrar. Probá ampliar la caminata, habilitar los dos medios o permitir combinar."; }
+function ultimoEstadoVacio() { return "No hay viajes para mostrar. Probá ampliar la caminata, habilitar los dos medios o destildar “Solo un medio” (para permitir una combinación)."; }
 
 function limpiarCapa() { if (CAPA && MAPA) { MAPA.removeLayer(CAPA); CAPA = null; } }
 
@@ -538,7 +553,7 @@ function iniciar() {
       if (MAPA) MAPA.getContainer().style.cursor = "crosshair";
     });
   });
-  ["m-col", "m-sub", "combinar"].forEach(function (id) {
+  ["m-col", "m-sub", "solo"].forEach(function (id) {
     var el = document.getElementById(id);
     el.addEventListener("change", function () {
       var chip = el.closest(".chip"); if (chip) chip.classList.toggle("on", el.checked);
