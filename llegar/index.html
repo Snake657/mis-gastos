@@ -567,19 +567,45 @@ function pintarCuenta() {
     if (s) s.textContent = "Lugares guardados solo en este dispositivo. Ingresá con Google para tenerlos en todos.";
   }
 }
-function refLugares() { return FB.db.collection("usuarios").doc(USUARIO.uid).collection("llegar").doc("lugares"); }
+// Dónde guardar los lugares en Firestore. Primero la colección propia "llegar";
+// si las reglas no la permiten, se usa un documento dentro de "cartera" (que ya
+// está habilitada para la cuenta). Así funciona aunque falte la regla nueva.
+var RUTAS_NUBE = [["llegar", "lugares"], ["cartera", "lugar_llegar"]];
+var _rutaNube = null;
+function docRuta(r) { return FB.db.collection("usuarios").doc(USUARIO.uid).collection(r[0]).doc(r[1]); }
+function elegirRuta() {
+  var i = 0;
+  function siguiente() {
+    if (i >= RUTAS_NUBE.length) return Promise.reject({ code: "permission-denied" });
+    var r = RUTAS_NUBE[i++];
+    return docRuta(r).get().then(function (snap) { _rutaNube = r; return snap; })
+      .catch(function (e) { if (e && e.code === "permission-denied") return siguiente(); throw e; });
+  }
+  return siguiente();
+}
 function errorNube(e) {
-  var msg = "No pude guardar los lugares en tu cuenta (" + ((e && e.code) || (e && e.message) || e) + "). Quedan en este dispositivo.";
+  var p = _rutaNube ? ("usuarios/{uid}/" + _rutaNube[0] + "/" + _rutaNube[1]) : "usuarios/{uid}/llegar/lugares";
+  var msg = "No pude guardar los lugares en tu cuenta (" + ((e && e.code) || (e && e.message) || e) + ", " + p + "). Quedan en este dispositivo.";
   if (e && e.code === "permission-denied") msg += " En Firebase → Firestore → Reglas agregá: match /usuarios/{uid}/llegar/{doc} { allow read, write: if request.auth.uid == uid; }";
   estado(msg);
 }
 function nubeGuardar() {
   if (!USUARIO || !FB.ok) return;
-  refLugares().set({ lugares: LUGARES, updated: Date.now() }).catch(errorNube);
+  var datos = { lugares: LUGARES, updated: Date.now() };
+  var i = 0;
+  var intentar = function () {
+    if (i >= RUTAS_NUBE.length) { errorNube({ code: "permission-denied" }); return; }
+    var r = RUTAS_NUBE[i++];
+    docRuta(r).set(datos).then(function () { _rutaNube = r; }).catch(function (e) {
+      if (e && e.code === "permission-denied") { intentar(); return; }
+      errorNube(e);
+    });
+  };
+  intentar();
 }
 function nubeCargar() {
   if (!USUARIO || !FB.ok) return;
-  refLugares().get().then(function (snap) {
+  elegirRuta().then(function (snap) {
     var d = snap && snap.exists ? snap.data() : null;
     var nube = d && Array.isArray(d.lugares) ? d.lugares.slice() : [];
     // combinar: lo de la nube y lo local que no esté
