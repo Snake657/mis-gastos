@@ -5,7 +5,7 @@
  * Agregar al body: <div id="canuto-nav"></div>
  *
  * Layout: logo · botón "Herramientas ▼" (abre panel) · botón Contacto
- * El panel desplegable tiene 3 cards destacadas grandes arriba y 4 más chicas abajo.
+ * El panel desplegable tiene 3 cards destacadas grandes arriba y 8 más chicas abajo.
  */
 (function() {
   const TOOLS = [
@@ -16,6 +16,10 @@
     { id: 'dolar-historico', label: 'Dólar Histórico', emoji: '📈', href: '/dolar-historico/', desc: 'Serie diaria del dólar desde 2003',    color: 'sky'    },
     { id: 'gastos',          label: 'Mis Gastos',      emoji: '💳', href: '/gastos/',          desc: 'Calendario de gastos fijos del mes',   color: 'rose'   },
     { id: 'retiro',          label: 'Mi Retiro',       emoji: '🏖️', href: '/retiro/',          desc: 'Tu número para no trabajar más',       color: 'teal'   },
+    { id: 'luz',             label: 'Cortes de Luz',   emoji: '💡', href: '/luz/',             desc: 'Cortes de luz en el AMBA en vivo',      color: 'amber', live: true },
+    { id: 'cartera',         label: 'Mi Cartera',      emoji: '📊', href: '/cartera/',         desc: 'CEDEARs, acciones, dólares y FCI',       color: 'sky'    },
+    { id: 'llegar',          label: 'Llegar',          emoji: '🚌', href: '/llegar/',          desc: 'Qué colectivo o subte tomar en CABA',    color: 'green'  },
+    { id: 'eventos',         label: 'Eventos en Núñez', emoji: '🎫', href: '/eventos/',        desc: 'Partidos y recitales cerca de Jaramillo 1600', color: 'violet' },
   ];
   const CONTACT_EMAIL = 'admin.canuto.ar@gmail.com';
 
