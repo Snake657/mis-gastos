@@ -230,10 +230,10 @@ function rutear(red, prep, o, d, opt) {
     vistos.add(k); opciones.push(op);
   }
 
-  // solo caminar
+  // solo caminar: se agrega más abajo, cuando ya sabemos cuánto tarda lo mejor
+  // en transporte (para poder recomendar caminar si es casi lo mismo)
   var dmOD = hav(o.lat, o.lon, d.lat, d.lon);
   var minOD = walkMin(dmOD);
-  if (minOD <= caminar) agregar({ total: minOD, caminar: minOD, transbordos: -1, pasos: [{ k: "walk", min: minOD, m: walkM(dmOD), p0: { lat: o.lat, lon: o.lon }, p1: { lat: d.lat, lon: d.lon } }] });
 
   // directos
   for (var pi = 0; pi < P.length; pi++) {
@@ -358,6 +358,24 @@ function rutear(red, prep, o, d, opt) {
     }
   }
 
+  // ── ¿conviene caminar? ───────────────────────────────────────────────────
+  // Si ir caminando es casi tan rápido como la mejor opción en transporte
+  // (hasta MARGEN_CAMINAR minutos más), se recomienda caminar y se muestra
+  // primero: no vale la pena esperar un colectivo por 1 o 2 minutos.
+  // Se permite hasta 2 min por encima del límite de caminata en ese caso.
+  var MARGEN_CAMINAR = 2;
+  var minT = Infinity;
+  for (var oi = 0; oi < opciones.length; oi++) if (opciones[oi].transbordos >= 0 && opciones[oi].total < minT) minT = opciones[oi].total;
+  var cerca = minT < Infinity && minOD <= minT + MARGEN_CAMINAR;
+  var permitido = minOD <= caminar || (cerca && minOD <= caminar + MARGEN_CAMINAR);
+  if (permitido) {
+    opciones.push({
+      total: minOD, caminar: minOD, transbordos: -1,
+      recomendado: cerca || minT === Infinity,
+      pasos: [{ k: "walk", min: minOD, m: walkM(dmOD), p0: { lat: o.lat, lon: o.lon }, p1: { lat: d.lat, lon: d.lon } }],
+    });
+  }
+
   // precio: subte tarifa fija, colectivo según tramo; en combinaciones se aplica
   // el 50% al segundo tramo (Red SUBE, dentro de CABA).
   opciones.forEach(function (op) {
@@ -377,9 +395,9 @@ function rutear(red, prep, o, d, opt) {
     op.precio = total;
   });
   if (prioridad === "barata") {
-    opciones.sort(function (a, b) { return a.precio - b.precio || a.total - b.total; });
+    opciones.sort(function (a, b) { return (a.recomendado === b.recomendado) ? (a.precio - b.precio || a.total - b.total) : (a.recomendado ? -1 : 1); });
   } else {
-    opciones.sort(function (a, b) { return a.total - b.total; });
+    opciones.sort(function (a, b) { return (a.recomendado === b.recomendado) ? (a.total - b.total) : (a.recomendado ? -1 : 1); });
   }
   return opciones.slice(0, 6);
 }
@@ -412,7 +430,10 @@ function fmins(n) { var v = Math.round(n); if (n > 0 && v < 1) v = 1; return v.t
 function nombreParada(s) {
   var n = String(s || "");
   var m = /^(\d+)\s+(.+)$/.exec(n);
-  return m ? (m[2] + " " + m[1]) : n;
+  // "9 DE JULIO" / "29 DE SEPTIEMBRE 2001-2099" son nombres de calle, no un
+  // número primero: esos no se tocan.
+  if (m && !/^DE\s/i.test(m[2])) return m[2] + " " + m[1];
+  return n;
 }
 function fpesos(n) { return "$" + (Math.round((n || 0) * 100) / 100).toLocaleString("es-AR", { minimumFractionDigits: 0, maximumFractionDigits: 2 }); }
 
@@ -869,12 +890,18 @@ function pintarResultados() {
   }
   var mejor = RESULTADOS[0];
   var como = mejor.transbordos === -1 ? "caminando" : mejor.pasos.filter(function (p) { return p.k === "ride"; }).map(etiquetaCorta).join(" + ");
-  if (rz) rz.innerHTML = "Encontré <b>" + RESULTADOS.length + "</b> opci" + (RESULTADOS.length === 1 ? "ón" : "ones") +
-    " · " + (PRIORIDAD === "barata" ? "más barata" : "más rápida") + ": <b>" + esc(como) + "</b> · " + fmins(mejor.total) + " min (caminando " + fmins(mejor.caminar) + " min) · ≈ " + fpesos(mejor.precio) +
-    (MEJOR_COMBO ? "<br/><span style='color:var(--amber)'>Hay una combinación más rápida (" + fmins(MEJOR_COMBO.total) + " min): destildá “Solo un medio” para verla.</span>" : "") +
+  var pistas = (MEJOR_COMBO ? "<br/><span style='color:var(--amber)'>Hay una combinación más rápida (" + fmins(MEJOR_COMBO.total) + " min): destildá “Solo un medio” para verla.</span>" : "") +
     (MEJOR_CAM ? "<br/><span style='color:var(--amber)'>Hay una opción más rápida caminando más (" + fmins(MEJOR_CAM.op.total) + " min, " + fmins(MEJOR_CAM.op.caminar) + " min a pie): subí “Caminar hasta” a " + MEJOR_CAM.hasta + ".</span>" : "");
+  if (mejor.transbordos === -1 && mejor.recomendado) {
+    var trans = null;
+    for (var ti = 0; ti < RESULTADOS.length; ti++) if (RESULTADOS[ti].transbordos >= 0) { trans = RESULTADOS[ti]; break; }
+    if (rz) rz.innerHTML = "Conviene <b>caminar</b>: son <b>" + fmins(mejor.total) + " min</b>" +
+      (trans ? " y la mejor opción en transporte tarda " + fmins(trans.total) + " min (" + esc(trans.pasos.filter(function (p) { return p.k === "ride"; }).map(etiquetaCorta).join(" + ")) + ")" : "") +
+      ". No vale la pena esperar por tan poca diferencia." + pistas;
+  } else if (rz) rz.innerHTML = "Encontré <b>" + RESULTADOS.length + "</b> opci" + (RESULTADOS.length === 1 ? "ón" : "ones") +
+    " · " + (PRIORIDAD === "barata" ? "más barata" : "más rápida") + ": <b>" + esc(como) + "</b> · " + fmins(mejor.total) + " min (caminando " + fmins(mejor.caminar) + " min) · ≈ " + fpesos(mejor.precio) + pistas;
   el.innerHTML = RESULTADOS.map(function (op, idx) {
-    var b = op.transbordos === -1 ? "<span class='badge walk'>solo caminando</span>" : op.transbordos === 0 ? "<span class='badge dir'>directo</span>" : "<span class='badge comb'>1 combinación</span>";
+    var b = op.transbordos === -1 ? "<span class='badge walk'>" + (op.recomendado ? "✓ conviene caminar" : "solo caminando") + "</span>" : op.transbordos === 0 ? "<span class='badge dir'>directo</span>" : "<span class='badge comb'>1 combinación</span>";
     var pasos = op.pasos.map(function (ps) {
       if (ps.k === "walk") {
         var por = (ps.geo && ps.geo.calles && ps.geo.calles.length)
