@@ -62,6 +62,8 @@ button{font-family:inherit;cursor:pointer}
 .estado{font-size:.78rem;color:var(--text2);min-height:18px}
 .resumen{margin-top:12px;font-size:.82rem;color:var(--text2);line-height:1.5}
 .resumen b{color:var(--text)}
+.prio-btn{background:transparent;border:none;color:var(--text2);padding:4px 10px;border-radius:999px;font-size:.76rem}
+.prio-btn.on{background:var(--teal);color:#04211d;font-weight:700}
 footer{margin-top:26px;color:var(--text3);font-size:.66rem;line-height:1.7}
 </style>
 </head>
@@ -89,6 +91,10 @@ footer{margin-top:26px;color:var(--text3);font-size:.66rem;line-height:1.7}
     <label class="chip on" id="l-col"><input type="checkbox" id="m-col" checked/> Colectivo</label>
     <label class="chip on" id="l-sub"><input type="checkbox" id="m-sub" checked/> Subte</label>
     <label class="chip on" id="l-solo" title="Un solo colectivo o subte. Si no hay directo, te propone caminar más antes que combinar."><input type="checkbox" id="solo" checked/> Solo un medio</label>
+    <span class="chip" id="l-prior" style="gap:0;padding:3px" title="Ordenar los resultados por tiempo o por precio">
+      <button type="button" class="prio-btn on" id="pr-rapida">Más rápida</button>
+      <button type="button" class="prio-btn" id="pr-barata">Más barata</button>
+    </span>
   </div>
 
   <div class="row" style="margin-top:12px">
@@ -103,7 +109,7 @@ footer{margin-top:26px;color:var(--text3);font-size:.66rem;line-height:1.7}
   <div id="map"></div>
   <div class="mapa-ayuda">Tocá el mapa para fijar el origen o el destino (con los botones "en mapa").</div>
 
-  <div class="nota">Tiempos estimados: caminata a 5 km/h con 1,15 × la distancia en línea recta (al elegir una opción se reemplaza por el recorrido real por calles, con las calles indicadas). En colectivo se suma un 20% al tiempo de tabla del GTFS, porque no hay datos de tránsito ni tiempos reales. Espera = media frecuencia del horario. Con <b>Solo un medio</b> se muestra únicamente un colectivo o un subte (sin combinar); si no hay con la caminata pedida, se amplía la caminata antes que sugerir una combinación. Es una guía: el tránsito, las frecuencias reales y las obras pueden cambiar los tiempos. Solo CABA por ahora.</div>
+  <div class="nota">Tiempos estimados: caminata a 5 km/h con 1,15 × la distancia en línea recta (al elegir una opción se reemplaza por el recorrido real por calles, con las calles indicadas). En colectivo se suma un 20% al tiempo de tabla del GTFS, porque no hay datos de tránsito ni tiempos reales. Espera = media frecuencia del horario. Precios: tarifas CABA de diciembre 2026 con SUBE registrada (colectivo $996,60 a $1.278,05 según distancia; subte $1.966); en una combinación se aplica 50% al segundo tramo si califica para la Red SUBE. Con <b>Solo un medio</b> se muestra únicamente un colectivo o un subte (sin combinar); si no hay con la caminata pedida, se amplía la caminata antes que sugerir una combinación. Con <b>Más rápida / Más barata</b> se ordenan los resultados por tiempo o por precio. Es una guía: el tránsito, las frecuencias reales y las obras pueden cambiar los tiempos. Solo CABA por ahora.</div>
 
   <footer>Datos: <a href="https://data.buenosaires.gob.ar/" style="color:var(--text2)">Buenos Aires Data</a> — Colectivos GTFS y Subte GTFS (GCBA) · Direcciones: USIG (GCBA) · Mapas: © OpenStreetMap contributors.</footer>
 </div>
@@ -114,6 +120,8 @@ footer{margin-top:26px;color:var(--text3);font-size:.66rem;line-height:1.7}
 /* ===================== util ===================== */
 var RED = null, PREP = null, MAPA = null, CAPA = null, MARK = {};
 var ORIGEN = null, DESTINO = null, RESULTADOS = [], SELECCIONADO = -1, PENDIENTE = null;
+var PRIORIDAD = "rapida";
+var MEJOR_COMBO = null;
 var VECINOS_CACHE = new Map();
 
 function hav(lat1, lon1, lat2, lon2) {
@@ -134,6 +142,13 @@ function walkM(dist) { return dist * WALK_F; }
 // Los horarios del GTFS son teóricos (sin tránsito). Se suma un 20% al tiempo
 // de viaje en colectivo para que no quede tan optimista.
 var BUS_F = 1.2;
+
+// Tarifas CABA diciembre 2026 (SUBE registrada). Colectivo según distancia.
+var TARIFA = { subte: 1966, bus: [[3000, 996.6], [6000, 1107.39], [12000, 1192.68], [27000, 1278.05]] };
+function tarifaColectivo(metros) {
+  for (var i = 0; i < TARIFA.bus.length; i++) if (metros <= TARIFA.bus[i][0]) return TARIFA.bus[i][1];
+  return TARIFA.bus[TARIFA.bus.length - 1][1];
+}
 
 function preparar(red) {
   var S = red.stops, P = red.pats, sp = [], grid = new Map(), G = 0.0025;
@@ -170,6 +185,7 @@ function rutear(red, prep, o, d, opt) {
   var caminar = Math.max(0, Number(opt.caminar)); if (!isFinite(caminar)) caminar = 10;
   var medios = opt.medios || ["colectivo", "subte"];
   var combinar = !!opt.combinar;
+  var prioridad = opt.prioridad === "barata" ? "barata" : "rapida";
   var ahora = opt.ahora || new Date();
   var dia = tipoDia(ahora), t0 = segDia(ahora);
   var S = red.stops, P = red.pats, sp = prep.sp, grid = prep.grid, G = prep.G;
@@ -321,7 +337,29 @@ function rutear(red, prep, o, d, opt) {
     }
   }
 
-  opciones.sort(function (a, b) { return a.total - b.total; });
+  // precio: subte tarifa fija, colectivo según tramo; en combinaciones se aplica
+  // el 50% al segundo tramo (Red SUBE, dentro de CABA).
+  opciones.forEach(function (op) {
+    var rides = op.pasos.filter(function (p) { return p.k === "ride"; });
+    var total = 0;
+    rides.forEach(function (p, i) {
+      var pat = P[p.pat];
+      var f;
+      if (p.modo === "subte") f = TARIFA.subte;
+      else {
+        var m = (pat.d && pat.d.length > p.pos1) ? (pat.d[p.pos1] - pat.d[p.pos0]) : 3000;
+        f = tarifaColectivo(m);
+      }
+      if (i > 0) f *= 0.5;
+      total += f;
+    });
+    op.precio = total;
+  });
+  if (prioridad === "barata") {
+    opciones.sort(function (a, b) { return a.precio - b.precio || a.total - b.total; });
+  } else {
+    opciones.sort(function (a, b) { return a.total - b.total; });
+  }
   return opciones.slice(0, 6);
 }
 
@@ -348,6 +386,7 @@ function estado(t) { estadoEl.textContent = t || ""; }
 function esc(s) { return String(s == null ? "" : s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
 function fnum(n) { return Math.round(n).toLocaleString("es-AR"); }
 function fmins(n) { return (Math.round(n * 2) / 2).toLocaleString("es-AR"); }
+function fpesos(n) { return "$" + (Math.round((n || 0) * 100) / 100).toLocaleString("es-AR", { minimumFractionDigits: 0, maximumFractionDigits: 2 }); }
 
 function mostrarPunto(campo) {
   var pt = campo === "o" ? ORIGEN : DESTINO;
@@ -486,18 +525,24 @@ function buscar() {
     var solo = document.getElementById("solo").checked;
     var combinar = !solo;
     var t0 = Date.now();
-    RESULTADOS = rutear(RED, PREP, ORIGEN, DESTINO, { caminar: caminar, medios: medios, combinar: combinar, ahora: new Date() });
+    RESULTADOS = rutear(RED, PREP, ORIGEN, DESTINO, { caminar: caminar, medios: medios, combinar: combinar, ahora: new Date(), prioridad: PRIORIDAD });
     var caminarUsado = caminar;
     if (solo && !RESULTADOS.length) {
       // No hay un solo medio caminando lo pedido: probamos caminar un poco más
       // antes que proponer una combinación (preferencia del usuario).
       var intentos = [15, 20, 25, 30].filter(function (x) { return x > caminar; });
       for (var ii = 0; ii < intentos.length; ii++) {
-        RESULTADOS = rutear(RED, PREP, ORIGEN, DESTINO, { caminar: intentos[ii], medios: medios, combinar: false, ahora: new Date() });
+        RESULTADOS = rutear(RED, PREP, ORIGEN, DESTINO, { caminar: intentos[ii], medios: medios, combinar: false, ahora: new Date(), prioridad: PRIORIDAD });
         if (RESULTADOS.length) { caminarUsado = intentos[ii]; break; }
       }
     }
     SELECCIONADO = -1;
+    MEJOR_COMBO = null;
+    if (solo && RESULTADOS.length) {
+      // Si hay una combinación más rápida que el mejor de un solo medio, avisar.
+      var alt = rutear(RED, PREP, ORIGEN, DESTINO, { caminar: caminarUsado, medios: medios, combinar: true, ahora: new Date(), prioridad: "rapida" });
+      if (alt.length && alt[0].total < RESULTADOS[0].total - 0.5) MEJOR_COMBO = alt[0];
+    }
     if (RESULTADOS.length && caminarUsado > caminar) {
       estado("Con " + caminar + " min de caminata no hay un solo medio: te muestro hasta " + caminarUsado + " min.");
     } else {
@@ -538,7 +583,8 @@ function pintarResultados() {
   var mejor = RESULTADOS[0];
   var como = mejor.transbordos === -1 ? "caminando" : mejor.pasos.filter(function (p) { return p.k === "ride"; }).map(etiquetaCorta).join(" + ");
   if (rz) rz.innerHTML = "Encontré <b>" + RESULTADOS.length + "</b> opci" + (RESULTADOS.length === 1 ? "ón" : "ones") +
-    " · mejor: <b>" + esc(como) + "</b> · " + fmins(mejor.total) + " min (caminando " + fmins(mejor.caminar) + " min)";
+    " · " + (PRIORIDAD === "barata" ? "más barata" : "más rápida") + ": <b>" + esc(como) + "</b> · " + fmins(mejor.total) + " min (caminando " + fmins(mejor.caminar) + " min) · ≈ " + fpesos(mejor.precio) +
+    (MEJOR_COMBO ? "<br/><span style='color:var(--amber)'>Hay una combinación más rápida (" + fmins(MEJOR_COMBO.total) + " min): destildá “Solo un medio” para verla.</span>" : "");
   el.innerHTML = RESULTADOS.map(function (op, idx) {
     var b = op.transbordos === -1 ? "<span class='badge walk'>solo caminando</span>" : op.transbordos === 0 ? "<span class='badge dir'>directo</span>" : "<span class='badge comb'>1 combinación</span>";
     var pasos = op.pasos.map(function (ps) {
@@ -557,13 +603,30 @@ function pintarResultados() {
       return "<div class='paso'><span class='ico'>" + tipoClase(ps) + "</span><div><span class='linea " + clase + "'>" + esc(nombreLinea(ps)) + "</span><br/>subí en <b>" + esc(ps.desde.nom) + "</b> → bajá en <b>" + esc(ps.hasta.nom) + "</b><br/><small>" + fmins(ps.min) + " min de viaje · espera ~" + fmins(ps.espera) + " min" + extra + "</small></div></div>";
     }).join("");
     return "<div class='card" + (idx === SELECCIONADO ? " sel" : "") + "' onclick='seleccionar(" + idx + ")'>" +
-      "<div class='card-head'><span class='card-total'>" + fmins(op.total) + " min</span><span class='card-sub'>caminando " + fmins(op.caminar) + " min</span>" + b + "</div>" +
+      "<div class='card-head'><span class='card-total'>" + fmins(op.total) + " min</span><span class='card-sub'>caminando " + fmins(op.caminar) + " min</span>" + b +
+      "<span class='badge' title='Tarifa estimada, SUBE registrada (dic-2026)'>≈ " + fpesos(op.precio) + "</span></div>" +
       "<div class='pasos'>" + pasos + "</div></div>";
   }).join("");
 }
 function ultimoEstadoVacio() { return "No hay viajes para mostrar. Probá ampliar la caminata, habilitar los dos medios o destildar “Solo un medio” (para permitir una combinación)."; }
 
 function limpiarCapa() { if (CAPA && MAPA) { MAPA.removeLayer(CAPA); CAPA = null; } }
+
+var _autoT = null, _camT = null;
+// Si ya hay un resultado y se toca un medio, la caminata o la prioridad, se
+// vuelve a buscar solo (para que quede solo lo que corresponde).
+function autoBuscar() {
+  if (!ORIGEN || !DESTINO || !RED) return;
+  clearTimeout(_autoT);
+  _autoT = setTimeout(buscar, 350);
+}
+function setPrioridad(p) {
+  PRIORIDAD = p === "barata" ? "barata" : "rapida";
+  var a = document.getElementById("pr-rapida"), b = document.getElementById("pr-barata");
+  if (a) a.classList.toggle("on", PRIORIDAD === "rapida");
+  if (b) b.classList.toggle("on", PRIORIDAD === "barata");
+  autoBuscar();
+}
 
 // Invertir origen y destino (para volver).
 function invertir() {
@@ -708,11 +771,15 @@ function iniciar() {
     var el = document.getElementById(id);
     el.addEventListener("change", function () {
       var chip = el.closest(".chip"); if (chip) chip.classList.toggle("on", el.checked);
+      autoBuscar();
     });
   });
+  document.getElementById("pr-rapida").addEventListener("click", function () { setPrioridad("rapida"); });
+  document.getElementById("pr-barata").addEventListener("click", function () { setPrioridad("barata"); });
   document.getElementById("go").addEventListener("click", buscar);
   document.getElementById("swap").addEventListener("click", invertir);
   document.getElementById("caminar").addEventListener("keydown", function (ev) { if (ev.key === "Enter") buscar(); });
+  document.getElementById("caminar").addEventListener("input", function () { clearTimeout(_camT); _camT = setTimeout(autoBuscar, 600); });
   estado("Cargando la red (4 MB)…");
   cargarRed();
 }
