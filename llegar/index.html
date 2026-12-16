@@ -87,7 +87,7 @@ footer{margin-top:26px;color:var(--text3);font-size:.66rem;line-height:1.7}
   <div id="d-punto" class="punto" style="display:none"></div>
 
   <div class="chips">
-    <span class="chip" id="c-caminar">Caminar hasta <input id="caminar" type="number" min="0" max="40" value="10" style="width:52px;padding:3px 6px;font-size:.78rem;text-align:center;border-radius:7px"/> min en total</span>
+    <span class="chip" id="c-caminar">Caminar hasta <input id="caminar" type="number" min="0" max="40" value="10" style="width:52px;padding:3px 6px;font-size:.78rem;text-align:center;border-radius:7px"/> min por tramo</span>
     <label class="chip on" id="l-col"><input type="checkbox" id="m-col" checked/> Colectivo</label>
     <label class="chip on" id="l-sub"><input type="checkbox" id="m-sub" checked/> Subte</label>
     <label class="chip on" id="l-solo" title="Un solo colectivo o subte. Si no hay directo, te propone caminar más antes que combinar."><input type="checkbox" id="solo" checked/> Solo un medio</label>
@@ -109,7 +109,7 @@ footer{margin-top:26px;color:var(--text3);font-size:.66rem;line-height:1.7}
   <div id="map"></div>
   <div class="mapa-ayuda">Tocá el mapa para fijar el origen o el destino (con los botones "en mapa").</div>
 
-  <div class="nota">Tiempos estimados: caminata a 5 km/h con 1,15 × la distancia en línea recta (al elegir una opción se reemplaza por el recorrido real por calles, con las calles indicadas). En colectivo se suma un 20% al tiempo de tabla del GTFS, porque no hay datos de tránsito ni tiempos reales. Espera = media frecuencia del horario. Precios: tarifas CABA de diciembre 2026 con SUBE registrada (colectivo $996,60 a $1.278,05 según distancia; subte $1.966); en una combinación se aplica 50% al segundo tramo si califica para la Red SUBE. Con <b>Solo un medio</b> se muestra únicamente un colectivo o un subte (sin combinar); si no hay con la caminata pedida, se amplía la caminata antes que sugerir una combinación. Con <b>Más rápida / Más barata</b> se ordenan los resultados por tiempo o por precio. Es una guía: el tránsito, las frecuencias reales y las obras pueden cambiar los tiempos. Solo CABA por ahora.</div>
+  <div class="nota">Tiempos estimados: caminata a 5 km/h con 1,15 × la distancia en línea recta (al elegir una opción se reemplaza por el recorrido real por calles, con las calles indicadas). "Caminar hasta X min por tramo" es el máximo de cada tramo a pie (acceso, salida y cambio); el total caminado se muestra en cada opción. En colectivo se suma un 20% al tiempo de tabla del GTFS, porque no hay datos de tránsito ni tiempos reales. Espera = media frecuencia del horario. Precios: tarifas CABA de diciembre 2026 con SUBE registrada (colectivo $996,60 a $1.278,05 según distancia; subte $1.966); en una combinación se aplica 50% al segundo tramo si califica para la Red SUBE. Con <b>Solo un medio</b> se muestra únicamente un colectivo o un subte (sin combinar). Con <b>Más rápida / Más barata</b> se ordenan los resultados por tiempo o por precio. Es una guía: el tránsito, las frecuencias reales y las obras pueden cambiar los tiempos. Solo CABA por ahora.</div>
 
   <footer>Datos: <a href="https://data.buenosaires.gob.ar/" style="color:var(--text2)">Buenos Aires Data</a> — Colectivos GTFS y Subte GTFS (GCBA) · Direcciones: USIG (GCBA) · Mapas: © OpenStreetMap contributors.</footer>
 </div>
@@ -121,7 +121,7 @@ footer{margin-top:26px;color:var(--text3);font-size:.66rem;line-height:1.7}
 var RED = null, PREP = null, MAPA = null, CAPA = null, MARK = {};
 var ORIGEN = null, DESTINO = null, RESULTADOS = [], SELECCIONADO = -1, PENDIENTE = null;
 var PRIORIDAD = "rapida";
-var MEJOR_COMBO = null;
+var MEJOR_COMBO = null, MEJOR_CAM = null;
 var VECINOS_CACHE = new Map();
 
 function hav(lat1, lon1, lat2, lon2) {
@@ -230,7 +230,6 @@ function rutear(red, prep, o, d, opt) {
         var id = dPos[b];
         if (id <= io) continue;
         var wD = dSet.get(p.s[id]);
-        if (wO + wD > caminar) continue;
         var h = headway(p, dia, t0 + wO * 60);
         if (h == null) continue;
         var espera = Math.min(h / 2 / 60, 30);
@@ -299,7 +298,7 @@ function rutear(red, prep, o, d, opt) {
           for (var ny = 0; ny < nb.length; ny++) {
             var y = nb[ny][0], dmT = nb[ny][1];
             var wT = walkMin(dmT);
-            if (wO1 + wT > caminar) continue;
+            if (wT > caminar) continue;
             var lista = sp[y];
             for (var lz = 0; lz < lista.length; lz++) {
               var pi2 = lista[lz][0], pos2 = lista[lz][1];
@@ -315,7 +314,6 @@ function rutear(red, prep, o, d, opt) {
               for (var dd = 0; dd < dpos.length; dd++) {
                 var id2 = dpos[dd][0], wD2 = dpos[dd][1];
                 if (id2 <= pos2) continue;
-                if (wO1 + wT + wD2 > caminar) continue;
                 var f2 = p2.tipo === "colectivo" ? BUS_F : 1;
                 var min2 = ((p2.t[id2] - p2.t[pos2]) / 60) * f2;
                 var total2 = tX + wT + espera2 + min2 + wD2;
@@ -508,6 +506,29 @@ function cargarRed() {
   return CARGANDO;
 }
 
+// Busca, después de mostrar lo principal, si hay algo más rápido que quedó
+// afuera por "Solo un medio" o por el límite de caminata.
+function calcularPistas(caminar, caminarUsado, medios, combinar) {
+  if (PRIORIDAD !== "rapida" || !RESULTADOS.length || !ORIGEN || !DESTINO) return;
+  var base = RESULTADOS[0];
+  var cambio = false;
+  if (document.getElementById("solo").checked) {
+    var alt = rutear(RED, PREP, ORIGEN, DESTINO, { caminar: caminarUsado, medios: medios, combinar: true, ahora: new Date(), prioridad: "rapida" });
+    if (alt.length && alt[0].total < base.total - 0.5) { MEJOR_COMBO = alt[0]; cambio = true; }
+  }
+  var mas = Math.min(30, Math.max(20, caminarUsado + 10));
+  if (mas > caminarUsado) {
+    var alt2 = rutear(RED, PREP, ORIGEN, DESTINO, { caminar: mas, medios: medios, combinar: combinar, ahora: new Date(), prioridad: "rapida" });
+    if (alt2.length && alt2[0].total < base.total - 0.5 && alt2[0].caminar > base.caminar + 0.5) {
+      var wmax = 0;
+      alt2[0].pasos.forEach(function (p) { if (p.k === "walk" && p.min > wmax) wmax = p.min; });
+      MEJOR_CAM = { op: alt2[0], hasta: Math.max(1, Math.ceil(wmax)) };
+      cambio = true;
+    }
+  }
+  if (cambio) pintarResultados();
+}
+
 function buscar() {
   if (!ORIGEN || !DESTINO) { estado("Faltan origen o destino."); return; }
   if (!RED) {
@@ -537,12 +558,7 @@ function buscar() {
       }
     }
     SELECCIONADO = -1;
-    MEJOR_COMBO = null;
-    if (solo && RESULTADOS.length) {
-      // Si hay una combinación más rápida que el mejor de un solo medio, avisar.
-      var alt = rutear(RED, PREP, ORIGEN, DESTINO, { caminar: caminarUsado, medios: medios, combinar: true, ahora: new Date(), prioridad: "rapida" });
-      if (alt.length && alt[0].total < RESULTADOS[0].total - 0.5) MEJOR_COMBO = alt[0];
-    }
+    MEJOR_COMBO = null; MEJOR_CAM = null;
     if (RESULTADOS.length && caminarUsado > caminar) {
       estado("Con " + caminar + " min de caminata no hay un solo medio: te muestro hasta " + caminarUsado + " min.");
     } else {
@@ -554,12 +570,13 @@ function buscar() {
     if (RESULTADOS.length) {
       // que el resultado no quede al final de la página sin que se vea
       try { document.getElementById("resumen").scrollIntoView({ behavior: "smooth", block: "start" }); } catch (e) {}
+      // las pistas (combinación / más caminata) se calculan después de pintar
+      setTimeout(function () { try { calcularPistas(caminar, caminarUsado, medios, combinar); } catch (e) {} }, 40);
     }
   }, 30);
 }
 
-function tipoClase(paso) {
-  if (paso.k === "walk") return "🚶";
+function tipoClase(paso) {  if (paso.k === "walk") return "🚶";
   return paso.modo === "subte" ? "🚇" : "🚌";
 }
 function nombreLinea(paso) {
@@ -584,7 +601,8 @@ function pintarResultados() {
   var como = mejor.transbordos === -1 ? "caminando" : mejor.pasos.filter(function (p) { return p.k === "ride"; }).map(etiquetaCorta).join(" + ");
   if (rz) rz.innerHTML = "Encontré <b>" + RESULTADOS.length + "</b> opci" + (RESULTADOS.length === 1 ? "ón" : "ones") +
     " · " + (PRIORIDAD === "barata" ? "más barata" : "más rápida") + ": <b>" + esc(como) + "</b> · " + fmins(mejor.total) + " min (caminando " + fmins(mejor.caminar) + " min) · ≈ " + fpesos(mejor.precio) +
-    (MEJOR_COMBO ? "<br/><span style='color:var(--amber)'>Hay una combinación más rápida (" + fmins(MEJOR_COMBO.total) + " min): destildá “Solo un medio” para verla.</span>" : "");
+    (MEJOR_COMBO ? "<br/><span style='color:var(--amber)'>Hay una combinación más rápida (" + fmins(MEJOR_COMBO.total) + " min): destildá “Solo un medio” para verla.</span>" : "") +
+    (MEJOR_CAM ? "<br/><span style='color:var(--amber)'>Hay una opción más rápida caminando más (" + fmins(MEJOR_CAM.op.total) + " min, " + fmins(MEJOR_CAM.op.caminar) + " min a pie): subí “Caminar hasta” a " + MEJOR_CAM.hasta + ".</span>" : "");
   el.innerHTML = RESULTADOS.map(function (op, idx) {
     var b = op.transbordos === -1 ? "<span class='badge walk'>solo caminando</span>" : op.transbordos === 0 ? "<span class='badge dir'>directo</span>" : "<span class='badge comb'>1 combinación</span>";
     var pasos = op.pasos.map(function (ps) {
