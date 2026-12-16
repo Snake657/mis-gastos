@@ -406,7 +406,14 @@ var estadoEl = document.getElementById("estado");
 function estado(t) { estadoEl.textContent = t || ""; }
 function esc(s) { return String(s == null ? "" : s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
 function fnum(n) { return Math.round(n).toLocaleString("es-AR"); }
-function fmins(n) { return (Math.round(n * 2) / 2).toLocaleString("es-AR"); }
+function fmins(n) { var v = Math.round(n); if (n > 0 && v < 1) v = 1; return v.toLocaleString("es-AR"); }
+// Los nombres de paradas del GTFS vienen como "667 RIO DE JANEIRO";
+// se muestran como "RIO DE JANEIRO 667" (calle y altura).
+function nombreParada(s) {
+  var n = String(s || "");
+  var m = /^(\d+)\s+(.+)$/.exec(n);
+  return m ? (m[2] + " " + m[1]) : n;
+}
 function fpesos(n) { return "$" + (Math.round((n || 0) * 100) / 100).toLocaleString("es-AR", { minimumFractionDigits: 0, maximumFractionDigits: 2 }); }
 
 function mostrarPunto(campo) {
@@ -806,13 +813,13 @@ function pintarResultados() {
           : "";
         if (ps.transbordo) return "<div class='paso'><span class='ico'>🚶</span><div>Cambiá caminando <b>" + fnum(ps.m) + " m</b> <small>(" + fmins(ps.min) + " min)</small>" + por + "</div></div>";
         if (op.transbordos === -1) return "<div class='paso'><span class='ico'>🚶</span><div><b>Ir caminando</b> <small>(" + fmins(ps.min) + " min · " + fnum(ps.m) + " m)</small>" + por + "</div></div>";
-        if (ps.hasta) return "<div class='paso'><span class='ico'>🚶</span><div>Caminá <b>" + fmins(ps.min) + " min</b> <small>(" + fnum(ps.m) + " m)</small> hasta <b>" + esc(ps.hasta.nom) + "</b>" + por + "</div></div>";
-        if (ps.desdeStop) return "<div class='paso'><span class='ico'>🚶</span><div>Caminá <b>" + fmins(ps.min) + " min</b> <small>(" + fnum(ps.m) + " m)</small> desde <b>" + esc(ps.desdeStop.nom) + "</b> hasta tu destino" + por + "</div></div>";
+        if (ps.hasta) return "<div class='paso'><span class='ico'>🚶</span><div>Caminá <b>" + fmins(ps.min) + " min</b> <small>(" + fnum(ps.m) + " m)</small> hasta <b>" + esc(nombreParada(ps.hasta.nom)) + "</b>" + por + "</div></div>";
+        if (ps.desdeStop) return "<div class='paso'><span class='ico'>🚶</span><div>Caminá <b>" + fmins(ps.min) + " min</b> <small>(" + fnum(ps.m) + " m)</small> desde <b>" + esc(nombreParada(ps.desdeStop.nom)) + "</b> hasta tu destino" + por + "</div></div>";
         return "<div class='paso'><span class='ico'>🚶</span><div>Caminá <b>" + fmins(ps.min) + " min</b> <small>(" + fnum(ps.m) + " m)</small>" + por + "</div></div>";
       }
       var clase = ps.modo === "subte" ? "sub" : "col";
       var extra = ps.hw ? " · pasa cada ~" + Math.round(ps.hw / 60) + " min" : "";
-      return "<div class='paso'><span class='ico'>" + tipoClase(ps) + "</span><div><span class='linea " + clase + "'>" + esc(nombreLinea(ps)) + "</span><br/>subí en <b>" + esc(ps.desde.nom) + "</b> → bajá en <b>" + esc(ps.hasta.nom) + "</b><br/><small>" + fmins(ps.min) + " min de viaje · espera ~" + fmins(ps.espera) + " min" + extra + "</small></div></div>";
+      return "<div class='paso'><span class='ico'>" + tipoClase(ps) + "</span><div><span class='linea " + clase + "'>" + esc(nombreLinea(ps)) + "</span><br/>subí en <b>" + esc(nombreParada(ps.desde.nom)) + "</b> → bajá en <b>" + esc(nombreParada(ps.hasta.nom)) + "</b><br/><small>" + fmins(ps.min) + " min de viaje · espera ~" + fmins(ps.espera) + " min" + extra + "</small></div></div>";
     }).join("");
     return "<div class='card" + (idx === SELECCIONADO ? " sel" : "") + "' onclick='seleccionar(" + idx + ")'>" +
       "<div class='card-head'><span class='card-total'>" + fmins(op.total) + " min</span><span class='card-sub'>caminando " + fmins(op.caminar) + " min</span>" + b +
