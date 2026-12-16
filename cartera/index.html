@@ -861,6 +861,16 @@ function renderHoy(c) {
     '<div class="hoy-p">En dólares al BNA' + (Math.abs(bnaVar) >= 0.01 ? ' (el BNA se movió ' + (bnaVar >= 0 ? '+' : '') + bnaVar.toFixed(2).replace('.', ',') + '%)' : '') + '.' +
     ' El % es la variación de la acción (la acción en EE.UU. para los CEDEARs; el precio local para las acciones); si EE.UU. todavía no operó hoy, el % aparece como —. El monto en USD es lo que movió tu tenencia.' +
     ' El efectivo y los FCI no se mueven.</div>');
+  // Si en una fecha pasada algún activo no tiene cierre histórico, se usa el
+  // precio de hoy: decirlo, porque el valor de esa fecha se movería con el precio.
+  if (vista) {
+    const sinHist = [...new Set((estado.lotes || []).map((l) => l.ticker))]
+      .filter((t) => !(cierreEn(historicos[t], fMostrar) > 0));
+    if (sinHist.length) {
+      document.getElementById('hoy-lista').insertAdjacentHTML('beforeend',
+        '<div class="hoy-p">Sin cierre histórico para ' + escTxt(sinHist.join(', ')) + ': en esta fecha se usa el precio de hoy.</div>');
+    }
+  }
 }
 
 // Los históricos se refrescan cada hora: si se cargaban una sola vez al abrir
@@ -870,7 +880,7 @@ const _histTs = {};
 async function cargarHistorico(ticker, tipo) {
   if (historicos[ticker] && Date.now() - (_histTs[ticker] || 0) < _HIST_TTL) return historicos[ticker];
   try {
-    const r = await fetch(`${API}/historico?ticker=${encodeURIComponent(ticker)}&tipo=${tipo || 'cedear'}`, { cache: 'no-store' });
+    const r = await fetch(`${API}/historico?ticker=${encodeURIComponent(ticker)}&tipo=${tipo || 'cedear'}&v=2`, { cache: 'no-store' });
     const j = await r.json();
     const mapa = {};
     for (const [f, c] of (j.serie || [])) mapa[f] = c;
@@ -1022,12 +1032,15 @@ function calcular(fecha) {
   const valorInvertidoUSD = gruposArr.reduce((s, g) => s + g.valorUSD, 0);
   const costoUSD = gruposArr.reduce((s, g) => s + g.costoUSD, 0);
   const resultadoUSD = valorInvertidoUSD - costoUSD;
+  // Lo mismo en pesos (sin el efecto del BNA): lo pagado y lo que vale hoy en ARS.
+  const valorInvertidoARS = gruposArr.reduce((s, g) => s + g.valor, 0);
+  const resultadoARS = valorInvertidoARS - costoARS;
 
   const valorUSD = valorInvertidoUSD + cashArs / tcHoy + cashUsd + fciUsd + fciArs / tcHoy;
 
   valorARS = gruposArr.reduce((s, g) => s + g.valor, 0) + cashArs + fciArs + (cashUsd + fciUsd) * tcHoy;
 
-  return { valorARS, valorUSD, costoUSD, resultadoUSD, valorInvertidoUSD, detalle, grupos: gruposArr, cashUsd, cashArs, fciUsd, fciArs, tc: tcHoy, esHoy: esDeHoy };
+  return { valorARS, valorUSD, costoUSD, resultadoUSD, valorInvertidoUSD, detalle, grupos: gruposArr, cashUsd, cashArs, fciUsd, fciArs, tc: tcHoy, esHoy: esDeHoy, costoARS, valorInvertidoARS, resultadoARS };
 }
 
 // ── render ────────────────────────────────────────────────────────────────
@@ -1067,10 +1080,15 @@ function render() {
   v.textContent = (dif >= 0 ? '▲ +' : '▼ ') + fUSD(dif) + ' · ' + (pct >= 0 ? '+' : '') + pct.toFixed(1) + '%';
 
   document.getElementById('k-inv').textContent = fUSD(c.costoUSD);
+  // En el subtítulo, lo pagado en pesos: el "Invertido" en USD se convirtió al
+  // BNA de cada fecha de compra y no coincide con los pesos que salieron.
+  document.getElementById('k-inv-s').textContent = 'en activos' + (c.costoARS > 0 ? ' · ' + fARS(c.costoARS) : '');
   document.getElementById('k-res').textContent = (dif >= 0 ? '+' : '') + fUSD(dif);
   document.getElementById('k-res').className = 'v ' + (dif > 0 ? 'pos' : dif < 0 ? 'neg' : '');
   const ventasVista = (estado.ventas || []).filter((x) => !vista || x.fecha <= vista);
+  const pctARS = c.costoARS > 0 ? (c.resultadoARS / c.costoARS) * 100 : 0;
   document.getElementById('k-res-s').textContent = (pct >= 0 ? '+' : '') + pct.toFixed(1) + '% acumulado' +
+    (c.costoARS > 0 ? ' · en pesos ' + (pctARS >= 0 ? '+' : '') + pctARS.toFixed(1) + '%' : '') +
     (ventasVista.length
       ? ' · realizado ' + (() => { const r = ventasVista.reduce((s, x) => s + (Number(x.resultadoUSD) || 0), 0); return (r >= 0 ? '+' : '−') + fUSD(Math.abs(r)); })()
       : '');
