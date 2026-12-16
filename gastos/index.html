@@ -1414,6 +1414,7 @@ function confirmarPagoTotal(){
   pagos[pagoKey(pagoId,mesActual.y,mesActual.m)]={tipo:pagoTipoSel,monto:null};
   saveLocal();closePago();render();
   showToast(pagoTipoSel==="efectivo"?"✓ Pagado en efectivo":"💳 Tarjeteado");
+  if(window.syncAlertasTg)window.syncAlertasTg();   // que el bot se entere ya
 }
 
 function confirmarPagoParcial(){
@@ -1425,9 +1426,10 @@ function confirmarPagoParcial(){
   pagos[pagoKey(pagoId,mesActual.y,mesActual.m)]={tipo:pagoTipoSel,monto:montoARS,montoARS:arsVal,montoUSD:usdVal};
   saveLocal();closePago();render();
   showToast("Pago parcial "+fmtARS(montoARS)+" registrado");
+  if(window.syncAlertasTg)window.syncAlertasTg();
 }
 
-function desmarcarPago(){delete pagos[pagoKey(pagoId,mesActual.y,mesActual.m)];saveLocal();closePago();render();showToast("Pago removido");}
+function desmarcarPago(){delete pagos[pagoKey(pagoId,mesActual.y,mesActual.m)];saveLocal();closePago();render();showToast("Pago removido");if(window.syncAlertasTg)window.syncAlertasTg();}
 function closePago(){document.getElementById("overlay-pago").classList.remove("show");pagoId=null;pagoTipoSel=null;}
 
 // ── Eliminar ──────────────────────────────────────────────────────────────────
@@ -1698,8 +1700,9 @@ function dismissInstall(){document.getElementById("install-banner").classList.re
       }
     }, 1000);
   }, 2000);
-  setInterval(syncAlertasTg, 5 * 60 * 1000);
+  setInterval(syncAlertasTg, 60 * 1000);
   window.addEventListener("focus", syncAlertasTg);
+  document.addEventListener("visibilitychange", function () { if (document.hidden) syncAlertasTg(); });
 })();
 </script>
 </body>
