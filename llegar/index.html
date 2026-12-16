@@ -91,7 +91,7 @@ footer{margin-top:26px;color:var(--text3);font-size:.66rem;line-height:1.7}
   </div>
 
   <div class="row">
-    <div class="field"><label>Desde</label><input id="o" type="text" placeholder="Santa Fe 1234" autocomplete="off" spellcheck="false"/></div>
+    <div class="field"><label>Desde</label><input id="o" type="text" placeholder="Santa Fe 1234 · Cinemark Caballito" autocomplete="off" spellcheck="false"/></div>
     <button class="btn2" id="o-mapa" title="Elegir en el mapa" style="margin-top:16px">en mapa</button>
   </div>
   <div id="o-sug" class="sug" style="display:none"></div>
@@ -99,7 +99,7 @@ footer{margin-top:26px;color:var(--text3);font-size:.66rem;line-height:1.7}
   <div class="lugares" id="o-lugares"></div>
 
   <div class="row" style="margin-top:12px">
-    <div class="field"><label>Hasta</label><input id="d" type="text" placeholder="Corrientes 2000" autocomplete="off" spellcheck="false"/></div>
+    <div class="field"><label>Hasta</label><input id="d" type="text" placeholder="Corrientes 2000 · Shopping Abasto" autocomplete="off" spellcheck="false"/></div>
     <button class="btn2" id="d-mapa" title="Elegir en el mapa" style="margin-top:16px">en mapa</button>
   </div>
   <div id="d-sug" class="sug" style="display:none"></div>
@@ -596,19 +596,58 @@ function iniciarCuenta() {
   });
 }
 
-function mostrarSug(campo, lista) {
+// Buscador de lugares (cines, shoppings, estaciones) vía el worker de luz
+// (Photon/OpenStreetMap), que hace de puente porque no tiene CORS.
+var API_LUGAR = "https://canuto-luz.lenzimartin.workers.dev/lugar?q=";
+function buscarLugares(txt, signal) {
+  return fetch(API_LUGAR + encodeURIComponent(txt), { signal: signal })
+    .then(function (r) { return r.json(); })
+    .then(function (j) { return (j && j.lugares) || []; })
+    .catch(function () { return []; });
+}
+
+function mostrarSug(campo, lista, lug, error) {
   var el = document.getElementById(campo + "-sug");
-  var caba = lista.filter(function (x) { return x.cod_partido === "caba"; });
-  var uso = caba.length ? caba : lista;
-  uso = uso.slice(0, 6);
-  if (!uso.length) { el.style.display = "block"; el.innerHTML = "<div>No encontré esa dirección en CABA.</div>"; return; }
-  el.style.display = "block";
-  el.innerHTML = uso.map(function (x, i) {
-    var etq = x.direccion || ((x.nombre_calle || "") + " " + (x.altura || ""));
-    var tipo = x.tipo === "calle_calle" ? " (esquina)" : "";
-    return "<div onclick='elegirPunto(\"" + campo + "\"," + i + ")'><b>" + esc(etq) + "</b>" + esc(tipo) + (x.cod_partido !== "caba" ? " · " + esc(x.nombre_partido || "") : "") + "</div>";
-  }).join("");
+  var caba = (lista || []).filter(function (x) { return x.cod_partido === "caba"; });
+  var uso = (caba.length ? caba : (lista || [])).slice(0, 6);
   window["SUG_" + campo] = uso;
+  window["LUG_" + campo] = (lug || []).slice(0, 6);
+  var L = window["LUG_" + campo];
+  if (!uso.length && !L.length) {
+    el.style.display = "block";
+    if (error && error.message) {
+      el.innerHTML = "<div>" + (error.name === "AbortError" ? "USIG tardó demasiado." : "No pude buscar la dirección.") +
+        " <b style='color:var(--teal);cursor:pointer' onclick=\"buscarDatos('" + campo + "', document.getElementById('" + campo + "').value)\">Reintentar</b></div>";
+    } else {
+      el.innerHTML = "<div>No encontré esa dirección ni ese lugar en CABA.</div>";
+    }
+    return;
+  }
+  var html = "";
+  if (L.length) {
+    html += "<div style='color:var(--text3);font-size:.68rem;margin:4px 6px 2px'>Lugares</div>";
+    html += L.map(function (l, i) {
+      return "<div onclick='elegirLugar(\"" + campo + "\"," + i + ")'><b>📍 " + esc(l.nombre) + "</b>" + (l.direccion ? " <span style='color:var(--text3)'>" + esc(l.direccion) + "</span>" : "") + "</div>";
+    }).join("");
+  }
+  if (uso.length) {
+    if (L.length) html += "<div style='color:var(--text3);font-size:.68rem;margin:6px 6px 2px'>Direcciones</div>";
+    html += uso.map(function (x, i) {
+      var etq = x.direccion || ((x.nombre_calle || "") + " " + (x.altura || ""));
+      var tipo = x.tipo === "calle_calle" ? " (esquina)" : "";
+      return "<div onclick='elegirPunto(\"" + campo + "\"," + i + ")'><b>" + esc(etq) + "</b>" + esc(tipo) + (x.cod_partido !== "caba" ? " · " + esc(x.nombre_partido || "") : "") + "</div>";
+    }).join("");
+  }
+  el.style.display = "block";
+  el.innerHTML = html;
+}
+
+// Elegir un lugar (cine, shopping, estación…): ya trae coordenadas.
+function elegirLugar(campo, idx) {
+  var l = (window["LUG_" + campo] || [])[idx];
+  if (!l) return;
+  document.getElementById(campo).value = l.nombre || l.direccion || "";
+  fijarPunto(campo, { direccion: l.direccion || l.nombre, coordenadas: { srid: 4326, x: l.lon, y: l.lat }, nombre: l.nombre });
 }
 
 var GEOCTRL = { o: null, d: null };
@@ -625,17 +664,18 @@ function buscarDatos(campo, txt) {
     try { ctrl.abort(); } catch (e) {}
   }, 9000);
   el.style.display = "block"; el.innerHTML = "<div>Buscando…</div>";
-  normalizar(txt, false, ctrl.signal).then(function (lista) {
+  var pDir = normalizar(txt, false, ctrl.signal).then(function (lista) { return { lista: lista }; }, function (e) { return { error: e }; });
+  var pLug = buscarLugares(txt, ctrl.signal);
+  Promise.all([pDir, pLug]).then(function (res) {
     if (GEOCTRL[campo] !== ctrl) return;
     listo = true; clearTimeout(timer);
-    mostrarSug(campo, lista);
-  }).catch(function (e) {
+    var r = res[0] || {}, lug = res[1] || [];
+    if (r.error && r.error.name === "AbortError") return;
+    mostrarSug(campo, r.lista || [], lug, r.error);
+  }).catch(function () {
     if (GEOCTRL[campo] !== ctrl) return;
     listo = true; clearTimeout(timer);
-    var cortado = e && e.name === "AbortError";
-    el.style.display = "block";
-    el.innerHTML = "<div>" + (cortado ? "USIG tardó demasiado." : "No pude buscar la dirección.") +
-      " <b style='color:var(--teal);cursor:pointer' onclick=\"buscarDatos('" + campo + "', document.getElementById('" + campo + "').value)\">Reintentar</b></div>";
+    mostrarSug(campo, [], [], null);
   });
 }
 var SUG_o = [], SUG_d = [];
