@@ -4,2540 +4,1072 @@
 <meta charset="UTF-8"/>
 <meta name="viewport" content="width=device-width,initial-scale=1"/>
 <meta name="theme-color" content="#0d0f14"/>
-<title>Mi Cartera — canuto.ar</title>
-<meta name="description" content="Seguimiento de cartera: CEDEARs, acciones argentinas, dólares, pesos y FCI. Valor actual, rendimiento y evolución en dólares."/>
-<link rel="preconnect" href="https://fonts.googleapis.com"/>
-<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600;700&family=IBM+Plex+Sans:wght@300;400;500;600;700&display=swap" rel="stylesheet"/>
-<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<title>Llegar — qué tomar en CABA</title>
+<meta name="description" content="Llegar: qué colectivo o subte tomar en Buenos Aires, cuánto caminar y si conviene combinar."/>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
 <script defer src="/canuto-nav.js"></script>
 <style>
-:root{
-  --bg:#0d0f14; --surface:#13161e; --surface2:#1a1e28; --border:#232736; --border2:#2d3245;
-  --text:#e8eaf0; --text2:#a8adc0; --text3:#767b91;
-  --green:#4ade80; --red:#f87171; --teal:#2dd4bf; --violet:#a78bfa; --orange:#fb923c; --yellow:#fbbf24;
-  --radius:14px;
-}
-*{box-sizing:border-box;margin:0;padding:0}
-body{background:var(--bg);color:var(--text);font-family:'IBM Plex Sans',system-ui,sans-serif;-webkit-font-smoothing:antialiased;padding-bottom:40px}
-a{color:var(--teal);text-decoration:none}
-.wrap{max-width:860px;margin:0 auto;padding:0 16px}
-
-/* nav */
-nav{display:flex;align-items:center;justify-content:space-between;padding:14px 16px;border-bottom:1px solid var(--border);position:sticky;top:0;background:rgba(13,15,20,.94);backdrop-filter:blur(12px);z-index:50}
-.nav-logo{font-family:'IBM Plex Mono',monospace;font-weight:700;font-size:.95rem;color:var(--text);letter-spacing:-.03em}
-.nav-logo span{color:var(--green)}
-.nav-right{display:flex;align-items:center;gap:8px}
-.avatar{width:32px;height:32px;border-radius:50%;background:var(--surface2);border:1px solid var(--border2);display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:700;cursor:pointer;overflow:hidden;background-size:cover;background-position:center}
-.btn-icon{width:32px;height:32px;border-radius:9px;background:var(--surface2);border:1px solid var(--border);color:var(--text2);display:flex;align-items:center;justify-content:center;cursor:pointer}
-.btn-icon svg{width:15px;height:15px}
-.sync-chip{font-family:'IBM Plex Mono',monospace;font-size:.58rem;font-weight:600;padding:4px 8px;border-radius:99px;background:var(--surface2);border:1px solid var(--border);color:var(--text3);white-space:nowrap;cursor:default}
-.sync-chip.ok{color:var(--green);border-color:rgba(74,222,128,.35);background:rgba(74,222,128,.1)}
-.sync-chip.err{color:var(--red);border-color:rgba(248,113,113,.35);background:rgba(248,113,113,.1)}
-.sync-chip.local{color:var(--text3)}
-
-/* encabezado */
-.head{padding:22px 0 6px}
-.head-row{display:flex;align-items:flex-start;justify-content:space-between;gap:14px;flex-wrap:wrap}
-.head-right{display:flex;align-items:center;gap:8px;flex-shrink:0}
-.head h1{font-size:1.45rem;font-weight:600;letter-spacing:-.02em}
-.head p{color:var(--text3);font-size:.82rem;margin-top:4px}
-
-/* tarjeta principal */
-.hero{display:flex;align-items:flex-start;justify-content:space-between;gap:20px;background:linear-gradient(135deg,rgba(45,212,191,.10),rgba(34,211,238,.04));border:1px solid rgba(45,212,191,.30);border-radius:18px;padding:16px 18px;margin-top:16px}
-.hero .lbl{font-family:'IBM Plex Mono',monospace;font-size:.58rem;letter-spacing:.12em;text-transform:uppercase;color:var(--teal);margin-bottom:4px}
-.hero .big{font-family:'IBM Plex Mono',monospace;font-size:clamp(1.45rem,4.5vw,1.85rem);font-weight:700;letter-spacing:-.03em;line-height:1.05}
-.hero .ars{font-family:'IBM Plex Mono',monospace;font-size:.8rem;color:var(--text2);margin-top:5px}
-.hero .var{display:inline-flex;align-items:center;gap:6px;margin-top:8px;font-family:'IBM Plex Mono',monospace;font-size:.72rem;font-weight:600;padding:2px 8px;border-radius:6px;cursor:pointer}
-.hero .var:hover{filter:brightness(1.2)}
-.hero-res{display:flex;flex-direction:column;gap:3px;min-width:180px;font-family:'IBM Plex Mono',monospace;font-size:.64rem;color:var(--text3)}
-.hero-res .hr{display:flex;justify-content:space-between;gap:14px;white-space:nowrap}
-.hero-res .hr b{color:var(--text2);font-weight:600}
-@media(max-width:560px){.hero{flex-direction:column;gap:10px}.hero-res{width:100%;border-top:1px solid var(--border);padding-top:9px}}
-.pos{color:var(--green);background:rgba(74,222,128,.12)}
-.neg{color:var(--red);background:rgba(248,113,113,.12)}
-.neu{color:var(--text3);background:var(--surface2)}
-
-/* kpis */
-.kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:12px}
-.kpi{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:12px}
-.kpi .l{font-family:'IBM Plex Mono',monospace;font-size:.55rem;letter-spacing:.08em;text-transform:uppercase;color:var(--text3);margin-bottom:5px}
-.kpi .v{font-family:'IBM Plex Mono',monospace;font-size:.95rem;font-weight:600}
-.kpi .s{font-family:'IBM Plex Mono',monospace;font-size:.6rem;color:var(--text3);margin-top:2px}
-
-/* secciones */
-.sec{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:16px;margin-top:14px}
-.sec-h{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;gap:10px}
-.sec-t{font-size:.9rem;font-weight:600}
-.sec-a{font-family:'IBM Plex Mono',monospace;font-size:.66rem;color:var(--text3);background:transparent;border:1px solid var(--border);border-radius:7px;padding:5px 10px;cursor:pointer}
-.sec-a:hover{border-color:var(--border2);color:var(--text)}
-.evo-tabs{display:flex;gap:3px;background:var(--surface2);border:1px solid var(--border);border-radius:8px;padding:3px;flex-wrap:wrap}
-.evo-tab{background:transparent;border:none;color:var(--text3);font-family:'IBM Plex Mono',monospace;font-size:.62rem;font-weight:600;padding:5px 9px;border-radius:6px;cursor:pointer}
-.evo-tab:hover{color:var(--text)}
-.evo-tab.active{background:var(--teal);color:#08211d}
-.evo-sel{display:flex;align-items:center;gap:10px;margin-top:10px;padding:9px 11px;background:var(--surface2);border:1px solid var(--border);border-radius:9px}
-.evo-sel-t{flex:1;font-family:'IBM Plex Mono',monospace;font-size:.72rem;font-weight:600;color:var(--text)}
-.evo-x{background:transparent;border:1px solid var(--border);border-radius:6px;color:var(--text3);font-size:.65rem;padding:3px 8px;cursor:pointer;font-family:inherit}
-.evo-x:hover{border-color:var(--teal);color:var(--teal)}
-.evo-leyenda{display:flex;flex-wrap:wrap;gap:10px;margin-top:8px;font-family:'IBM Plex Mono',monospace;font-size:.62rem;color:var(--text3)}
-.evo-leyenda span{display:inline-flex;align-items:center;gap:5px}
-.evo-leyenda i{width:8px;height:8px;border-radius:50%;display:inline-block}
-
-/* composición */
-.comp{display:flex;flex-direction:column;gap:7px}
-.comp-row{display:flex;align-items:center;gap:8px;font-family:'IBM Plex Mono',monospace;font-size:.72rem}
-.comp-t{width:64px;flex-shrink:0;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.comp-bar{flex:1;height:8px;background:var(--surface2);border-radius:4px;overflow:hidden}
-.comp-fill{height:100%;border-radius:4px}
-.comp-p{width:52px;text-align:right;color:var(--text2);flex-shrink:0}
-
-/* tabla */
-.tab{width:100%;border-collapse:collapse;font-family:'IBM Plex Mono',monospace;font-size:.72rem}
-.tab th{text-align:right;font-size:.55rem;letter-spacing:.08em;text-transform:uppercase;color:var(--text3);padding:0 6px 8px;font-weight:600}
-.tab th:first-child{text-align:left}
-.tab td{padding:8px 6px;border-top:1px solid var(--border);text-align:right;color:var(--text2)}
-.tab td:first-child{text-align:left;color:var(--text);font-weight:600}
-.tab tr:hover td{background:rgba(255,255,255,.02)}
-@media(max-width:480px){.col-cant{display:none}}
-.chip{display:inline-block;font-size:.52rem;padding:1px 5px;border-radius:4px;margin-left:4px;vertical-align:middle}
-.chip-c{background:rgba(45,212,191,.15);color:var(--teal)}
-.chip-a{background:rgba(167,139,250,.15);color:var(--violet)}
-.del{background:transparent;border:none;color:var(--text3);cursor:pointer;font-size:.85rem;padding:0 2px}
-.del:hover{color:var(--red)}
-.chev{color:var(--text3);margin-left:5px;font-size:.7rem}
-tr.grupo:hover td{background:rgba(255,255,255,.02)}
-tr.lote td{padding:0 6px 8px;border-top:none}
-.lote-fila{display:flex;align-items:center;gap:10px;flex-wrap:wrap;background:var(--surface2);border-radius:8px;padding:7px 10px;font-family:'IBM Plex Mono',monospace;font-size:.66rem;color:var(--text2);cursor:pointer}
-.lote-flecha{color:var(--text3);font-size:.62rem}
-.lote-det{display:flex;flex-wrap:wrap;gap:4px 16px;background:var(--surface2);border-radius:0 0 8px 8px;border-top:1px solid var(--border);padding:8px 10px;font-family:'IBM Plex Mono',monospace;font-size:.62rem;color:var(--text2)}
-.lote-f{color:var(--text);font-weight:600}
-.lote-btns{margin-left:auto;display:flex;gap:6px}
-.lote-btns button{background:transparent;border:1px solid var(--border);border-radius:6px;color:var(--text2);font-size:.62rem;padding:3px 8px;cursor:pointer;font-family:inherit}
-.lote-btns button:hover{border-color:var(--teal);color:var(--teal)}
-.btn-vender{background:transparent;border:1px solid var(--border);border-radius:6px;color:var(--text3);font-size:.6rem;padding:2px 7px;cursor:pointer;font-family:inherit}
-.btn-vender:hover{border-color:var(--teal);color:var(--teal)}
-.rend{color:var(--text3);font-size:.62rem;margin-left:3px}
-.lote-tir{color:var(--text3);font-size:.62rem}
-.col-obj{cursor:pointer}
-.obj-p{display:block;font-size:.64rem;color:var(--text2);font-family:'IBM Plex Mono',monospace;white-space:nowrap}
-.obj-d{display:block;font-size:.62rem;font-weight:700;font-family:'IBM Plex Mono',monospace;white-space:nowrap}
-.fecha-input{background:var(--surface2);border:1px solid var(--border);border-radius:8px;padding:7px 10px;color:var(--text);font-family:'IBM Plex Mono',monospace;font-size:.68rem;color-scheme:dark}
-.fecha-input:focus{outline:none;border-color:var(--teal)}
-.fecha-res{font-size:.78rem;color:var(--text3);line-height:1.6}
-.fecha-total{font-family:'IBM Plex Mono',monospace;font-size:1.5rem;font-weight:700;color:var(--text);letter-spacing:-.02em}
-.fecha-fila{display:flex;justify-content:space-between;gap:10px;padding:6px 0;border-top:1px solid var(--border);font-family:'IBM Plex Mono',monospace;font-size:.7rem;color:var(--text2)}
-.hoy-var{font-family:'IBM Plex Mono',monospace;font-size:1.45rem;font-weight:700;letter-spacing:-.02em;margin-top:4px;display:none}
-.hoy-var small{font-size:.72rem;font-weight:500;opacity:.75;margin-left:8px}
-.hoy-lista{display:flex;flex-direction:column;gap:2px;margin-top:10px}
-.hoy-fila{display:flex;align-items:center;gap:10px;padding:7px 0;border-top:1px solid var(--border);font-family:'IBM Plex Mono',monospace;font-size:.7rem;color:var(--text2)}
-.hoy-fila:first-child{border-top:none}
-.hoy-fila .t{flex:1;color:var(--text);font-weight:600}
-.hoy-fila .ars{min-width:64px;text-align:right;color:var(--text3);font-size:.62rem}
-.hoy-fila .pct{min-width:64px;text-align:right;font-weight:700}
-.hoy-fila .usd{min-width:92px;text-align:right;color:var(--text2)}
-.hoy-p{color:var(--text3);font-size:.66rem;margin-top:8px}
-.cuenta{display:flex;align-items:center;gap:10px;padding:9px 0;border-top:1px solid var(--border);font-family:'IBM Plex Mono',monospace;font-size:.72rem}
-.cuenta:first-child{border-top:none}
-.cuenta-n{flex:1;color:var(--text);font-weight:600}
-.cuenta-m{color:var(--text2);white-space:nowrap}
-
-/* efectivo / fci */
-.fila{display:flex;align-items:center;justify-content:space-between;padding:9px 0;border-top:1px solid var(--border);font-family:'IBM Plex Mono',monospace;font-size:.76rem}
-.fila:first-child{border-top:none}
-.fila .n{color:var(--text)}
-.fila .m{color:var(--text2)}
-.fila .s{font-size:.62rem;color:var(--text3)}
-
-/* botones */
-.btn-add{width:100%;margin-top:14px;padding:14px;border-radius:var(--radius);background:var(--teal);color:#08211d;border:none;font-size:.95rem;font-weight:700;font-family:inherit;cursor:pointer}
-.btn-ghost{background:transparent;border:1px solid var(--border);color:var(--text2);border-radius:9px;padding:9px 14px;font-size:.8rem;font-weight:600;font-family:inherit;cursor:pointer}
-
-/* modales */
-.ov{position:fixed;inset:0;background:rgba(0,0,0,.7);backdrop-filter:blur(6px);display:none;align-items:flex-end;justify-content:center;z-index:100}
-.ov.show{display:flex}
-.sheet{background:var(--surface);border:1px solid var(--border);border-radius:20px 20px 0 0;width:100%;max-width:480px;padding:20px 20px 34px;max-height:92vh;overflow-y:auto}
-@media(min-width:600px){.ov{align-items:center}.sheet{border-radius:20px}}
-.sheet-h{display:flex;justify-content:space-between;align-items:center;margin-bottom:16px}
-.sheet-t{font-size:1rem;font-weight:700}
-.f{margin-bottom:12px}
-.f label{display:block;font-size:.62rem;font-weight:600;text-transform:uppercase;letter-spacing:.08em;color:var(--text3);margin-bottom:5px}
-.f input,.f select{width:100%;background:var(--surface2);border:1px solid var(--border);border-radius:9px;padding:11px 12px;color:var(--text);font-size:.95rem;font-family:inherit;-webkit-appearance:none}
-.f input:focus,.f select:focus{outline:none;border-color:var(--teal)}
-.f2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
-.btn-save{width:100%;padding:14px;border-radius:12px;background:var(--teal);color:#08211d;border:none;font-size:.95rem;font-weight:700;font-family:inherit;cursor:pointer;margin-top:6px}
-.sug{position:relative}
-.sug-list{position:absolute;left:0;right:0;top:100%;background:var(--surface2);border:1px solid var(--border2);border-radius:9px;max-height:180px;overflow-y:auto;z-index:10;display:none}
-.sug-list.show{display:block}
-.sug-item{padding:9px 12px;font-family:'IBM Plex Mono',monospace;font-size:.76rem;cursor:pointer;display:flex;justify-content:space-between}
-.sug-item:hover{background:rgba(45,212,191,.1)}
-
-/* estado */
-.msg{font-size:.78rem;color:var(--text3);text-align:center;padding:30px 10px;line-height:1.6}
-.banner{margin-top:12px;padding:11px 13px;border-radius:10px;font-size:.76rem;line-height:1.5;display:none}
-.banner.show{display:block}
-.banner.warn{background:rgba(251,191,36,.1);border:1px solid rgba(251,191,36,.3);color:var(--yellow)}
-.chart{height:220px;margin-top:4px}
-.evo-custom{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:8px;font-family:'IBM Plex Mono',monospace;font-size:.62rem;color:var(--text3)}
-.evo-custom input{background:var(--surface);border:1px solid var(--border);border-radius:7px;color:var(--text);font-family:inherit;font-size:.66rem;padding:4px 6px}
-.libro-fila{display:flex;align-items:center;gap:10px;padding:8px 0;border-top:1px solid var(--border);font-family:'IBM Plex Mono',monospace;font-size:.68rem;color:var(--text2)}
-.libro-fila:first-child{border-top:none}
-.libro-fila .lf{color:var(--text3);min-width:60px;white-space:nowrap}
-.libro-fila .lt{flex:1;color:var(--text);min-width:0}
-.libro-fila .lt small{display:block;color:var(--text3);font-size:.6rem;margin-top:1px;font-weight:400}
-.libro-fila .lm{white-space:nowrap;font-weight:600}
-.fecha-nav{display:flex;align-items:center;gap:6px;margin-top:12px;font-family:'IBM Plex Mono',monospace}
-.fn-arrow{background:var(--surface);border:1px solid var(--border);border-radius:8px;color:var(--text2);width:30px;height:30px;cursor:pointer;font-size:.7rem;font-family:inherit;padding:0}
-.fn-arrow:hover:not(:disabled){border-color:var(--teal);color:var(--teal)}
-.fn-arrow:disabled{opacity:.3;cursor:default}
-.fn-date{background:var(--surface);border:1px solid var(--border);border-radius:8px;color:var(--text);font-family:inherit;font-size:.72rem;padding:5px 8px;height:30px}
-.fn-hoy{background:transparent;border:1px solid var(--teal);color:var(--teal);border-radius:8px;font-family:inherit;font-size:.64rem;padding:5px 10px;cursor:pointer}
-.fn-hoy[hidden]{display:none}
-.fn-nota{font-size:.6rem;color:var(--text3);margin-left:2px}
-/* En la vista histórica no se puede editar: se ocultan los botones de acción. */
-body.ver-pasado .btn-add,body.ver-pasado button.sec-a,body.ver-pasado .lote-btns,body.ver-pasado .btn-vender,body.ver-pasado .fila .del{display:none!important}
-body.ver-pasado .col-obj{cursor:default;pointer-events:none}
-footer{text-align:center;padding:26px 16px 0;font-family:'IBM Plex Mono',monospace;font-size:.6rem;color:var(--text3)}
+:root{--bg:#0d0f14;--surface:#151a22;--surface2:#1b212c;--border:#252c39;--text:#e8ecf4;--text2:#9aa4b8;--text3:#6b7590;--teal:#2dd4bf;--green:#4ade80;--red:#f87171;--amber:#fbbf24;--violet:#a78bfa}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0;background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+.wrap{max-width:860px;margin:0 auto;padding:14px 14px 40px}
+.head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
+.sesion{font-family:'IBM Plex Mono',ui-monospace,monospace;font-size:.64rem;color:var(--text3);margin-top:6px;line-height:1.5}
+#cuenta{font-size:.72rem;padding:6px 10px;border-radius:8px;white-space:nowrap}
+h1{font-size:1.5rem;margin:6px 0 0;letter-spacing:-.02em}
+.sub{color:var(--text3);font-size:.78rem;margin:4px 0 14px}
+.row{display:flex;gap:8px;align-items:center}
+.field{flex:1;position:relative}
+.field label{display:block;font-size:.62rem;letter-spacing:.08em;text-transform:uppercase;color:var(--text3);margin-bottom:4px}
+input[type=text],input[type=number]{width:100%;background:var(--surface);border:1px solid var(--border);border-radius:10px;color:var(--text);font-size:.95rem;padding:11px 12px;font-family:inherit}
+input:focus{outline:none;border-color:var(--teal)}
+button{font-family:inherit;cursor:pointer}
+.btn{background:var(--teal);color:#04211d;border:none;border-radius:10px;padding:11px 14px;font-weight:700;font-size:.88rem}
+.btn2{background:var(--surface2);color:var(--text);border:1px solid var(--border);border-radius:10px;padding:9px 12px;font-size:.78rem}
+.btn2:hover{border-color:var(--teal);color:var(--teal)}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px;align-items:center}
+.chip{display:inline-flex;align-items:center;gap:6px;background:var(--surface);border:1px solid var(--border);border-radius:999px;padding:6px 11px;font-size:.76rem;color:var(--text2);user-select:none}
+.chip input{accent-color:var(--teal)}
+.chip.on{border-color:var(--teal);color:var(--text)}
+.sug{margin-top:6px;background:var(--surface);border:1px solid var(--border);border-radius:10px;overflow:hidden}
+.sug div{padding:9px 11px;font-size:.82rem;color:var(--text2);border-top:1px solid var(--border);cursor:pointer}
+.sug div:first-child{border-top:none}
+.sug div:hover{background:var(--surface2);color:var(--text)}
+.sug div b{color:var(--text);font-weight:600}
+#map{height:300px;border-radius:14px;margin:14px 0;border:1px solid var(--border);background:var(--surface)}
+.leaflet-container{background:#0b0e14}
+.leaflet-container a{color:#7dd3fc}
+.mapa-ayuda{font-size:.68rem;color:var(--text3);margin-top:-8px;margin-bottom:10px}
+.punto{font-size:.78rem;color:var(--text2);margin-top:6px}
+.punto b{color:var(--text)}
+.punto .x{color:var(--text3);cursor:pointer;margin-left:6px}
+#res{display:flex;flex-direction:column;gap:10px;margin-top:8px}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:12px 14px;cursor:pointer}
+.card.sel{border-color:var(--teal)}
+.card-head{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+.card-total{font-family:'IBM Plex Mono',ui-monospace,monospace;font-size:1.35rem;font-weight:700;letter-spacing:-.02em}
+.card-sub{font-size:.74rem;color:var(--text2)}
+.badge{font-size:.62rem;padding:2px 8px;border-radius:999px;background:var(--surface2);border:1px solid var(--border);color:var(--text3)}
+.badge.dir{border-color:#2f6f63;color:var(--teal)}
+.badge.comb{border-color:#6b5a2a;color:var(--amber)}
+.badge.walk{border-color:#3b6b43;color:var(--green)}
+.pasos{margin-top:10px;display:flex;flex-direction:column;gap:6px}
+.paso{display:flex;gap:8px;font-size:.82rem;color:var(--text2);align-items:flex-start}
+.ico{width:18px;text-align:center;flex:none}
+.paso b{color:var(--text)}
+.paso small{color:var(--text3)}
+.linea{display:inline-block;font-family:'IBM Plex Mono',ui-monospace,monospace;font-weight:700;font-size:.78rem;padding:1px 7px;border-radius:6px;background:var(--surface2);border:1px solid var(--border);color:var(--text);margin-right:4px}
+.linea.col{color:var(--teal)}
+.linea.sub{color:var(--violet)}
+.vacio{color:var(--text3);font-size:.82rem;padding:10px 2px}
+.nota{color:var(--text3);font-size:.68rem;line-height:1.6;margin-top:14px}
+.estado{font-size:.78rem;color:var(--text2);min-height:18px}
+.resumen{margin-top:12px;font-size:.82rem;color:var(--text2);line-height:1.5}
+.resumen b{color:var(--text)}
+.prio-btn{background:transparent;border:none;color:var(--text2);padding:4px 10px;border-radius:999px;font-size:.76rem}
+.prio-btn.on{background:var(--teal);color:#04211d;font-weight:700}
+.lugares{display:flex;flex-wrap:wrap;gap:6px;margin:7px 0 2px}
+.lug{font-size:.73rem;color:var(--text2);border:1px solid var(--border);border-radius:999px;padding:3px 10px;cursor:pointer;background:var(--surface2)}
+.lug:hover{border-color:var(--teal)}
+.lug.add{color:var(--teal)}
+.lug.vacio{color:var(--text3);border-style:dashed;background:transparent}
+.lug b{font-weight:400;opacity:.55;margin-left:6px;padding:0 2px}
+.lug input{width:150px;padding:3px 7px;font-size:.74rem;border-radius:8px;border:1px solid var(--border);background:var(--surface);color:var(--text);font-family:inherit}
+footer{margin-top:26px;color:var(--text3);font-size:.66rem;line-height:1.7}
 </style>
 </head>
 <body>
-
 <div id="canuto-nav"></div>
-
 <div class="wrap">
   <div class="head">
-    <div class="head-row">
-      <div>
-        <h1>Mi cartera</h1>
-        <p id="sub">Cargá tus tenencias y seguí cómo evolucionan</p>
-        <p id="sesion" style="font-family:'IBM Plex Mono',monospace;font-size:.64rem;color:var(--text3);margin-top:6px"></p>
-      </div>
-      <div class="head-right">
-        <span id="sync" class="sync-chip" title="Estado de sincronización">—</span>
-        <button class="btn-icon" onclick="abrirAyuda()" title="Cómo se calcula">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 015.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
-        </button>
-        <div class="avatar" id="avatar" onclick="loginGoogle()" title="Conectar con Google">👤</div>
-      </div>
+    <div>
+      <h1>Llegar</h1>
+      <div class="sub">Qué colectivo o subte tomar en CABA · cuánto caminar · si conviene combinar</div>
+      <div class="sesion" id="sesion"></div>
     </div>
+    <button class="btn2" id="cuenta" onclick="loginGoogle()" title="Conectar con Google">👤 Ingresar</button>
   </div>
 
-  <div class="fecha-nav" id="fecha-nav">
-    <button class="fn-arrow" id="fn-prev" onclick="moverFechaVista(-1)" title="Día anterior">◀</button>
-    <input type="date" id="fv-input" class="fn-date" onchange="setFechaVista(this.value)" title="Elegir fecha"/>
-    <button class="fn-arrow" id="fn-next" onclick="moverFechaVista(1)" title="Día siguiente">▶</button>
-    <button class="fn-hoy" id="fn-hoy" onclick="setFechaVista('')" hidden>Hoy</button>
-    <span class="fn-nota" id="fn-nota"></span>
+  <div class="row">
+    <div class="field"><label>Desde</label><input id="o" type="text" placeholder="Santa Fe 1234 · Cinemark Caballito" autocomplete="off" spellcheck="false"/></div>
+    <button class="btn2" id="o-mapa" title="Elegir en el mapa" style="margin-top:16px">en mapa</button>
+  </div>
+  <div id="o-sug" class="sug" style="display:none"></div>
+  <div id="o-punto" class="punto" style="display:none"></div>
+  <div class="lugares" id="o-lugares"></div>
+
+  <div class="row" style="margin-top:12px">
+    <div class="field"><label>Hasta</label><input id="d" type="text" placeholder="Corrientes 2000 · Shopping Abasto" autocomplete="off" spellcheck="false"/></div>
+    <button class="btn2" id="d-mapa" title="Elegir en el mapa" style="margin-top:16px">en mapa</button>
+  </div>
+  <div id="d-sug" class="sug" style="display:none"></div>
+  <div id="d-punto" class="punto" style="display:none"></div>
+  <div class="lugares" id="d-lugares"></div>
+
+  <div class="chips">
+    <span class="chip" id="c-caminar">Caminar hasta <input id="caminar" type="number" min="0" max="40" value="10" style="width:52px;padding:3px 6px;font-size:.78rem;text-align:center;border-radius:7px"/> min por tramo</span>
+    <label class="chip on" id="l-col"><input type="checkbox" id="m-col" checked/> Colectivo</label>
+    <label class="chip on" id="l-sub"><input type="checkbox" id="m-sub" checked/> Subte</label>
+    <label class="chip on" id="l-solo" title="Un solo colectivo o subte. Si no hay directo, te propone caminar más antes que combinar."><input type="checkbox" id="solo" checked/> Solo un medio</label>
+    <span class="chip" id="l-prior" style="gap:0;padding:3px" title="Ordenar los resultados por tiempo o por precio">
+      <button type="button" class="prio-btn on" id="pr-rapida">Más rápida</button>
+      <button type="button" class="prio-btn" id="pr-barata">Más barata</button>
+    </span>
   </div>
 
-  <div class="banner" id="banner"></div>
-
-  <div class="hero">
-    <div class="hero-l">
-      <div class="lbl">Valor total</div>
-      <div class="big" id="total-usd">—</div>
-      <div class="ars" id="total-ars">—</div>
-      <div class="var neu" id="var" onclick="explicarHoy()" title="¿A qué corresponde?">—</div>
-    </div>
-    <div class="hero-res" id="hero-res"></div>
+  <div class="row" style="margin-top:12px">
+    <button class="btn" id="go">Buscar viaje</button>
+    <button class="btn2" id="swap" title="Invertir origen y destino">⇄ Invertir</button>
+    <span class="estado" id="estado"></span>
   </div>
 
-  <div class="kpis">
-    <div class="kpi"><div class="l">Invertido</div><div class="v" id="k-inv">—</div><div class="s" id="k-inv-s">en activos</div></div>
-    <div class="kpi"><div class="l">Resultado</div><div class="v" id="k-res">—</div><div class="s" id="k-res-s">—</div></div>
-    <div class="kpi"><div class="l">Dólar BNA</div><div class="v" id="k-ccl">—</div><div class="s" id="k-ccl-s">—</div></div>
-  </div>
+  <div id="resumen" class="resumen"></div>
+  <div id="res"></div>
 
-  <!-- Orden pensado para uso diario: qué tengo, dónde está la plata, cómo evoluciona. -->
-  <div class="sec" id="sec-hoy" style="display:none">
-    <div class="sec-h">
-      <div class="sec-t" id="hoy-t">Movimiento de hoy</div>
-      <div class="sec-a" id="hoy-s">—</div>
-    </div>
-    <div class="hoy-var" id="hoy-var">—</div>
-    <div class="hoy-lista" id="hoy-lista"></div>
-  </div>
+  <div id="map"></div>
+  <div class="mapa-ayuda">Tocá el mapa para fijar el origen o el destino (con los botones "en mapa").</div>
 
-  <button class="btn-add" onclick="abrirLote()">＋ Agregar activo</button>
+  <div class="nota">Tiempos estimados: caminata a 5 km/h con 1,15 × la distancia en línea recta (al elegir una opción se reemplaza por el recorrido real por calles, con las calles indicadas). "Caminar hasta X min por tramo" es el máximo de cada tramo a pie (acceso, salida y cambio); el total caminado se muestra en cada opción. En colectivo se suma un 20% al tiempo de tabla del GTFS, porque no hay datos de tránsito ni tiempos reales. Espera = media frecuencia del horario. Precios: tarifas CABA de diciembre 2026 con SUBE registrada (colectivo $996,60 a $1.278,05 según distancia; subte $1.966); en una combinación se aplica 50% al segundo tramo si califica para la Red SUBE. Con <b>Solo un medio</b> se muestra únicamente un colectivo o un subte (sin combinar). Con <b>Más rápida / Más barata</b> se ordenan los resultados por tiempo o por precio. Es una guía: el tránsito, las frecuencias reales y las obras pueden cambiar los tiempos. Solo CABA por ahora.</div>
 
-  <div class="sec" id="sec-act" style="display:none">
-    <div class="sec-h"><div class="sec-t">Activos</div><button class="sec-a" onclick="abrirLote()">+ Agregar</button></div>
-    <table class="tab" id="tabla">
-      <thead><tr><th>Activo</th><th class="col-cant">Cant.</th><th title="Última operación en BYMA (data912). Puede diferir del bid/ask que muestra tu broker.">Precio *</th><th>Valor USD</th><th>Resultado</th><th class="col-tir">TIR anual</th><th title="Precio al que venderías. En CEDEARs va en USD sobre la acción de EE.UU.; por defecto, su máximo de 52 semanas.">Objetivo</th><th></th></tr></thead>
-      <tbody></tbody>
-    </table>
-    <div class="int-nota" style="margin-top:8px;color:var(--text3)">* Última operación en BYMA (data912). Puede diferir del bid/ask o del cierre que muestra tu broker. Tocá una compra para ver su valor actual, costo y TIR.</div>
-  </div>
-
-  <div class="sec" id="sec-cash">
-    <div class="sec-h"><div class="sec-t">Efectivo</div><div class="sec-a" id="cash-total" style="cursor:default"></div></div>
-    <div id="cash-lista"></div>
-    <button class="sec-a" style="margin-top:10px" onclick="abrirCuenta()">＋ Agregar cuenta</button>
-  </div>
-
-  <div class="sec" id="sec-fci" style="display:none">
-    <div class="sec-h"><div class="sec-t">FCI</div><button class="sec-a" onclick="abrirFci()">+ Agregar</button></div>
-    <div id="fci-lista"></div>
-  </div>
-
-  <div class="sec" id="sec-evo" style="display:none">
-    <div class="sec-h">
-      <div class="sec-t">Evolución</div>
-      <div class="evo-tabs" id="evo-tabs">
-        <button class="evo-tab" data-r="1s">1S</button>
-        <button class="evo-tab" data-r="2s">2S</button>
-        <button class="evo-tab active" data-r="1m">1M</button>
-        <button class="evo-tab" data-r="3m">3M</button>
-        <button class="evo-tab" data-r="6m">6M</button>
-        <button class="evo-tab" data-r="1a">1A</button>
-        <button class="evo-tab" data-r="2a">2A</button>
-        <button class="evo-tab" data-r="anio">Este año</button>
-        <button class="evo-tab" data-r="todo">Todo</button>
-        <button class="evo-tab" data-r="custom">Personalizado</button>
-      </div>
-      <div class="evo-tabs" id="evo-modo" title="Precios: reconstruido con precios históricos. Registrado: valor real anotado cada día (incluye los cambios de efectivo).">
-        <button class="evo-tab active" data-m="precios">Precios</button>
-        <button class="evo-tab" data-m="registro">Registrado</button>
-      </div>
-    </div>
-    <div class="evo-custom" id="evo-custom" style="display:none">
-      <span>Desde</span><input type="date" id="evo-desde" onchange="aplicarCustom()"/>
-      <span>hasta</span><input type="date" id="evo-hasta" onchange="aplicarCustom()"/>
-      <button class="evo-tab" onclick="aplicarCustom()">Aplicar</button>
-    </div>
-    <div class="evo-tabs" id="evo-activos" style="margin-top:8px"></div>
-    <div class="chart"><canvas id="chart"></canvas></div>
-    <div class="evo-sel" id="evo-sel" style="display:none">
-      <div class="evo-sel-t" id="evo-sel-t">—</div>
-      <button class="evo-x" onclick="limpiarSelEvo()" title="Borrar la selección">✕</button>
-    </div>
-    <div class="int-nota" id="evo-rango" style="margin-top:6px"></div>
-    <div class="int-nota" style="margin-top:4px;color:var(--text3)">Tocá dos puntos del gráfico para medir ese tramo.</div>
-    <div class="evo-leyenda" id="evo-leyenda" style="display:none"></div>
-  </div>
-
-  <div class="sec" id="sec-comp" style="display:none">
-    <div class="sec-h"><div class="sec-t">Composición</div><div class="sec-a" id="comp-total"></div></div>
-    <div class="comp" id="comp"></div>
-  </div>
-
-  <div class="sec" id="sec-libro" style="display:none">
-    <div class="sec-h"><div class="sec-t">Libro</div><div class="sec-a" id="libro-tot" style="cursor:default"></div></div>
-    <div class="evo-tabs" id="libro-filtros">
-      <button class="evo-tab active" data-f="todo">Todo</button>
-      <button class="evo-tab" data-f="compra">Compras</button>
-      <button class="evo-tab" data-f="venta">Ventas</button>
-      <button class="evo-tab" data-f="efectivo">Efectivo</button>
-      <button class="evo-tab" data-f="cuenta">Cuentas</button>
-    </div>
-    <div id="libro-lista"></div>
-  </div>
-
-  <div class="msg" id="vacio">Todavía no cargaste nada.<br/>Empezá agregando un CEDEAR, una acción o tus dólares.</div>
-
-  <footer>
-    canuto.ar · cotizaciones de data912 y argentinaDatos · se actualizan solas<br/>
-    Los precios pueden tener demora. No es asesoramiento financiero.
-  </footer>
+  <footer>Datos: <a href="https://data.buenosaires.gob.ar/" style="color:var(--text2)">Buenos Aires Data</a> — Colectivos GTFS y Subte GTFS (GCBA) · Direcciones: USIG (GCBA) · Mapas: © OpenStreetMap contributors.</footer>
 </div>
 
-<!-- modal: lote -->
-<div class="ov" id="ov-lote">
-  <div class="sheet">
-    <div class="sheet-h"><div class="sheet-t">Agregar tenencia</div><button class="btn-icon" onclick="cerrar('ov-lote')">✕</button></div>
-    <div class="f"><label>Tipo</label>
-      <select id="l-tipo" onchange="cambiarTipo()">
-        <option value="cedear">CEDEAR</option>
-        <option value="accion">Acción argentina</option>
-        <option value="ars">Pesos (efectivo)</option>
-        <option value="usd">Dólares (efectivo)</option>
-      </select>
-    </div>
-    <div class="f sug" id="f-ticker">
-      <label>Ticker</label>
-      <input id="l-ticker" placeholder="AAPL, GGAL, KO…" autocomplete="off" oninput="filtrarTickers()"/>
-      <div class="sug-list" id="sug"></div>
-    </div>
-    <div class="f2">
-      <div class="f"><label id="l-cant-lbl">Cantidad</label><input id="l-cant" type="number" min="0" step="any" placeholder="0"/></div>
-      <div class="f" id="f-precio"><label>Precio pagado ($)</label><input id="l-precio" type="number" min="0" step="any" placeholder="opcional"/></div>
-    </div>
-    <div class="f" id="f-fecha"><label>Fecha de compra</label><input id="l-fecha" type="date"/></div>
-    <div class="msg" style="padding:0 0 10px;text-align:left;font-size:.7rem" id="l-aviso"></div>
-    <button class="btn-save" onclick="guardarLote()">Agregar</button>
-  </div>
-</div>
-
-<!-- modal: cuenta de efectivo -->
-<div class="ov" id="ov-cash">
-  <div class="sheet">
-    <div class="sheet-h"><div class="sheet-t" id="c-tit">Agregar cuenta</div><button class="btn-icon" onclick="cerrar('ov-cash')">✕</button></div>
-    <div class="f"><label>Nombre</label><input id="c-nombre" placeholder="Banco Nación, Fiwind, Efectivo en casa…" autocomplete="off"/></div>
-    <div class="f2">
-      <div class="f"><label>Moneda</label><select id="c-moneda"><option value="ars">Pesos (ARS)</option><option value="usd">Dólares (USD)</option></select></div>
-      <div class="f"><label>Monto inicial</label><input id="c-monto" type="number" min="0" step="any" placeholder="0"/></div>
-    </div>
-    <div class="f"><label>Cuenta desde</label><input id="c-alta" type="date"/></div>
-    <div class="int-nota" style="margin-bottom:10px">Fecha de alta: la cuenta no aparece en la vista de fechas anteriores. Si la dejás vacía, se asume que ya existía.</div>
-    <button class="btn-save" onclick="guardarCuenta()">Guardar</button>
-  </div>
-</div>
-
-<!-- modal: movimiento de cuenta -->
-<div class="ov" id="ov-mov">
-  <div class="sheet">
-    <div class="sheet-h"><div class="sheet-t" id="m-tit">Movimiento</div><button class="btn-icon" onclick="cerrar('ov-mov')">✕</button></div>
-    <div class="f2">
-      <div class="f"><label>Tipo</label><select id="m-tipo"><option value="1">Acreditar (sumar)</option><option value="-1">Debitar (restar)</option></select></div>
-      <div class="f"><label>Monto</label><input id="m-monto" type="number" min="0" step="any" placeholder="0"/></div>
-    </div>
-    <div class="f2">
-      <div class="f"><label>Fecha</label><input id="m-fecha" type="date"/></div>
-      <div class="f"><label>Nota (opcional)</label><input id="m-nota" placeholder="sueldo, tarjeta, transferencia…" autocomplete="off"/></div>
-    </div>
-    <div class="int-nota" id="m-saldo"></div>
-    <div class="int-nota" style="margin-top:10px;color:var(--text3)">Últimos movimientos</div>
-    <div id="m-lista"></div>
-    <button class="btn-save" onclick="guardarMovimiento()">Guardar movimiento</button>
-  </div>
-</div>
-
-<!-- modal: vender -->
-<div class="ov" id="ov-venta">
-  <div class="sheet">
-    <div class="sheet-h"><div class="sheet-t" id="v-tit">Vender</div><button class="btn-icon" onclick="cerrar('ov-venta')">✕</button></div>
-    <div class="f2">
-      <div class="f"><label>Cantidad a vender</label><input id="v-cant" type="number" min="0" step="any"/></div>
-      <div class="f"><label>Precio de venta (ARS)</label><input id="v-precio" type="number" min="0" step="any"/></div>
-    </div>
-    <div class="f"><label>Fecha de venta</label><input id="v-fecha" type="date"/></div>
-    <div class="f"><label>¿A dónde va la plata?</label><select id="v-cuenta"></select></div>
-    <div class="int-nota" id="v-res"></div>
-    <button class="btn-save" onclick="guardarVenta()">Vender</button>
-  </div>
-</div>
-
-<!-- modal: precio objetivo -->
-<div class="ov" id="ov-objetivo">
-  <div class="sheet">
-    <div class="sheet-h"><div class="sheet-t" id="o-tit">Precio objetivo</div><button class="btn-icon" onclick="cerrar('ov-objetivo')">✕</button></div>
-    <div class="f"><label>Precio objetivo (ARS)</label><input id="o-precio" type="number" min="0" step="any"/></div>
-    <div class="int-nota" id="o-nota"></div>
-    <button class="btn-save" onclick="guardarObjetivo()">Guardar</button>
-  </div>
-</div>
-
-<!-- modal: fci -->
-<div class="ov" id="ov-fci">
-  <div class="sheet">
-    <div class="sheet-h"><div class="sheet-t">Fondo común</div><button class="btn-icon" onclick="cerrar('ov-fci')">✕</button></div>
-    <div class="f"><label>Nombre</label><input id="f-nombre" placeholder="FCI Renta Fija"/></div>
-    <div class="f2">
-      <div class="f"><label>Valor actual</label><input id="f-valor" type="number" min="0" step="any" placeholder="0"/></div>
-      <div class="f"><label>Moneda</label><select id="f-moneda"><option value="usd">USD</option><option value="ars">ARS</option></select></div>
-    </div>
-    <div class="f"><label>Fecha de compra</label><input id="f-fecha" type="date"/></div>
-    <button class="btn-save" onclick="guardarFci()">Agregar</button>
-  </div>
-</div>
-
-<!-- modal: ayuda -->
-<div class="ov" id="ov-ayuda">
-  <div class="sheet">
-    <div class="sheet-h"><div class="sheet-t">Cómo se calcula</div><button class="btn-icon" onclick="cerrar('ov-ayuda')">✕</button></div>
-    <div style="font-size:.82rem;color:var(--text2);line-height:1.65">
-      <p style="margin-bottom:10px"><b style="color:var(--text)">Valor total</b>: cada activo por su último precio, más el efectivo y los FCI. La conversión usa el <b>dólar oficial del Banco Nación</b> (venta) del día.</p>
-      <p style="margin-bottom:10px"><b style="color:var(--text)">Invertido</b>: la cantidad por el <b>precio que pagaste</b>. Si dejás el precio vacío, se usa el cierre del día de la compra.</p>
-      <p style="margin-bottom:10px"><b style="color:var(--text)">Resultado</b>: la diferencia entre el valor de hoy y lo invertido, en dólares.</p>
-      <p style="margin-bottom:10px"><b style="color:var(--text)">Evolución</b>: cuánto valía tu cartera cada rueda, sumando cada lote desde su fecha.</p>
-      <p><b style="color:var(--text)">FCI</b>: se toma el valor que cargás a mano, así que actualizalo cuando quieras.</p>
-      <p style="margin-top:10px"><b style="color:var(--text)">Movimiento del día</b>: tocá el número rojo/verde debajo del total y te dice de dónde sale (el cierre anterior, el BNA y cada activo).</p>
-    </div>
-    <button class="btn-save" style="margin-top:16px" onclick="cerrar('ov-ayuda')">Entendido</button>
-  </div>
-</div>
-
-<!-- modal: de dónde sale el movimiento del día -->
-<div class="ov" id="ov-hoy">
-  <div class="sheet">
-    <div class="sheet-h"><div class="sheet-t" id="ovh-t">Movimiento del día</div><button class="btn-icon" onclick="cerrar('ov-hoy')">✕</button></div>
-    <div id="ovh-c" style="font-size:.82rem;color:var(--text2);line-height:1.65"></div>
-    <button class="btn-save" style="margin-top:16px" onclick="cerrar('ov-hoy')">Entendido</button>
-  </div>
-</div>
-
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore-compat.js"></script>
 <script>
-const API = 'https://canuto-cartera.lenzimartin.workers.dev';
-const KEY = 'canuto-cartera-v1';
+"use strict";
+/* ===================== util ===================== */
+var RED = null, PREP = null, MAPA = null, CAPA = null, MARK = {};
+var ORIGEN = null, DESTINO = null, RESULTADOS = [], SELECCIONADO = -1, PENDIENTE = null;
+var PRIORIDAD = "rapida";
+var MEJOR_COMBO = null, MEJOR_CAM = null;
+var VECINOS_CACHE = new Map();
 
-firebase.initializeApp({apiKey:"AIzaSyD6BbHd5K6UNaevJx5MO9JiVc2XLgKczxM",authDomain:"gastos-fijos-886cc.firebaseapp.com",projectId:"gastos-fijos-886cc",storageBucket:"gastos-fijos-886cc.firebasestorage.app",messagingSenderId:"340666288060",appId:"1:340666288060:web:867278822516383328cdb9"});
-const auth = firebase.auth();
-const db = firebase.firestore();
-
-// ── estado ────────────────────────────────────────────────────────────────
-let estado = { lotes: [], efectivo: { ars: 0, usd: 0 }, fci: [], cuentas: [], ventas: [], objetivos: {}, eventos: [] };
-let cot = null;            // cotizaciones
-let ccl = 0;
-let historicos = {};       // ticker -> { date: close }
-let cclSerie = {};         // fecha -> ccl
-let usuario = null;
-let _nubeOk = false;   // la nube se leyó/guardó bien: recién ahí se manda la copia al worker
-let guardando = false;
-let mercado = null;
-let _hoyExpl = null;   // datos del movimiento del día para el pop-up explicativo
-
-// ── utilidades ────────────────────────────────────────────────────────────
-const fUSD = (n) => 'USD ' + Math.round(n).toLocaleString('es-AR');
-const fARS = (n) => '$' + Math.round(n).toLocaleString('es-AR');
-const fNum = (n) => Number(n).toLocaleString('es-AR', { maximumFractionDigits: 2 });
-const isoDia = (d) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
-const hoy = () => isoDia(new Date());   // fecha local, no UTC (a la noche cambiaba de día)
-
-function guardarLocal() {
-  try { localStorage.setItem(KEY + (usuario ? '-' + usuario.uid : ''), JSON.stringify(estado)); } catch (e) {}
+function hav(lat1, lon1, lat2, lon2) {
+  var R = 6371000, p = Math.PI / 180;
+  var a = Math.sin((lat2 - lat1) * p / 2) * Math.sin((lat2 - lat1) * p / 2) +
+    Math.cos(lat1 * p) * Math.cos(lat2 * p) * Math.sin((lon2 - lon1) * p / 2) * Math.sin((lon2 - lon1) * p / 2);
+  return 2 * R * Math.asin(Math.sqrt(a));
 }
-function cargarLocal() {
-  try {
-    const clave = KEY + (usuario ? '-' + usuario.uid : '');
-    let raw = localStorage.getItem(clave);
-    // Si entré recién con Google, puede haber datos cargados como invitado.
-    if (!raw && usuario) raw = localStorage.getItem(KEY);
-    if (raw) {
-      const x = JSON.parse(raw);
-      if (x && (x.lotes || x.efectivo || x.fci || x.cuentas || x.ventas)) {
-        estado = Object.assign({ lotes: [], efectivo: { ars: 0, usd: 0 }, fci: [], cuentas: [], ventas: [], objetivos: {}, eventos: [] }, x);
-        normalizarCuentas();
+function tipoDia(d) { var g = d.getDay(); return g === 0 ? "DI" : g === 6 ? "SI" : "HI"; }
+function segDia(d) { return d.getHours() * 3600 + d.getMinutes() * 60 + d.getSeconds(); }
+
+// Caminata: 5 km/h (83,3 m/min) y 1,15 veces la distancia en línea recta
+// (antes 80 m/min y 1,3: daba ~17% más de tiempo del real).
+var WALK_V = 83.3, WALK_F = 1.15;
+function walkMin(dist) { return dist * WALK_F / WALK_V; }
+function walkM(dist) { return dist * WALK_F; }
+
+// Los horarios del GTFS son teóricos (sin tránsito). Se suma un 20% al tiempo
+// de viaje en colectivo para que no quede tan optimista.
+var BUS_F = 1.2;
+
+// Tarifas CABA diciembre 2026 (SUBE registrada). Colectivo según distancia.
+var TARIFA = { subte: 1966, bus: [[3000, 996.6], [6000, 1107.39], [12000, 1192.68], [27000, 1278.05]] };
+function tarifaColectivo(metros) {
+  for (var i = 0; i < TARIFA.bus.length; i++) if (metros <= TARIFA.bus[i][0]) return TARIFA.bus[i][1];
+  return TARIFA.bus[TARIFA.bus.length - 1][1];
+}
+
+function preparar(red) {
+  var S = red.stops, P = red.pats, sp = [], grid = new Map(), G = 0.0025;
+  for (var i = 0; i < S.length; i++) sp.push([]);
+  for (var pi = 0; pi < P.length; pi++) {
+    var p = P[pi];
+    for (var k = 0; k < p.s.length; k++) sp[p.s[k]].push([pi, k]);
+  }
+  for (var s = 0; s < S.length; s++) {
+    var ky = Math.floor(S[s][0] / G) + "," + Math.floor(S[s][1] / G);
+    var a = grid.get(ky);
+    if (!a) { a = []; grid.set(ky, a); }
+    a.push(s);
+  }
+  return { sp: sp, grid: grid, G: G };
+}
+
+function headway(p, dia, t) {
+  var f = p.f && p.f[dia];
+  if (!f || !f.length) return null;
+  var best = null;
+  for (var i = 0; i < f.length; i++) {
+    var r = f[i];
+    if (r[0] <= t && t < r[1]) return r[2];
+    var d = t < r[0] ? r[0] - t : t - r[1];
+    if (!best || d < best.d) best = { d: d, h: r[2] };
+  }
+  return best && best.d <= 1800 ? best.h : null;
+}
+
+/* ===================== ruteo ===================== */
+function rutear(red, prep, o, d, opt) {
+  opt = opt || {};
+  var caminar = Math.max(0, Number(opt.caminar)); if (!isFinite(caminar)) caminar = 10;
+  var medios = opt.medios || ["colectivo", "subte"];
+  var combinar = !!opt.combinar;
+  var prioridad = opt.prioridad === "barata" ? "barata" : "rapida";
+  var ahora = opt.ahora || new Date();
+  var dia = tipoDia(ahora), t0 = segDia(ahora);
+  var S = red.stops, P = red.pats, sp = prep.sp, grid = prep.grid, G = prep.G;
+  var hay = function (tipo) { return medios.indexOf(tipo) >= 0; };
+  var oSet = new Map(), dSet = new Map(), oDist = new Map(), dDist = new Map();
+  for (var i = 0; i < S.length; i++) {
+    var dmO = hav(o.lat, o.lon, S[i][0], S[i][1]);
+    var wO = walkMin(dmO);
+    if (wO <= caminar) { oSet.set(i, wO); oDist.set(i, dmO); }
+    var dmD = hav(d.lat, d.lon, S[i][0], S[i][1]);
+    var wD = walkMin(dmD);
+    if (wD <= caminar) { dSet.set(i, wD); dDist.set(i, dmD); }
+  }
+  var opciones = [], vistos = new Set();
+  function sitio(i) { return { i: i, lat: S[i][0], lon: S[i][1], nom: S[i][2] }; }
+  function agregar(op) {
+    var k = op.pasos.filter(function (x) { return x.k === "ride"; }).map(function (x) { return x.pat + ":" + x.desde.i + ":" + x.hasta.i; }).join("|");
+    if (vistos.has(k)) return;
+    vistos.add(k); opciones.push(op);
+  }
+
+  // solo caminar
+  var dmOD = hav(o.lat, o.lon, d.lat, d.lon);
+  var minOD = walkMin(dmOD);
+  if (minOD <= caminar) agregar({ total: minOD, caminar: minOD, transbordos: -1, pasos: [{ k: "walk", min: minOD, m: walkM(dmOD), p0: { lat: o.lat, lon: o.lon }, p1: { lat: d.lat, lon: d.lon } }] });
+
+  // directos
+  for (var pi = 0; pi < P.length; pi++) {
+    var p = P[pi];
+    if (!hay(p.tipo)) continue;
+    var oPos = [], dPos = [];
+    for (var k = 0; k < p.s.length; k++) {
+      var si = p.s[k];
+      if (oSet.has(si)) oPos.push(k);
+      if (dSet.has(si)) dPos.push(k);
+    }
+    if (!oPos.length || !dPos.length) continue;
+    var mejor = null;
+    for (var a = 0; a < oPos.length; a++) {
+      var io = oPos[a], wO = oSet.get(p.s[io]);
+      for (var b = 0; b < dPos.length; b++) {
+        var id = dPos[b];
+        if (id <= io) continue;
+        var wD = dSet.get(p.s[id]);
+        var h = headway(p, dia, t0 + wO * 60);
+        if (h == null) continue;
+        var espera = Math.min(h / 2 / 60, 30);
+        var min = (p.t[id] - p.t[io]) / 60;
+        if (p.tipo === "colectivo") min *= BUS_F;
+        var total = wO + espera + min + wD;
+        if (!mejor || total < mejor.total) mejor = { io: io, id: id, wO: wO, wD: wD, h: h, espera: espera, min: min, total: total };
       }
     }
-  } catch (e) {}
-}
-
-// Copia de las posiciones al worker de luz: con eso arma el cierre diario (19:00)
-// y el resumen semanal (viernes 19:00) por Telegram.
-const SYNC_AVISOS = 'https://canuto-luz.lenzimartin.workers.dev/cartera/sync?token=f18fa74a1a5288a6b079778bcaf8c95a';
-const SYNC_TOKEN = 'f18fa74a1a5288a6b079778bcaf8c95a';
-const SYNC_BASE = 'https://canuto-luz.lenzimartin.workers.dev';
-
-// Registros diarios del valor de la cartera (los hace el worker a las 19:00).
-let historialNube = {};
-async function cargarHistorialNube() {
-  try {
-    const r = await fetch(SYNC_BASE + '/cartera/historial?token=' + SYNC_TOKEN, { cache: 'no-store' });
-    const j = await r.json();
-    const m = {};
-    if (j && j.ok && Array.isArray(j.historial)) {
-      for (const s of j.historial) if (s.fecha && Number.isFinite(Number(s.usd))) m[s.fecha] = Number(s.usd);
+    if (mejor) {
+      agregar({
+        total: mejor.total, caminar: mejor.wO + mejor.wD, transbordos: 0,
+        pasos: [
+          { k: "walk", min: mejor.wO, m: walkM(oDist.get(p.s[mejor.io])), hasta: sitio(p.s[mejor.io]), p0: { lat: o.lat, lon: o.lon }, p1: { lat: S[p.s[mejor.io]][0], lon: S[p.s[mejor.io]][1] } },
+          { k: "ride", modo: p.tipo, l: p.l, ra: p.ra, h: p.h, pat: pi, pos0: mejor.io, pos1: mejor.id, desde: sitio(p.s[mejor.io]), hasta: sitio(p.s[mejor.id]), min: mejor.min, espera: mejor.espera, hw: mejor.h, paradas: mejor.id - mejor.io },
+          { k: "walk", min: mejor.wD, m: walkM(dDist.get(p.s[mejor.id])), desdeStop: sitio(p.s[mejor.id]), p0: { lat: S[p.s[mejor.id]][0], lon: S[p.s[mejor.id]][1] }, p1: { lat: d.lat, lon: d.lon } }
+        ]
+      });
     }
-    historialNube = m;
-  } catch (e) {}
-}
-
-// Mezcla los registros de la nube (cierre de las 19:00) con los locales.
-function snapshotsCartera() {
-  const m = {};
-  for (const s of (estado.historial || [])) {
-    if (s && s.fecha && Number.isFinite(Number(s.usd))) m[s.fecha] = Number(s.usd);
   }
-  for (const f of Object.keys(historialNube)) m[f] = historialNube[f];
-  return m;
-}
 
-// Anota el valor de hoy en el historial local (se sube a la nube).
-let _ultimoSnap = 0;
-function registrarSnapshot(c) {
-  if (!c || !(c.valorUSD > 0)) return;
-  const f = hoy();
-  if (!Array.isArray(estado.historial)) estado.historial = [];
-  const usd = Math.round(c.valorUSD);
-  const i = estado.historial.findIndex((x) => x.fecha === f);
-  let cambio = false;
-  if (i >= 0) {
-    if (Number(estado.historial[i].usd) !== usd) { estado.historial[i].usd = usd; cambio = true; }
-  } else {
-    estado.historial.push({ fecha: f, usd });
-    cambio = true;
-  }
-  if (!cambio) return;
-  estado.historial.sort((a, b) => a.fecha.localeCompare(b.fecha));
-  if (estado.historial.length > 400) estado.historial = estado.historial.slice(-400);
-  const ahora = Date.now();
-  if (ahora - _ultimoSnap < 5 * 60 * 1000) { guardarLocal(); return; }   // como mucho 1 escritura cada 5 min
-  _ultimoSnap = ahora;
-  guardarLocal();
-  if (usuario) guardarNube();
-}
-async function syncAvisos() {
-  try {
-    await fetch(SYNC_AVISOS, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify(estado),
-    });
-  } catch (e) {}
-}
-
-async function guardarNube() {
-  if (!usuario || guardando) return;
-  guardando = true;
-  try {
-    await db.collection('usuarios').doc(usuario.uid).collection('cartera').doc('posiciones').set(estado);
-    try { localStorage.removeItem(KEY); } catch (e) {}   // ya migrado a la cuenta
-    _nubeOk = true;
-    syncAvisos();
-    mostrarBanner('');
-    setSync('ok');
-    pintarSesion('guardado en la nube');
-  } catch (e) {
-    setSync('err');
-    mostrarBanner('Firestore rechazó el guardado (' + (e.code || e.message) + '). Los datos quedan en este dispositivo. Publicá esta regla en Firebase → Firestore → Reglas: match /usuarios/{uid}/cartera/{doc} { allow read, write: if request.auth.uid == uid; }');
-  } finally {
-    guardando = false;
-  }
-}
-
-async function cargarNube() {
-  if (!usuario) return;
-  try {
-    const d = await db.collection('usuarios').doc(usuario.uid).collection('cartera').doc('posiciones').get();
-    if (d.exists) {
-      const x = d.data();
-      estado = { lotes: x.lotes || [], efectivo: x.efectivo || { ars: 0, usd: 0 }, fci: x.fci || [], cuentas: Array.isArray(x.cuentas) ? x.cuentas : [], ventas: Array.isArray(x.ventas) ? x.ventas : [], objetivos: x.objetivos && typeof x.objetivos === 'object' ? x.objetivos : {}, eventos: Array.isArray(x.eventos) ? x.eventos : [] };
-      normalizarCuentas();
-      pintarSesion('nube: ' + estado.lotes.length + ' activos');
-    } else {
-      // No hay nada en la nube: si tengo datos locales, los subo (por si antes
-      // falló por permisos y ahora ya están habilitados).
-      const hayLocal = estado.lotes.length || estado.efectivo.ars || estado.efectivo.usd || estado.fci.length || (estado.cuentas || []).length;
-      pintarSesion(hayLocal ? 'nube vacía · subiendo ' + estado.lotes.length + ' activos' : 'nube vacía');
-      if (hayLocal) await guardarNube();
-      else setSync('ok');
-    }
-    _nubeOk = true;
-    setSync('ok');
-  } catch (e) {
-    setSync('err');
-    mostrarBanner('No pude leer la nube (' + (e.code || e.message) + '). Uso los datos de este dispositivo. Revisá que la regla de Firestore para /usuarios/{uid}/cartera esté publicada.');
-  }
-}
-
-function pintarSesion(extra) {
-  const el = document.getElementById('sesion');
-  if (!el) return;
-  if (!usuario) { el.textContent = 'Sin cuenta · los datos quedan en este dispositivo'; return; }
-  el.textContent = (usuario.email || 'cuenta conectada') + (extra ? ' · ' + extra : '');
-}
-
-function setSync(tipo) {
-  const el = document.getElementById('sync');
-  if (!el) return;
-  if (tipo === 'guest') { el.className = 'sync-chip local'; el.textContent = 'sólo este dispositivo'; el.title = 'Entrá con Google para ver lo mismo en la PC y el celular'; }
-  else if (tipo === 'ok') { el.className = 'sync-chip ok'; el.textContent = '☁️ sincronizado'; el.title = 'Guardado en la nube con tu cuenta'; }
-  else { el.className = 'sync-chip err'; el.textContent = '⚠️ sin nube'; el.title = 'Firestore rechaza el guardado: revisá las reglas'; }
-}
-
-function mostrarBanner(txt) {
-  const b = document.getElementById('banner');
-  if (!txt) { b.classList.remove('show'); b.textContent = ''; return; }
-  b.className = 'banner warn show';
-  b.textContent = txt;
-}
-
-// ── carga de datos ────────────────────────────────────────────────────────
-async function cargarCotizaciones() {
-  const r = await fetch(API + '/cotizaciones', { cache: 'no-store' });
-  cot = await r.json();
-  // Referencia: dólar oficial del Banco Nación (venta).
-  ccl = cot.bna && cot.bna.venta ? cot.bna.venta : 0;
-}
-
-function precioDe(ticker, tipo) {
-  if (!cot) return 0;
-  const lista = tipo === 'accion' ? cot.acciones : cot.cedears;
-  const x = lista.find((y) => y.t === ticker);
-  return x ? x.p : 0;
-}
-
-function infoDe(ticker, tipo) {
-  if (!cot) return null;
-  const lista = tipo === 'accion' ? cot.acciones : cot.cedears;
-  return lista.find((y) => y.t === ticker) || null;
-}
-
-// Variación (%) del BNA en la rueda de fSes: BNA de esa fecha contra el día
-// anterior. Antes se usaba "el último cambio de la serie", que podía ser de
-// varios días atrás (el 10→11/12 cuando el 14/12 no se movió).
-function bnaVarSesion(fSes) {
-  if (!fSes) return 0;
-  const vSes = fSes === hoy() ? (ccl || cclEn(fSes)) : cclEn(fSes);
-  const prev = isoDia(new Date(Date.parse(fSes + 'T12:00:00') - 86400000));
-  const vPrev = cclEn(prev);
-  if (!(vSes > 0) || !(vPrev > 0)) return 0;
-  return (vSes / vPrev - 1) * 100;
-}
-
-function fechaUltimaRueda() {
-  let max = null;
-  for (const t of Object.keys(historicos)) {
-    for (const k of Object.keys(historicos[t])) if (!max || k > max) max = k;
-  }
-  return max;
-}
-
-// Sesión a la que corresponde la variación (v) que trae data912: si ya abrió
-// la rueda de hoy, es hoy; si no (antes de la apertura o día no hábil), es la
-// última rueda con cierres.
-function sesionActual() {
-  if (mercado && mercado.diaHabil) {
-    const ap = String(mercado.apertura || '10:30:00').slice(0, 5).split(':');
-    const apMin = Number(ap[0]) * 60 + Number(ap[1] || 0);
-    const d = new Date();
-    if (d.getHours() * 60 + d.getMinutes() >= apMin) return hoy();
-  }
-  return fechaUltimaRueda() || hoy();
-}
-
-// Recuadro de movimiento del día: en vivo si el mercado está abierto, o el
-// cierre contra la rueda anterior. Usa la variación (%) que trae cada cotización.
-// Última fecha de un mapa con serie (fecha → valor) estrictamente anterior a f.
-function fechaPreviaEnSerie(mapa, f) {
-  let best = null;
-  for (const k of Object.keys(mapa || {})) {
-    if (k < f && (!best || k > best)) best = k;
-  }
-  return best;
-}
-
-function renderHoy(c) {
-  const sec = document.getElementById('sec-hoy');
-  if (!(c.valorUSD > 0)) { sec.style.display = 'none'; return; }
-  sec.style.display = 'block';
-  const vista = esHoy() ? null : fechaVista();
-  const fSes = sesionActual();
-  const sesionEsHoy = fSes === hoy();
-  const usaVivo = !vista && sesionEsHoy;
-  const fMostrar = vista || fSes;
-
-  // La cotización del CEDEAR viene en PESOS: su variación mezcla la del activo
-  // con la del tipo de cambio. En vivo se pasa a dólares dividiendo por el BNA
-  // de la rueda; en fechas pasadas (y antes de abrir) se usa la acción en EE.UU.
-  let bnaVar = 0;
-  let deltaUSD = 0;
-  const filas = [];
-  if (usaVivo) {
-    bnaVar = bnaVarSesion(hoy());
-    for (const g of c.grupos) {
-      const q = infoDe(g.ticker, g.tipo);
-      const v = q && Number.isFinite(Number(q.v)) ? Number(q.v) : null;
-      const val = g.valorUSD;
-      if (!(val > 0)) continue;
-      // Variación en pesos del día: precio actual contra el cierre anterior
-      // (el mismo cierre con el que se valúa el total en la vista pasada, así
-      // los montos suman exactamente la diferencia del total). Si no hay
-      // cierre local (NU), se usa la variación que trae la cotización.
-      const pNow = precioDe(g.ticker, g.tipo);
-      const h = historicos[g.ticker];
-      const fPrev = h ? fechaPreviaEnSerie(h, hoy()) : null;
-      const pPrev = fPrev ? Number(h[fPrev]) : 0;
-      let varArs = v;
-      if (pNow > 0 && pPrev > 0) varArs = (pNow / pPrev - 1) * 100;
-      if (varArs === null || !Number.isFinite(varArs)) continue;
-      const vUsd = ((1 + varArs / 100) / (1 + bnaVar / 100) - 1) * 100;
-      const dif = val - val / (1 + vUsd / 100);
-      deltaUSD += dif;
-      // El % que se muestra es el de la ACCIÓN: la de EE.UU. para los CEDEARs
-      // (si EE.UU. ya operó hoy) y el precio local para las acciones. El monto
-      // en USD sigue siendo lo que movió la tenencia.
-      let pctAccion = varArs;
-      if (g.tipo === 'cedear') pctAccion = usPctDiaHoy(g.ticker);
-      filas.push({ t: g.ticker, tipo: g.tipo, v: varArs, vUsd, pctAccion, dif, val });
-    }
-  } else {
-    // Método histórico para la fecha mostrada (la vista elegida o la última
-    // rueda): CEDEARs con la acción en EE.UU.; acciones locales con su cierre.
-    bnaVar = bnaVarSesion(fMostrar);
-    for (const g of c.grupos) {
-      const val = g.valorUSD;
-      if (!(val > 0)) continue;
-      let varPct = null;
-      let enDolares = false;
-      if (g.tipo === 'cedear') {
-        const s = usHist[g.ticker] || [];
-        let iEf = -1;
-        for (let i = 0; i < s.length; i++) if (s[i][0] <= fMostrar) iEf = i;
-        if (iEf > 0) {
-          const p1 = Number(s[iEf][1]), p0 = Number(s[iEf - 1][1]);
-          if (p1 > 0 && p0 > 0) { varPct = (p1 / p0 - 1) * 100; enDolares = true; }
+  // una combinación
+  if (combinar && caminar > 0) {
+    var nCache = new Map();
+    function vecinos(idx, radio) {
+      var k0 = idx + ":" + radio;
+      if (nCache.has(k0)) return nCache.get(k0);
+      var ss = S[idx], cx = Math.floor(ss[0] / G), cy = Math.floor(ss[1] / G), out = [];
+      for (var dx = -1; dx <= 1; dx++) for (var dy = -1; dy <= 1; dy++) {
+        var arr = grid.get((cx + dx) + "," + (cy + dy));
+        if (!arr) continue;
+        for (var j = 0; j < arr.length; j++) {
+          var q = arr[j];
+          if (q === idx) continue;
+          var dm = hav(ss[0], ss[1], S[q][0], S[q][1]);
+          if (dm <= radio) out.push([q, dm]);
         }
       }
-      if (varPct === null) {
-        const h = historicos[g.ticker];
-        if (!h) continue;
-        let fEf = null;
-        for (const k of Object.keys(h)) if (k <= fMostrar && (!fEf || k > fEf)) fEf = k;
-        if (!fEf) continue;
-        const fPrev = fechaPreviaEnSerie(h, fEf);
-        if (!fPrev) continue;
-        const p0 = Number(h[fPrev]), p1 = Number(h[fEf]);
-        if (!(p0 > 0) || !(p1 > 0)) continue;
-        varPct = (p1 / p0 - 1) * 100;
-      }
-      const vUsd = enDolares ? varPct : ((1 + varPct / 100) / (1 + bnaVar / 100) - 1) * 100;
-      const dif = val - val / (1 + vUsd / 100);
-      deltaUSD += dif;
-      filas.push({ t: g.ticker, tipo: g.tipo, v: varPct, vUsd, pctAccion: varPct, dif, val, enDolares });
+      nCache.set(k0, out); return out;
     }
-  }
-
-  const base = c.valorUSD - deltaUSD;
-  const pct = base > 0 ? (deltaUSD / base) * 100 : 0;
-  const abierto = !!(mercado && mercado.abierto) && sesionEsHoy;
-  const hora = new Date().toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' });
-  const ap = (mercado && mercado.apertura) ? String(mercado.apertura).slice(0, 5) : '10:30';
-
-  // Datos del movimiento para el pop-up explicativo (click en el número rojo).
-  let fechaPrev = null;
-  for (const t of Object.keys(historicos)) {
-    for (const k of Object.keys(historicos[t])) if (k < fMostrar && (!fechaPrev || k > fechaPrev)) fechaPrev = k;
-  }
-  _hoyExpl = {
-    titulo: vista
-      ? 'Movimiento del ' + fmtFechaCorta(vista)
-      : sesionEsHoy
-        ? (abierto ? 'Movimiento de hoy' : 'Cierre de hoy')
-        : 'Última rueda · ' + fmtFechaCorta(fSes),
-    fecha: fMostrar,
-    fechaPrev,
-    sesionEsHoy, abierto, usaVivo,
-    deltaUSD, pct, bnaVar, ap, hora,
-    filas: filas.slice().sort((a, b) => Math.abs(b.dif) - Math.abs(a.dif)),
-  };
-
-  document.getElementById('hoy-t').textContent = vista
-    ? 'Movimiento del ' + fmtFechaCorta(vista)
-    : sesionEsHoy
-      ? (abierto ? 'En vivo' : 'Cierre de hoy')
-      : 'Última rueda · ' + fmtFechaCorta(fSes);
-  document.getElementById('hoy-s').textContent = vista
-    ? 'datos históricos · cierre'
-    : sesionEsHoy
-      ? (abierto ? '🟢 mercado abierto · ' + hora : '⚪ mercado cerrado · ' + hora)
-      : '⚪ sin operaciones hoy · abre ' + ap;
-
-  const el = document.getElementById('hoy-var');
-  const col = deltaUSD > 0 ? 'var(--green)' : deltaUSD < 0 ? 'var(--red)' : 'var(--text2)';
-  el.style.color = col;
-  const varHoy = (deltaUSD > 0 ? '▲ +' : deltaUSD < 0 ? '▼ ' : '') + fUSD(deltaUSD) +
-    '<small>' + (pct >= 0 ? '+' : '') + pct.toFixed(2).replace('.', ',') + '% ' +
-    (usaVivo && abierto ? 'hoy' : 'vs. cierre anterior') + '</small>';
-  el.innerHTML = varHoy;
-  // El hero muestra el movimiento del día (el resultado total ya está en los KPIs).
-  // Antes de la apertura no hay movimiento de hoy: no mostramos el de la rueda
-  // anterior como si fuera de hoy.
-  const heroVar = document.getElementById('var');
-  if (!vista && !sesionEsHoy) {
-    heroVar.className = 'var neu';
-    heroVar.textContent = '⏳ sin operaciones hoy · abre ' + ap;
-  } else {
-    heroVar.className = 'var ' + (deltaUSD > 0 ? 'pos' : deltaUSD < 0 ? 'neg' : 'neu');
-    heroVar.innerHTML = varHoy;
-  }
-
-  const orden = filas.slice().sort((a, b) => Math.abs(b.dif) - Math.abs(a.dif)).slice(0, 6);
-  document.getElementById('hoy-lista').innerHTML = orden.length
-    ? orden.map((f) => {
-        const pacc = f.pctAccion != null ? f.pctAccion : f.vUsd;
-        const c2 = pacc >= 0 ? 'var(--green)' : 'var(--red)';
-        const flecha = pacc >= 0 ? '▲' : '▼';
-        const pctTxt = f.pctAccion == null ? '—' : ((f.pctAccion >= 0 ? '+' : '') + f.pctAccion.toFixed(1).replace('.', ',') + '%');
-        return '<div class="hoy-fila">' +
-          '<span class="t">' + flecha + '  ' + f.t + '</span>' +
-          '<span class="pct" style="color:' + (f.pctAccion == null ? 'var(--text3)' : c2) + '">' + pctTxt + '</span>' +
-          '<span class="usd">' + (f.dif >= 0 ? '+' : '−') + 'USD ' + Math.round(Math.abs(f.dif)).toLocaleString('es-AR') + '</span></div>';
-      }).join('')
-    : '<div class="hoy-p">Sin variaciones para mostrar.</div>';
-
-  document.getElementById('hoy-lista').insertAdjacentHTML('beforeend',
-    '<div class="hoy-p">En dólares al BNA' + (Math.abs(bnaVar) >= 0.01 ? ' (el BNA se movió ' + (bnaVar >= 0 ? '+' : '') + bnaVar.toFixed(2).replace('.', ',') + '%)' : '') + '.' +
-    ' El % es la variación de la acción (la acción en EE.UU. para los CEDEARs; el precio local para las acciones); si EE.UU. todavía no operó hoy, el % aparece como —. El monto en USD es lo que movió tu tenencia.' +
-    ' El efectivo y los FCI no se mueven.</div>');
-  // Si en una fecha pasada algún activo no tiene cierre histórico, se usa el
-  // precio de hoy: decirlo, porque el valor de esa fecha se movería con el precio.
-  if (vista) {
-    const sinHist = [...new Set((estado.lotes || []).map((l) => l.ticker))]
-      .filter((t) => !(cierreEn(historicos[t], fMostrar) > 0));
-    if (sinHist.length) {
-      document.getElementById('hoy-lista').insertAdjacentHTML('beforeend',
-        '<div class="hoy-p">Sin cierre histórico para ' + escTxt(sinHist.join(', ')) + ': en esta fecha se usa el precio de hoy.</div>');
+    var dPosCache = new Map();
+    function dPosDe(pi2) {
+      if (dPosCache.has(pi2)) return dPosCache.get(pi2);
+      var pp = P[pi2], arr = [];
+      for (var kk = 0; kk < pp.s.length; kk++) { var w = dSet.get(pp.s[kk]); if (w != null) arr.push([kk, w]); }
+      dPosCache.set(pi2, arr); return arr;
     }
-  }
-}
-
-// Los históricos se refrescan cada hora: si se cargaban una sola vez al abrir
-// la página, el día siguiente seguía mostrando cierres viejos.
-const _HIST_TTL = 60 * 60 * 1000;
-const _histTs = {};
-async function cargarHistorico(ticker, tipo) {
-  if (historicos[ticker] && Date.now() - (_histTs[ticker] || 0) < _HIST_TTL) return historicos[ticker];
-  try {
-    const r = await fetch(`${API}/historico?ticker=${encodeURIComponent(ticker)}&tipo=${tipo || 'cedear'}&v=2`, { cache: 'no-store' });
-    const j = await r.json();
-    const mapa = {};
-    for (const [f, c] of (j.serie || [])) mapa[f] = c;
-    historicos[ticker] = mapa;
-    _histTs[ticker] = Date.now();
-    return mapa;
-  } catch (e) { historicos[ticker] = {}; return {}; }
-}
-
-let _cclTs = 0;
-async function cargarCclSerie() {
-  if (Object.keys(cclSerie).length && Date.now() - _cclTs < _HIST_TTL) return;
-  try {
-    const r = await fetch(API + '/dolar-historico?casa=oficial', { cache: 'no-store' });
-    const j = await r.json();
-    for (const [f, v] of (j.serie || [])) cclSerie[f] = v;
-    _cclTs = Date.now();
-  } catch (e) {}
-}
-
-// cierre más cercano hacia atrás
-function cierreEn(mapa, fecha) {
-  if (!mapa) return 0;
-  if (mapa[fecha]) return mapa[fecha];
-  let mejor = null;
-  for (const f of Object.keys(mapa)) if (f <= fecha && (!mejor || f > mejor)) mejor = f;
-  return mejor ? mapa[mejor] : 0;
-}
-// Cierre de un ticker con respaldo: si no hay histórico (NU, por ejemplo) se
-// usa el precio de hoy, así la posición no desaparece del gráfico ni del total.
-function cierreTicker(ticker, tipo, fecha) {
-  const h = cierreEn(historicos[ticker], fecha);
-  if (h > 0) return h;
-  return precioDe(ticker, tipo) || 0;
-}
-function cclEn(fecha) {
-  if (cclSerie[fecha]) return cclSerie[fecha];
-  let mejor = null;
-  for (const f of Object.keys(cclSerie)) if (f <= fecha && (!mejor || f > mejor)) mejor = f;
-  return mejor ? cclSerie[mejor] : ccl;
-}
-
-// ── cálculos ──────────────────────────────────────────────────────────────
-function valorLote(l) {
-  const p = precioDe(l.ticker, l.tipo);
-  return l.cantidad * p;           // en ARS
-}
-function costoLote(l) {
-  // Si cargaste el precio pagado, manda ese. Si no, el cierre del día de compra.
-  if (Number(l.precio) > 0) return l.cantidad * Number(l.precio);
-  const mapa = historicos[l.ticker];
-  return l.cantidad * cierreEn(mapa, l.fecha);   // en ARS
-}
-
-// ── vista por fecha ──────────────────────────────────────────────────────
-let _fechaVista = null;   // null = hoy
-
-function esHoy() { return !_fechaVista || _fechaVista === hoy(); }
-function fechaVista() { return _fechaVista || hoy(); }
-
-// Posiciones que tenías a una fecha: los lotes actuales comprados hasta ese
-// día + las porciones ya vendidas que todavía no se habían vendido.
-function lotesEnFecha(f) {
-  const out = [];
-  (estado.lotes || []).forEach((l, i) => {
-    if (String(l.fecha) <= String(f)) out.push(Object.assign({}, l, { idx: i }));
-  });
-  for (const v of (estado.ventas || [])) {
-    if (v.fechaCompra && v.fechaCompra <= f && f < v.fecha) {
-      out.push({ ticker: v.ticker, tipo: v.tipo, cantidad: Number(v.cantidad) || 0, precio: Number(v.precioCompra) || 0, fecha: v.fechaCompra, idx: null });
-    }
-  }
-  return out;
-}
-
-function precioUSEn(ticker, f) {
-  if (!f) return precioUS(ticker);
-  const s = usHist[ticker];
-  if (!s || !s.length) return precioUS(ticker);
-  let p = null;
-  for (const x of s) { if (x[0] <= f) p = Number(x[1]); else break; }
-  return p > 0 ? p : null;
-}
-
-function calcular(fecha) {
-  const f = fecha || null;
-  const esDeHoy = !f;
-  const tcHoy = esDeHoy ? (ccl || 1) : (cclEn(f) || ccl || 1);
-  let valorARS = 0, costoARS = 0;
-  const detalle = [];
-  const grupos = {};
-
-  const fuente = esDeHoy ? estado.lotes.map((l, i) => Object.assign({}, l, { idx: i })) : lotesEnFecha(f);
-  fuente.forEach((l) => {
-    const precio = esDeHoy ? precioDe(l.ticker, l.tipo) : (cierreTicker(l.ticker, l.tipo, f) || 0);
-    const v = l.cantidad * precio;
-    const costo = costoLote(l);
-    valorARS += v;
-    costoARS += costo;
-    // En dólares: el valor a la cotización de la vista, el costo a la del día de compra.
-    const tcCompra = cclEn(l.fecha) || tcHoy;
-    const fila = {
-      ...l,
-      idx: esDeHoy ? l.idx : null,
-      // OJO: `...l` trae el precio PAGADO en `precio`; lo guardo aparte antes de
-      // pisarlo con la cotización de la vista.
-      precioPagado: Number(l.precio) > 0 ? Number(l.precio) : null,
-      precio,
-      valor: v, costo,
-      valorUSD: v / tcHoy,
-      costoUSD: costo / tcCompra,
-    };
-    detalle.push(fila);
-    if (!grupos[l.ticker]) grupos[l.ticker] = { ticker: l.ticker, tipo: l.tipo, cantidad: 0, valor: 0, costo: 0, valorUSD: 0, costoUSD: 0, lotes: [] };
-    const g = grupos[l.ticker];
-    g.cantidad += l.cantidad;
-    g.valor += v;
-    g.costo += costo;
-    g.valorUSD += fila.valorUSD;
-    g.costoUSD += fila.costoUSD;
-    g.lotes.push(fila);
-  });
-
-  // efectivo: al día de hoy, o el saldo de cada cuenta a esa fecha
-  let cashUsd = 0, cashArs = 0;
-  if (esDeHoy) {
-    cashUsd = Number(estado.efectivo.usd) || 0;
-    cashArs = Number(estado.efectivo.ars) || 0;
-  } else {
-    for (const c of (estado.cuentas || [])) {
-      if (!cuentaExisteEn(c, f)) continue;
-      const m = saldoCuentaEn(c, f);
-      if (c.moneda === 'usd') cashUsd += m; else cashArs += m;
-    }
-  }
-
-  // fci (valor manual)
-  let fciUsd = 0, fciArs = 0;
-  for (const x of estado.fci) {
-    if (!esDeHoy && x.fecha && x.fecha > f) continue;
-    const v = Number(x.valor) || 0;
-    if (x.moneda === 'usd') fciUsd += v; else fciArs += v;
-  }
-
-  const gruposArr = Object.values(grupos);
-
-  // "Invertido" = sólo el costo de los activos (acciones, CEDEARs, bonos).
-  // El efectivo y los FCI no se invirtieron: no van en el costo ni en el %.
-  const valorInvertidoUSD = gruposArr.reduce((s, g) => s + g.valorUSD, 0);
-  const costoUSD = gruposArr.reduce((s, g) => s + g.costoUSD, 0);
-  const resultadoUSD = valorInvertidoUSD - costoUSD;
-  // Lo mismo en pesos (sin el efecto del BNA): lo pagado y lo que vale hoy en ARS.
-  const valorInvertidoARS = gruposArr.reduce((s, g) => s + g.valor, 0);
-  const resultadoARS = valorInvertidoARS - costoARS;
-
-  const valorUSD = valorInvertidoUSD + cashArs / tcHoy + cashUsd + fciUsd + fciArs / tcHoy;
-
-  valorARS = gruposArr.reduce((s, g) => s + g.valor, 0) + cashArs + fciArs + (cashUsd + fciUsd) * tcHoy;
-
-  return { valorARS, valorUSD, costoUSD, resultadoUSD, valorInvertidoUSD, detalle, grupos: gruposArr, cashUsd, cashArs, fciUsd, fciArs, tc: tcHoy, esHoy: esDeHoy, costoARS, valorInvertidoARS, resultadoARS };
-}
-
-// ── render ────────────────────────────────────────────────────────────────
-// Desglose del total para el encabezado: de qué está compuesto el número.
-function renderHeroRes(c) {
-  const el = document.getElementById('hero-res');
-  if (!el) return;
-  const fila = (nombre, valor) => '<div class="hr"><span>' + nombre + '</span><b>' + valor + '</b></div>';
-  const tc = c.tc || 1;
-  const suma = (arr) => arr.reduce((s, g) => s + g.valorUSD, 0);
-  const ced = c.grupos.filter((g) => g.tipo === 'cedear');
-  const acc = c.grupos.filter((g) => g.tipo === 'accion');
-  const fciUsd = c.fciUsd + c.fciArs / tc;
-  let h = '';
-  if (ced.length) h += fila('Cedears (' + ced.length + ')', fUSD(suma(ced)));
-  if (acc.length) h += fila('Acciones (' + acc.length + ')', fUSD(suma(acc)));
-  if (fciUsd > 0) h += fila('FCI', fUSD(fciUsd));
-  if (c.cashUsd > 0) h += fila('Dólares', fUSD(c.cashUsd));
-  if (c.cashArs > 0) h += fila('Pesos', fARS(c.cashArs) + ' · ' + fUSD(c.cashArs / tc));
-  el.innerHTML = h;
-  el.style.display = h ? 'flex' : 'none';
-}
-
-function render() {
-  const vista = esHoy() ? null : fechaVista();
-  const c = calcular(vista);
-  const vacio = !estado.lotes.length && !estado.efectivo.ars && !estado.efectivo.usd && !estado.fci.length && !(estado.cuentas || []).length && !(estado.ventas || []).length;
-  document.getElementById('vacio').style.display = vacio ? 'block' : 'none';
-
-  document.getElementById('total-usd').textContent = fUSD(c.valorUSD);
-  document.getElementById('total-ars').textContent = fARS(c.valorUSD * c.tc);
-
-  const dif = c.resultadoUSD;
-  const pct = c.costoUSD > 0 ? (dif / c.costoUSD) * 100 : 0;
-  const v = document.getElementById('var');
-  v.className = 'var ' + (dif > 0 ? 'pos' : dif < 0 ? 'neg' : 'neu');
-  v.textContent = (dif >= 0 ? '▲ +' : '▼ ') + fUSD(dif) + ' · ' + (pct >= 0 ? '+' : '') + pct.toFixed(1) + '%';
-
-  document.getElementById('k-inv').textContent = fUSD(c.costoUSD);
-  // En el subtítulo, lo pagado en pesos: el "Invertido" en USD se convirtió al
-  // BNA de cada fecha de compra y no coincide con los pesos que salieron.
-  document.getElementById('k-inv-s').textContent = 'en activos' + (c.costoARS > 0 ? ' · ' + fARS(c.costoARS) : '');
-  document.getElementById('k-res').textContent = (dif >= 0 ? '+' : '') + fUSD(dif);
-  document.getElementById('k-res').className = 'v ' + (dif > 0 ? 'pos' : dif < 0 ? 'neg' : '');
-  const ventasVista = (estado.ventas || []).filter((x) => !vista || x.fecha <= vista);
-  const pctARS = c.costoARS > 0 ? (c.resultadoARS / c.costoARS) * 100 : 0;
-  document.getElementById('k-res-s').textContent = (pct >= 0 ? '+' : '') + pct.toFixed(1) + '% acumulado' +
-    (c.costoARS > 0 ? ' · en pesos ' + (pctARS >= 0 ? '+' : '') + pctARS.toFixed(1) + '%' : '') +
-    (ventasVista.length
-      ? ' · realizado ' + (() => { const r = ventasVista.reduce((s, x) => s + (Number(x.resultadoUSD) || 0), 0); return (r >= 0 ? '+' : '−') + fUSD(Math.abs(r)); })()
-      : '');
-  document.getElementById('k-ccl').textContent = '$' + fNum(c.tc);
-  document.getElementById('k-ccl-s').textContent = 'oficial · ' + fechaVista();
-
-  renderCuentas(vista);
-  renderLibro(vista);
-  renderEvoActivos();
-  renderHeroRes(c);
-  renderHoy(c);
-  actualizarNavFecha();
-
-  // composición (agrupada por activo)
-  const secComp = document.getElementById('sec-comp');
-  const tipoCambioComp = c.tc;
-  const piezas = [];
-  for (const g of c.grupos) if (g.valor > 0) piezas.push([g.ticker, g.valor]);
-  if (c.cashArs > 0) piezas.push(['Pesos', c.cashArs]);
-  if (c.cashUsd > 0) piezas.push(['Dólares', c.cashUsd * tipoCambioComp]);
-  for (const f of estado.fci) {
-    if (vista && f.fecha && f.fecha > vista) continue;
-    const v = Number(f.valor) || 0;
-    if (v <= 0) continue;
-    piezas.push([f.nombre, f.moneda === 'usd' ? v * tipoCambioComp : v]);
-  }
-  const totalPiezas = piezas.reduce((s, p) => s + p[1], 0);
-  if (totalPiezas > 0) {
-    secComp.style.display = 'block';
-    const colores = ['#2dd4bf', '#a78bfa', '#4ade80', '#fb923c', '#60a5fa', '#f472b6', '#fbbf24', '#f87171'];
-    document.getElementById('comp').innerHTML = piezas
-      .sort((a, b) => b[1] - a[1])
-      .map((p, i) => {
-        const pct = (p[1] / totalPiezas) * 100;
-        return `<div class="comp-row"><div class="comp-t">${p[0]}</div><div class="comp-bar"><div class="comp-fill" style="width:${pct.toFixed(1)}%;background:${colores[i % colores.length]}"></div></div><div class="comp-p">${pct.toFixed(1)}%</div></div>`;
-      }).join('');
-    document.getElementById('comp-total').textContent = piezas.length + ' activos';
-  } else secComp.style.display = 'none';
-
-  // tabla (agrupada por activo, con las compras desplegables)
-  const secAct = document.getElementById('sec-act');
-  if (c.grupos.length) {
-    secAct.style.display = 'block';
-    const filas = c.grupos.slice().sort((a, b) => b.valorUSD - a.valorUSD);
-    const ahoraMs = vista ? Date.parse(vista + 'T12:00:00') : Date.now();
-    let html = '';
-    for (const g of filas) {
-      const res = g.valorUSD - g.costoUSD;
-      const rend = g.costoUSD > 0 ? (g.valorUSD / g.costoUSD - 1) : null;
-      const col = res >= 0 ? 'var(--green)' : 'var(--red)';
-      const abierto = abiertos.has(g.ticker);
-      // Todas las tenencias se pueden desplegar: muestra la compra (fecha, precio pagado).
-      // TIR: aportes negativos en cada compra + valor a la vista
-      const flujos = g.lotes.map((l) => ({ ms: Date.parse(l.fecha), monto: -l.costoUSD }));
-      flujos.push({ ms: ahoraMs, monto: g.valorUSD });
-      const tir = tasaAnualizada(flujos);
-      const precioV = vista ? cierreTicker(g.ticker, g.tipo, vista) : precioDe(g.ticker, g.tipo);
-      html += `<tr class="grupo" style="cursor:pointer" onclick="toggleGrupo('${g.ticker}')">
-        <td>${g.ticker}<span class="chip ${g.tipo === 'accion' ? 'chip-a' : 'chip-c'}">${g.tipo === 'accion' ? 'AR' : 'CED'}</span><span class="chev">${abierto ? '▾' : '▸'}</span></td>
-        <td class="col-cant">${fNum(g.cantidad)}</td>
-        <td>$${fNum(precioV)}</td>
-        <td>${fUSD(g.valorUSD)}</td>
-        <td style="color:${col}">${res >= 0 ? '+' : ''}${Math.round(res).toLocaleString('es-AR')}<span class="rend">${rend == null ? '' : ' · ' + pctTexto(rend)}</span></td>
-        <td class="col-tir">${fmtPct(tir)}</td>
-        <td class="col-obj" onclick="event.stopPropagation();abrirObjetivo('${g.ticker}','${g.tipo}')" title="Tocá para editar el precio objetivo">
-          ${(() => {
-            const obj = objetivoDe(g.ticker, g.tipo);
-            const usd = obj && obj.m === 'usd';
-            const pr = usd ? precioUSEn(g.ticker, vista) : precioV;
-            if (!obj || !(obj.v > 0) || !(pr > 0)) return '<span class="obj-d">—</span>';
-            const d = (obj.v / pr - 1) * 100;
-            return '<span class="obj-p">' + (usd ? 'USD ' + fNum(obj.v) : '$' + fNum(obj.v)) + '</span><span class="obj-d" style="color:' + colorDistancia(d) + '">' +
-              (d >= 0 ? '+' : '') + d.toFixed(1).replace('.', ',') + '%</span>';
-          })()}
-        </td>
-        <td><button class="btn-vender" onclick="event.stopPropagation();abrirVentaActivo('${g.ticker}')">vender</button></td>
-      </tr>`;
-      if (abierto) {
-        for (const l of g.lotes) {
-          const r = l.valorUSD - l.costoUSD;
-          const rendL = l.costoUSD > 0 ? (l.valorUSD / l.costoUSD - 1) : null;
-          const cagr = cagrDe(l.valorUSD, l.costoUSD, l.fecha, ahoraMs);
-          const pagado = l.precioPagado ? '$' + fNum(l.precioPagado) : '<span style="color:var(--text3)">cierre</span>';
-          const clave = l.idx != null ? String(l.idx) : (l.ticker + '|' + l.fecha + '|' + l.cantidad);
-          const det = _lotesAbiertos.has(clave);
-          html += `<tr class="lote"><td colspan="8">
-            <div class="lote-fila" onclick="toggleLote('${clave}')">
-              <span class="lote-f">${l.fecha}</span>
-              <span>${fNum(l.cantidad)} u.</span>
-              <span>pagó ${pagado}</span>
-              <span class="lote-vale">vale ${fUSD(l.valorUSD)}</span>
-              <span style="color:${r >= 0 ? 'var(--green)' : 'var(--red)'}">${r >= 0 ? '+' : ''}${Math.round(r).toLocaleString('es-AR')} USD${rendL == null ? '' : ' · ' + pctTexto(rendL)}</span>
-              <span class="lote-flecha">${det ? '▾' : '▸'}</span>
-              <span class="lote-btns">
-                <button onclick="event.stopPropagation();abrirVenta(${l.idx})">vender</button>
-                <button onclick="event.stopPropagation();abrirLote(${l.idx})">editar</button>
-                <button class="del" onclick="event.stopPropagation();borrarLote(${l.idx})">✕</button>
-              </span>
-            </div>
-          </td></tr>`;
-          if (det) {
-            html += `<tr class="lote"><td colspan="8">
-              <div class="lote-det">
-                <span><b style="color:var(--text)">Valor actual</b> ${fUSD(l.valorUSD)} (${fARS(l.valor)})</span>
-                <span><b style="color:var(--text)">Costo</b> ${fUSD(l.costoUSD)}</span>
-                <span><b style="color:var(--text)">Resultado</b> ${r >= 0 ? '+' : ''}${Math.round(r).toLocaleString('es-AR')} USD${rendL == null ? '' : ' · ' + pctTexto(rendL)}</span>
-                <span><b style="color:var(--text)">TIR anual</b> ${fmtPct(cagr)}</span>
-                <span><b style="color:var(--text)">Precio actual</b> $${fNum(precioV)}</span>
-              </div>
-            </td></tr>`;
+    var TRANSRADIO = 200;
+    for (var pi1 = 0; pi1 < P.length; pi1++) {
+      var p1 = P[pi1];
+      if (!hay(p1.tipo)) continue;
+      var oPos1 = [];
+      for (var k1 = 0; k1 < p1.s.length; k1++) { var w1 = oSet.get(p1.s[k1]); if (w1 != null) oPos1.push([k1, w1]); }
+      if (!oPos1.length) continue;
+      for (var q1 = 0; q1 < oPos1.length; q1++) {
+        var io1 = oPos1[q1][0], wO1 = oPos1[q1][1];
+        var h1 = headway(p1, dia, t0 + wO1 * 60);
+        if (h1 == null) continue;
+        var espera1 = Math.min(h1 / 2 / 60, 30);
+        var f1 = p1.tipo === "colectivo" ? BUS_F : 1;
+        for (var kx = io1 + 1; kx < p1.s.length; kx++) {
+          var x = p1.s[kx];
+          var tX = wO1 + espera1 + ((p1.t[kx] - p1.t[io1]) / 60) * f1;
+          if (tX > 120) continue;
+          var nb = vecinos(x, TRANSRADIO);
+          for (var ny = 0; ny < nb.length; ny++) {
+            var y = nb[ny][0], dmT = nb[ny][1];
+            var wT = walkMin(dmT);
+            if (wT > caminar) continue;
+            var lista = sp[y];
+            for (var lz = 0; lz < lista.length; lz++) {
+              var pi2 = lista[lz][0], pos2 = lista[lz][1];
+              if (pi2 === pi1) continue;
+              var p2 = P[pi2];
+              if (!hay(p2.tipo)) continue;
+              var dpos = dPosDe(pi2);
+              if (!dpos.length) continue;
+              if (dpos[dpos.length - 1][0] <= pos2) continue;
+              var h2 = headway(p2, dia, t0 + (tX + wT) * 60);
+              if (h2 == null) continue;
+              var espera2 = Math.min(h2 / 2 / 60, 30);
+              for (var dd = 0; dd < dpos.length; dd++) {
+                var id2 = dpos[dd][0], wD2 = dpos[dd][1];
+                if (id2 <= pos2) continue;
+                var f2 = p2.tipo === "colectivo" ? BUS_F : 1;
+                var min2 = ((p2.t[id2] - p2.t[pos2]) / 60) * f2;
+                var total2 = tX + wT + espera2 + min2 + wD2;
+                agregar({
+                  total: total2, caminar: wO1 + wT + wD2, transbordos: 1,
+                  pasos: [
+                    { k: "walk", min: wO1, m: walkM(oDist.get(p1.s[io1])), hasta: sitio(p1.s[io1]), p0: { lat: o.lat, lon: o.lon }, p1: { lat: S[p1.s[io1]][0], lon: S[p1.s[io1]][1] } },
+                    { k: "ride", modo: p1.tipo, l: p1.l, ra: p1.ra, h: p1.h, pat: pi1, pos0: io1, pos1: kx, desde: sitio(p1.s[io1]), hasta: sitio(x), min: ((p1.t[kx] - p1.t[io1]) / 60) * f1, espera: espera1, hw: h1, paradas: kx - io1 },
+                    { k: "walk", min: wT, m: walkM(dmT), transbordo: true, desde: x, hasta: y, p0: { lat: S[x][0], lon: S[x][1] }, p1: { lat: S[y][0], lon: S[y][1] } },
+                    { k: "ride", modo: p2.tipo, l: p2.l, ra: p2.ra, h: p2.h, pat: pi2, pos0: pos2, pos1: id2, desde: sitio(y), hasta: sitio(p2.s[id2]), min: min2, espera: espera2, hw: h2, paradas: id2 - pos2 },
+                    { k: "walk", min: wD2, m: walkM(dDist.get(p2.s[id2])), desdeStop: sitio(p2.s[id2]), p0: { lat: S[p2.s[id2]][0], lon: S[p2.s[id2]][1] }, p1: { lat: d.lat, lon: d.lon } }
+                  ]
+                });
+              }
+            }
           }
         }
       }
     }
-    document.querySelector('#tabla tbody').innerHTML = html;
-  } else secAct.style.display = 'none';
-
-  // fci
-  const secFci = document.getElementById('sec-fci');
-  if (estado.fci.length) {
-    secFci.style.display = 'block';
-    document.getElementById('fci-lista').innerHTML = estado.fci.map((f, i) =>
-      `<div class="fila"><span class="n">${f.nombre}</span><span class="m">${f.moneda === 'usd' ? fUSD(f.valor) : fARS(f.valor)} <button class="del" onclick="borrarFci(${i})">✕</button></span></div>`
-    ).join('');
-  } else secFci.style.display = 'none';
-
-  const hora = new Date().toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' });
-  let extra = '';
-  if (mercado && typeof mercado.abierto === 'boolean') {
-    const ap = (mercado.apertura || '10:30').slice(0, 5);
-    const ci = (mercado.cierre || '17:00').slice(0, 5);
-    extra = mercado.abierto
-      ? ' · 🟢 mercado abierto hasta las ' + ci
-      : ' · ⚪ mercado cerrado · abre ' + ap;
   }
-  document.getElementById('sub').textContent = vacio
-    ? 'Cargá tus tenencias y seguí cómo evolucionan'
-    : (vista ? 'Viendo el ' + vista + ' · datos históricos' : 'Actualizado ' + hora + extra);
-}
 
-// ── TIR anualizada (ponderada por dinero) ─────────────────────────────────
-// flujos: [{ms, monto}] con los aportes en negativo y el valor actual positivo.
-function tasaAnualizada(flujos) {
-  const f = (flujos || []).filter((x) => Number.isFinite(x.ms) && Number.isFinite(x.monto) && x.monto !== 0);
-  if (f.length < 2) return null;
-  const t0 = Math.min(...f.map((x) => x.ms));
-  const t1 = Math.max(...f.map((x) => x.ms));
-  const dias = (t1 - t0) / 86400000;
-  if (!(dias >= 1)) return null;
-  const vpn = (r) => f.reduce((s, x) => s + x.monto / Math.pow(1 + r, (x.ms - t0) / (365 * 86400000)), 0);
-  let lo = -0.9999, hi = 10;
-  let flo = vpn(lo), fhi = vpn(hi);
-  if (!Number.isFinite(flo) || !Number.isFinite(fhi) || flo * fhi > 0) return null;
-  for (let i = 0; i < 120; i++) {
-    const mid = (lo + hi) / 2;
-    const fm = vpn(mid);
-    if (!Number.isFinite(fm)) return null;
-    if (flo * fm <= 0) { hi = mid; fhi = fm; } else { lo = mid; flo = fm; }
-  }
-  const r = (lo + hi) / 2;
-  return Number.isFinite(r) ? r : null;
-}
-
-function cagrDe(valorUSD, costoUSD, fecha, ahoraMs) {
-  if (!(costoUSD > 0)) return null;
-  const dias = Math.max(1, ((ahoraMs || Date.now()) - Date.parse(fecha)) / 86400000);
-  const ratio = valorUSD / costoUSD;
-  if (!(ratio > 0)) return null;
-  const r = Math.pow(ratio, 365 / dias) - 1;
-  return Number.isFinite(r) ? r : null;
-}
-
-function pctTexto(r) {
-  if (r == null || !Number.isFinite(r)) return '';
-  const v = r * 100;
-  if (Math.abs(v) > 9999) return (v > 0 ? '+>9.999' : '-<-9.999') + '%';
-  return (v >= 0 ? '+' : '') + v.toFixed(1).replace('.', ',') + '%';
-}
-
-function fmtPct(r) {
-  if (r == null || !Number.isFinite(r)) return '<span style="color:var(--text3)">—</span>';
-  const v = r * 100;
-  const txt = (v > 0 ? '+' : '') + (Math.abs(v) >= 1000 ? Math.round(v).toLocaleString('es-AR') : v.toFixed(1).replace('.', ',')) + '%';
-  const col = v > 0 ? 'var(--green)' : v < 0 ? 'var(--red)' : 'var(--text3)';
-  return '<span style="color:' + col + '">' + txt + '</span>';
-}
-
-// ── evolución ─────────────────────────────────────────────────────────────
-let chart = null;
-let _evoSel = { a: null, b: null };   // fechas ISO elegidas con dos toques
-
-function fmtFechaCorta(iso) {
-  const p = String(iso).split('-');
-  return p[2] + '/' + p[1] + '/' + p[0].slice(2);
-}
-
-function seleccionarPuntoEnGrafico(evt, elements, ch) {
-  if (!ch || !ch.data || !ch.data.labels) return;
-  let idx = elements && elements.length ? elements[0].index : null;
-  if (idx == null && evt && ch.scales && ch.scales.x) {
-    const v = ch.scales.x.getValueForPixel(evt.x);
-    if (Number.isFinite(v)) idx = Math.max(0, Math.min(ch.data.labels.length - 1, Math.round(v)));
-  }
-  if (idx == null) return;
-  const fechas = ch.data.labels;
-  const fecha = fechas[idx];
-  if (!_evoSel.a || _evoSel.b) { _evoSel = { a: fecha, b: null }; }
-  else if (fecha === _evoSel.a) { _evoSel.b = null; }
-  else {
-    const iA = fechas.indexOf(_evoSel.a);
-    _evoSel.b = fecha;
-    if (iA > idx) { const t = _evoSel.a; _evoSel.a = _evoSel.b; _evoSel.b = t; }
-  }
-  pintarSelEvo();
-}
-
-function pintarSelEvo() {
-  const box = document.getElementById('evo-sel');
-  const txt = document.getElementById('evo-sel-t');
-  if (!box || !txt) return;
-  if (!chart || !chart.data || !chart.data.labels) { box.style.display = 'none'; return; }
-  const fechas = chart.data.labels;
-  const valores = chart.data.datasets[0].data;
-  let i1 = _evoSel.a ? fechas.indexOf(_evoSel.a) : -1;
-  let i2 = _evoSel.b ? fechas.indexOf(_evoSel.b) : -1;
-  // si la fecha ya no está en el rango visible, se descarta
-  if (_evoSel.a && i1 < 0) { _evoSel.a = null; i1 = -1; }
-  if (_evoSel.b && i2 < 0) { _evoSel.b = null; i2 = -1; }
-
-  chart.data.datasets[0].pointRadius = fechas.map((_, i) => (i === i1 || i === i2) ? 5 : 0);
-  chart.data.datasets[0].pointBackgroundColor = i1 >= 0 && i2 >= 0
-    ? (valores[i2] >= valores[i1] ? '#3ddc97' : '#ff5c5c') : '#2dd4bf';
-  chart.data.datasets[0].pointBorderColor = '#0a0e1a';
-  chart.data.datasets[0].pointBorderWidth = 2;
-  if (chart.update) chart.update('none');
-
-  if (i1 < 0) { box.style.display = 'none'; return; }
-  box.style.display = 'flex';
-  if (i2 < 0) {
-    txt.innerHTML = 'Desde <b>' + fmtFechaCorta(fechas[i1]) + '</b> · USD ' +
-      Math.round(valores[i1]).toLocaleString('es-AR') + ' — tocá el segundo punto';
-    return;
-  }
-  const va = Number(valores[i1]), vb = Number(valores[i2]);
-  const dif = vb - va;
-  const pct = va > 0 ? (dif / va) * 100 : 0;
-  const col = dif >= 0 ? 'var(--green)' : 'var(--red)';
-  txt.innerHTML = '<b>' + fmtFechaCorta(fechas[i1]) + ' → ' + fmtFechaCorta(fechas[i2]) + '</b> · ' +
-    '<span style="color:' + col + '">' + (dif >= 0 ? '+' : '−') + 'USD ' + Math.round(Math.abs(dif)).toLocaleString('es-AR') +
-    ' (' + (pct >= 0 ? '+' : '') + pct.toFixed(2).replace('.', ',') + '%)</span>';
-}
-
-function limpiarSelEvo() {
-  _evoSel = { a: null, b: null };
-  pintarSelEvo();
-}
-let _evoRango = (function () {
-  try {
-    const g = localStorage.getItem('canuto-cartera-evo');
-    if (g && ['1s', '2s', '1m', '3m', '6m', '1a', '2a', 'anio', 'todo', 'custom'].indexOf(g) >= 0) return g;
-  } catch (e) {}
-  return '1m';   // por defecto, el último mes
-})();
-let _evoCustom = (function () {
-  try {
-    const g = JSON.parse(localStorage.getItem('canuto-cartera-evo-custom') || 'null');
-    if (g && g.desde && g.hasta) return { desde: g.desde, hasta: g.hasta };
-  } catch (e) {}
-  return { desde: null, hasta: null };
-})();
-
-function inicioRango() {
-  const hoy = new Date();
-  if (_evoRango === 'anio') return new Date(hoy.getFullYear(), 0, 1);
-  if (_evoRango === 'custom') return _evoCustom.desde ? new Date(_evoCustom.desde + 'T12:00:00') : null;
-  const dias = { '1s': 7, '2s': 14, '1m': 30, '3m': 92, '6m': 183, '1a': 365, '2a': 730 }[_evoRango];
-  if (!dias) return null;
-  const d = new Date(hoy);
-  d.setDate(d.getDate() - dias);
-  return d;
-}
-
-function finRango() {
-  return _evoRango === 'custom' ? (_evoCustom.hasta || null) : null;
-}
-
-function aplicarCustom() {
-  const d = document.getElementById('evo-desde').value;
-  const h = document.getElementById('evo-hasta').value;
-  if (!d || !h) return;
-  if (d > h) { alert('La fecha "desde" tiene que ser anterior a "hasta".'); return; }
-  _evoCustom = { desde: d, hasta: h };
-  try { localStorage.setItem('canuto-cartera-evo-custom', JSON.stringify(_evoCustom)); } catch (e) {}
-  if (_evoRango === 'custom') renderEvolucion();
-}
-
-function mostrarCustom() {
-  const box = document.getElementById('evo-custom');
-  if (!box) return;
-  box.style.display = _evoRango === 'custom' ? 'flex' : 'none';
-  const d = document.getElementById('evo-desde'), h = document.getElementById('evo-hasta');
-  if (_evoRango === 'custom') {
-    if (d) d.value = _evoCustom.desde || '';
-    if (h) h.value = _evoCustom.hasta || '';
-  }
-}
-
-async function renderEvolucion() {
-  if (!estado.lotes.length) { document.getElementById('sec-evo').style.display = 'none'; return; }
-  const tickers = [...new Set(estado.lotes.map((l) => l.ticker))];
-  await Promise.all(tickers.map((t) => cargarHistorico(t, estado.lotes.find((l) => l.ticker === t).tipo)));
-  await cargarCclSerie();
-
-  const primera = estado.lotes.map((l) => l.fecha).sort()[0];
-  const lim = inicioRango();
-  const limIso = lim ? isoDia(lim) : null;
-  const topeIso = finRango();
-  const desde = limIso && limIso > primera ? limIso : primera;
-
-  let fechas, valores;
-  if (_evoActivo) {
-    // Acción en EE.UU. (el subyacente del CEDEAR), en dólares.
-    const serie = await cargarUsHistorico(_evoActivo);
-    const filtrada = serie.filter((x) => (!limIso || x[0] >= limIso) && (!topeIso || x[0] <= topeIso));
-    fechas = filtrada.map((x) => x[0]);
-    valores = filtrada.map((x) => x[1]);
-  } else if (_evoModo === 'registro') {
-    // Valor real anotado cada día (incluye los cambios de efectivo).
-    const snap = snapshotsCartera();
-    fechas = Object.keys(snap).filter((f) => f >= desde && (!topeIso || f <= topeIso)).sort();
-    valores = fechas.map((f) => snap[f]);
-  } else {
-    fechas = Object.keys(cclSerie).filter((f) => f >= desde && (!topeIso || f <= topeIso)).sort();
-    const cashUsd = Number(estado.efectivo.usd) || 0;
-    const fciUsd = estado.fci.filter((f) => f.moneda === 'usd').reduce((s, f) => s + Number(f.valor || 0), 0);
-    valores = fechas.map((f) => {
-      let ars = 0;
-      for (const l of estado.lotes) if (l.fecha <= f) ars += l.cantidad * cierreTicker(l.ticker, l.tipo, f);
-      for (const s of (estado.ventas || [])) {
-        if (s.fechaCompra <= f && f < s.fecha) ars += Number(s.cantidad) * cierreTicker(s.ticker, s.tipo, f);
+  // precio: subte tarifa fija, colectivo según tramo; en combinaciones se aplica
+  // el 50% al segundo tramo (Red SUBE, dentro de CABA).
+  opciones.forEach(function (op) {
+    var rides = op.pasos.filter(function (p) { return p.k === "ride"; });
+    var total = 0;
+    rides.forEach(function (p, i) {
+      var pat = P[p.pat];
+      var f;
+      if (p.modo === "subte") f = TARIFA.subte;
+      else {
+        var m = (pat.d && pat.d.length > p.pos1) ? (pat.d[p.pos1] - pat.d[p.pos0]) : 3000;
+        f = tarifaColectivo(m);
       }
-      ars += Number(estado.efectivo.ars) || 0;
-      for (const x of estado.fci) if (x.moneda === 'ars') ars += Number(x.valor) || 0;
-      return ars / cclEn(f) + cashUsd + fciUsd;
+      if (i > 0) f *= 0.5;
+      total += f;
     });
-  }
-
-  const canvas = document.getElementById('chart');
-  if (fechas.length < 2) {
-    if (chart) { chart.destroy(); chart = null; }
-    canvas.style.display = 'none';
-    document.getElementById('evo-sel').style.display = 'none';
-    const ley0 = document.getElementById('evo-leyenda');
-    if (ley0) { ley0.style.display = 'none'; ley0.innerHTML = ''; }
-    document.getElementById('sec-evo').style.display = 'block';
-    document.getElementById('evo-rango').textContent = _evoActivo
-      ? (_evoActivo + ' · acción en EE.UU. · sin datos suficientes en el rango')
-      : _evoModo === 'registro'
-        ? 'Todavía no hay registros diarios. El worker anota el cierre cada día hábil a las 19:00.'
-        : 'Sin datos suficientes en el rango elegido.';
-    return;
-  }
-  canvas.style.display = '';
-
-  document.getElementById('sec-evo').style.display = 'block';
-  const ctx = document.getElementById('chart').getContext('2d');
-  if (chart) chart.destroy();
-  // Puntos de compra: cada fecha en que compraste (si cayó en un día sin rueda,
-  // se marca el día hábil siguiente del gráfico).
-  const lotesCompra = estado.lotes.filter((l) => !_evoActivo || l.ticker === _evoActivo);
-  const comprasEn = {};
-  for (const l of lotesCompra) {
-    let k = fechas.indexOf(l.fecha);
-    if (k < 0) k = fechas.findIndex((ff) => ff >= l.fecha);
-    if (k < 0) continue;
-    const clave = fechas[k];
-    if (!comprasEn[clave]) comprasEn[clave] = [];
-    comprasEn[clave].push(l);
-  }
-  const valoresCompra = fechas.map((f, i) => (comprasEn[f] ? valores[i] : null));
-
-  // Color por activo (marca de la empresa) para marcar cada compra.
-  const COLORES_TICKER = {
-    MELI: '#ffe600',   // amarillo Mercado Libre
-    NU: '#820ad1',     // violeta Nubank
-    NVDA: '#76b900',   // verde NVIDIA
-    AAPL: '#a2aaad',   // gris Apple
-    KO: '#f40009',     // rojo Coca-Cola
-    GLOB: '#00b3a4',   // turquesa Globant
-    GGAL: '#0055a5',   // azul Galicia
-    MSFT: '#00a4ef', TSLA: '#e82127', AMZN: '#ff9900', GOOGL: '#4285f4',
-    META: '#1877f2', NFLX: '#e50914', DIS: '#113ccf', BABA: '#ff6a00',
-    PBR: '#00a86b', VALE: '#007f4e', XP: '#000000', NIO: '#00b8d9',
-  };
-  const PALETA = ['#f5a524', '#2dd4bf', '#f472b6', '#60a5fa', '#a3e635', '#fb7185', '#c084fc', '#34d399'];
-  const colorTicker = (t) => {
-    if (COLORES_TICKER[t]) return COLORES_TICKER[t];
-    let h = 0;
-    for (const ch of String(t)) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
-    return PALETA[h % PALETA.length];
-  };
-
-  // Un dataset de puntos por cada activo que tenga compras en el rango.
-  const tickersConCompra = [...new Set(lotesCompra.map((l) => l.ticker))];
-  const datasetsCompra = [];
-  for (const t of tickersConCompra) {
-    const data = fechas.map((f, i) => {
-      const arr = comprasEn[f] || [];
-      return arr.some((l) => l.ticker === t) ? valores[i] : null;
-    });
-    if (!data.some((v) => v != null)) continue;
-    datasetsCompra.push({
-      label: t,
-      data,
-      showLine: false,
-      pointRadius: 6,
-      pointHoverRadius: 8,
-      pointBackgroundColor: colorTicker(t),
-      pointBorderColor: '#0a0e1a',
-      pointBorderWidth: 2,
-    });
-  }
-
-  const maxVal = Math.max.apply(null, valores.concat([1]));
-  const chico = maxVal < 5000;   // precio de una acción vs valor de la cartera
-  chart = new Chart(ctx, {
-    type: 'line',
-    data: {
-      labels: fechas,
-      datasets: [{
-        label: _evoActivo ? _evoActivo + ' (EE.UU.)' : 'Cartera (USD)',
-        data: valores,
-        borderColor: '#2dd4bf',
-        backgroundColor: 'rgba(45,212,191,.12)',
-        borderWidth: 2,
-        fill: true,
-        pointRadius: 0,
-        tension: .2,
-      }].concat(datasetsCompra),
-    },
-    options: {
-      responsive: true,
-      maintainAspectRatio: false,
-      interaction: { mode: 'index', intersect: false },
-      onClick: (evt, elements) => { seleccionarPuntoEnGrafico(evt, elements, chart); },
-      plugins: {
-        legend: { display: false },
-        tooltip: {
-          backgroundColor: 'rgba(15,15,20,.95)',
-          borderColor: 'rgba(80,80,100,.5)',
-          borderWidth: 1,
-          titleFont: { family: "'IBM Plex Mono',monospace", size: 11 },
-          bodyFont: { family: "'IBM Plex Mono',monospace", size: 11 },
-          callbacks: {
-            label: (c) => {
-              if (c.datasetIndex >= 1) {
-                const arr = (comprasEn[c.label] || []).filter((l) => l.ticker === c.dataset.label);
-                return '● ' + c.dataset.label + ': ' + arr.map((l) => {
-                  const tc = cclEn(l.fecha) || ccl || 1;
-                  const precioARS = Number(l.precio) > 0 ? Number(l.precio) : cierreTicker(l.ticker, l.tipo, l.fecha);
-                  const pagadoUSD = (Number(l.cantidad) * precioARS) / tc;
-                  return fNum(l.cantidad) + ' u. · pagaste ' + fUSD(pagadoUSD) +
-                    ' (' + (Number(l.precio) > 0 ? '$' + fNum(l.precio) : 'cierre') + ' c/u)';
-                }).join(' · ');
-              }
-              return chico ? ('USD ' + Number(c.parsed.y).toFixed(2)) : fUSD(c.parsed.y);
-            },
-          },
-        },
-      },
-      scales: {
-        x: { ticks: { color: '#767b91', font: { family: "'IBM Plex Mono',monospace", size: 9 }, maxTicksLimit: 6, maxRotation: 0 }, grid: { display: false } },
-        y: { ticks: { color: '#767b91', font: { family: "'IBM Plex Mono',monospace", size: 9 }, callback: (v) => chico ? ('USD ' + (v >= 100 ? Math.round(v) : v.toFixed(1))) : ('USD ' + Math.round(v / 1000) + 'k') }, grid: { color: 'rgba(80,80,100,.1)' } },
-      },
-    },
+    op.precio = total;
   });
-  // Leyenda de compras (un color por activo).
-  const leyenda = document.getElementById('evo-leyenda');
-  if (leyenda) {
-    if (datasetsCompra.length) {
-      leyenda.innerHTML = datasetsCompra.map((d) => '<span><i style="background:' + d.pointBackgroundColor + '"></i>' + d.label + '</span>').join('') +
-        '<span style="color:var(--text3)">· puntos = tus compras (en USD)</span>';
-      leyenda.style.display = 'flex';
-    } else {
-      leyenda.innerHTML = '';
-      leyenda.style.display = 'none';
-    }
-  }
-  document.getElementById('evo-rango').textContent = _evoActivo
-    ? 'Del ' + fechas[0] + ' a ' + fechas[fechas.length - 1] + ' · ' + fechas.length + ' ruedas · ' + _evoActivo + ' en EE.UU. (Yahoo, USD)'
-    : _evoModo === 'registro'
-      ? 'Del ' + fechas[0] + ' a ' + fechas[fechas.length - 1] + ' · ' + fechas.length + ' registros · en dólares al BNA (incluye el efectivo)'
-      : 'Del ' + fechas[0] + ' a ' + fechas[fechas.length - 1] + ' · ' + fechas.length + ' ruedas · en dólares (BNA)';
-  pintarSelEvo();
-}
-
-let _evoModo = 'precios';   // 'precios' (reconstruido) o 'registro' (anotado cada día)
-let _evoActivo = null;      // null = cartera; ticker = acción en EE.UU.
-const usHist = {};
-
-const _usTs = {};
-const usMeta = {};
-async function cargarUsHistorico(t) {
-  if (usHist[t] && Date.now() - (_usTs[t] || 0) < 5 * 60 * 1000) return usHist[t];
-  try {
-    const r = await fetch(API + '/us-historico?ticker=' + encodeURIComponent(t), { cache: 'no-store' });
-    const j = await r.json();
-    usHist[t] = (j && j.serie) || [];
-    usMeta[t] = {
-      actual: Number(j && j.actual) || null,
-      cambio: (j && j.cambio != null && Number.isFinite(Number(j.cambio))) ? Number(j.cambio) : null,
-      hora: Number(j && j.hora) || null,
-    };
-    _usTs[t] = Date.now();
-  } catch (e) { usHist[t] = []; }
-  return usHist[t];
-}
-
-// Variación del día de la ACCIÓN en EE.UU. (%). Devuelve null si la rueda de
-// EE.UU. todavía no operó hoy (pre-market): en ese caso no hay % de la acción.
-function usPctDiaHoy(ticker) {
-  const m = usMeta[ticker];
-  if (m && m.cambio != null && m.hora) {
-    const f = isoDia(new Date(m.hora));
-    return f === hoy() ? m.cambio : null;
-  }
-  const s = usHist[ticker] || [];
-  if (s.length < 2) return null;
-  const last = s[s.length - 1];
-  if (last[0] !== hoy()) return null;
-  const p1 = Number(last[1]), p0 = Number(s[s.length - 2][1]);
-  return p1 > 0 && p0 > 0 ? (p1 / p0 - 1) * 100 : null;
-}
-
-// Un botón por cada activo de la cartera (más "Cartera" para volver).
-function renderEvoActivos() {
-  const cont = document.getElementById('evo-activos');
-  if (!cont) return;
-  const tickers = [...new Set(estado.lotes.map((l) => l.ticker))];
-  if (_evoActivo && tickers.indexOf(_evoActivo) < 0) _evoActivo = null;
-  let html = '<button class="evo-tab' + (_evoActivo === null ? ' active' : '') + '" data-a="">Cartera</button>';
-  for (const t of tickers) {
-    html += '<button class="evo-tab' + (_evoActivo === t ? ' active' : '') + '" data-a="' + t + '">' + t + '</button>';
-  }
-  cont.innerHTML = html;
-  cont.querySelectorAll('button').forEach((b) => b.addEventListener('click', () => setEvoActivo(b.dataset.a || null)));
-}
-
-function setEvoActivo(t) {
-  _evoActivo = t || null;
-  renderEvoActivos();
-  renderEvolucion();
-}
-
-function setEvoModo(m) {
-  _evoModo = m === 'registro' ? 'registro' : 'precios';
-  document.querySelectorAll('#evo-modo .evo-tab').forEach((b) => b.classList.toggle('active', b.dataset.m === _evoModo));
-  renderEvolucion();
-}
-
-function setEvoRango(r) {
-  _evoRango = r;
-  try { localStorage.setItem('canuto-cartera-evo', r); } catch (e) {}
-  document.querySelectorAll('#evo-tabs .evo-tab').forEach((b) => b.classList.toggle('active', b.dataset.r === r));
-  if (r === 'custom' && (!_evoCustom.desde || !_evoCustom.hasta)) {
-    const d = new Date();
-    d.setDate(d.getDate() - 30);
-    _evoCustom = { desde: isoDia(d), hasta: hoy() };
-    try { localStorage.setItem('canuto-cartera-evo-custom', JSON.stringify(_evoCustom)); } catch (e) {}
-  }
-  mostrarCustom();
-  renderEvolucion();
-}
-
-// ── navegación por fecha ──────────────────────────────────────────────────
-function fechaMinVista() {
-  let min = null;
-  for (const l of (estado.lotes || [])) if (l.fecha && (!min || l.fecha < min)) min = l.fecha;
-  for (const k of Object.keys(cclSerie)) if (!min || k < min) min = k;
-  for (const t of Object.keys(historicos)) {
-    for (const k of Object.keys(historicos[t])) if (!min || k < min) min = k;
-  }
-  return min || hoy();
-}
-
-function actualizarNavFecha() {
-  const inp = document.getElementById('fv-input');
-  if (!inp) return;
-  const f = fechaVista();
-  inp.value = f;
-  inp.max = hoy();
-  inp.min = fechaMinVista();
-  document.body.classList.toggle('ver-pasado', !esHoy());
-  const prev = document.getElementById('fn-prev');
-  const next = document.getElementById('fn-next');
-  const hoyBtn = document.getElementById('fn-hoy');
-  const nota = document.getElementById('fn-nota');
-  if (next) next.disabled = esHoy();
-  if (hoyBtn) hoyBtn.hidden = esHoy();
-  if (prev) prev.disabled = f <= fechaMinVista();
-  if (nota) nota.textContent = esHoy() ? '' : '· el pasado no se edita';
-}
-
-async function asegurarDatosVista() {
-  const tickers = [...new Set((estado.lotes || []).map((l) => l.ticker))];
-  await Promise.all(tickers.map((t) => cargarHistorico(t, (estado.lotes.find((l) => l.ticker === t) || {}).tipo || 'cedear')));
-  await cargarCclSerie();
-  const ced = tickers.filter((t) => ((estado.lotes.find((l) => l.ticker === t) || {}).tipo || 'cedear') === 'cedear');
-  await Promise.all(ced.map((t) => cargarUsHistorico(t)));
-}
-
-async function setFechaVista(v) {
-  if (!v || v >= hoy()) _fechaVista = null;
-  else {
-    const min = fechaMinVista();
-    _fechaVista = v < min ? min : v;
-  }
-  await asegurarDatosVista();
-  render();
-}
-
-function moverFechaVista(delta) {
-  const base = fechaVista();
-  const d = new Date(base + 'T12:00:00');
-  d.setDate(d.getDate() + delta);
-  setFechaVista(isoDia(d));
-}
-
-// ── acciones de UI ────────────────────────────────────────────────────────
-function abrir(id) { document.getElementById(id).classList.add('show'); }
-function cerrar(id) { document.getElementById(id).classList.remove('show'); }
-function abrirAyuda() { abrir('ov-ayuda'); }
-
-// Pop-up del movimiento del día: click en el número rojo/verde del hero.
-function explicarHoy() {
-  const e = _hoyExpl;
-  if (!e) return;
-  const c = document.getElementById('ovh-c');
-  document.getElementById('ovh-t').textContent = e.titulo;
-  const filas = e.filas || [];
-  const hayCedears = filas.some((f) => f.tipo === 'cedear');
-  const algunUs = filas.some((f) => f.tipo === 'cedear' && f.pctAccion != null);
-  const l = [];
-  l.push('<p><b style="color:var(--text)">' + (e.deltaUSD > 0 ? '▲ +' : e.deltaUSD < 0 ? '▼ ' : '') + 'USD ' +
-    Math.round(Math.abs(e.deltaUSD)).toLocaleString('es-AR') + ' (' + (e.pct >= 0 ? '+' : '') + e.pct.toFixed(2).replace('.', ',') + '%)</b></p>');
-  l.push('<p style="margin-top:6px">Es lo que cambió el valor de tus activos desde el cierre anterior' +
-    (e.fechaPrev ? ' (' + fmtFechaCorta(e.fechaPrev) + ')' : '') + ', en dólares al BNA' +
-    (Math.abs(e.bnaVar) >= 0.01
-      ? ' (el BNA se movió ' + (e.bnaVar >= 0 ? '+' : '') + e.bnaVar.toFixed(2).replace('.', ',') + '%)'
-      : ', que no se movió') + '.</p>');
-  if (e.sesionEsHoy && e.abierto) {
-    l.push('<p style="margin-top:8px">La rueda de CEDEARs abrió a las ' + e.ap + '. ' +
-      (hayCedears && !algunUs
-        ? 'La bolsa de EE.UU. todavía no abrió (en invierno abre 11:30 de Argentina; en verano, 10:30): por eso el % de las acciones figura como —. El CEDEAR ya cotiza en pesos y ese movimiento, pasado a dólares por el BNA, es el USD.'
-        : 'El % es la variación de la acción en EE.UU. (o del precio local en acciones) y el USD es lo que movió tu tenencia.') + '</p>');
-  } else if (e.sesionEsHoy) {
-    l.push('<p style="margin-top:8px">La rueda ya cerró (18:00). Es el cierre de hoy contra el cierre anterior.</p>');
+  if (prioridad === "barata") {
+    opciones.sort(function (a, b) { return a.precio - b.precio || a.total - b.total; });
   } else {
-    l.push('<p style="margin-top:8px">El mercado todavía no abrió (abre ' + e.ap + '). Es el cierre de la última rueda.</p>');
+    opciones.sort(function (a, b) { return a.total - b.total; });
   }
-  if (filas.length) {
-    l.push('<p style="margin-top:10px;color:var(--text)"><b>Por activo</b></p>');
-    for (const f of filas) {
-      l.push('<p style="margin-top:3px">' + (f.dif >= 0 ? '+' : '−') + 'USD ' + Math.round(Math.abs(f.dif)).toLocaleString('es-AR') +
-        ' · <b style="color:var(--text)">' + f.t + '</b> ' +
-        (f.pctAccion == null
-          ? '— (la acción en EE.UU. todavía no operó; el CEDEAR en pesos movió ' + (f.v >= 0 ? '+' : '') + Number(f.v).toFixed(2).replace('.', ',') + '%)'
-          : ((f.pctAccion >= 0 ? '+' : '') + f.pctAccion.toFixed(2).replace('.', ',') + '% ' + (f.tipo === 'cedear' ? 'en EE.UU.' : 'en pesos'))) +
-        '</p>');
-    }
+  return opciones.slice(0, 6);
+}
+
+/* ===================== geocodificación (USIG) ===================== */
+var _geoCache = {};
+function normalizar(txt, geo, signal) {
+  var key = (geo ? "g:" : "n:") + txt;
+  if (_geoCache[key]) return Promise.resolve(_geoCache[key]);
+  var u = "https://servicios.usig.buenosaires.gob.ar/normalizar/?direccion=" + encodeURIComponent(txt) + (geo ? "&geocodificar=true" : "");
+  return fetch(u, { signal: signal }).then(function (r) {
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    return r.json();
+  }).then(function (j) {
+    var lista = j.direccionesNormalizadas || [];
+    if (geo) lista = lista.filter(function (x) { return x.coordenadas && Number(x.coordenadas.srid) === 4326; });
+    _geoCache[key] = lista;
+    return lista;
+  });
+}
+
+/* ===================== UI ===================== */
+var estadoEl = document.getElementById("estado");
+function estado(t) { estadoEl.textContent = t || ""; }
+function esc(s) { return String(s == null ? "" : s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
+function fnum(n) { return Math.round(n).toLocaleString("es-AR"); }
+function fmins(n) { return (Math.round(n * 2) / 2).toLocaleString("es-AR"); }
+function fpesos(n) { return "$" + (Math.round((n || 0) * 100) / 100).toLocaleString("es-AR", { minimumFractionDigits: 0, maximumFractionDigits: 2 }); }
+
+function mostrarPunto(campo) {
+  var pt = campo === "o" ? ORIGEN : DESTINO;
+  var el = document.getElementById(campo + "-punto");
+  if (!pt) { el.style.display = "none"; return; }
+  el.style.display = "block";
+  el.innerHTML = (pt.nombre ? "<b>" + esc(pt.nombre) + "</b> <span style='color:var(--text3)'>· " + esc(pt.texto) + "</span>" : "<b>" + esc(pt.texto) + "</b>") + " <span class='x' onclick='borrarPunto(\"" + campo + "\")'>✕</span>";
+}
+function borrarPunto(campo) {
+  if (campo === "o") { ORIGEN = null; document.getElementById("o").value = ""; } else { DESTINO = null; document.getElementById("d").value = ""; }
+  mostrarPunto(campo);
+  if (MARK[campo]) { MAPA.removeLayer(MARK[campo]); MARK[campo] = null; }
+  estado("");
+}
+
+function fijarPunto(campo, sug) {
+  var pt = { lat: Number(sug.coordenadas.y), lon: Number(sug.coordenadas.x), texto: sug.direccion || (sug.nombre_calle + " " + sug.altura), nombre: sug.nombre || "", sug: sug };
+  if (campo === "o") ORIGEN = pt; else DESTINO = pt;
+  document.getElementById(campo + "-sug").style.display = "none";
+  mostrarPunto(campo);
+  if (MAPA && window.L) {
+    if (MARK[campo]) MAPA.removeLayer(MARK[campo]);
+    MARK[campo] = L.circleMarker([pt.lat, pt.lon], { radius: 7, color: campo === "o" ? "#4ade80" : "#f87171", fillColor: campo === "o" ? "#4ade80" : "#f87171", fillOpacity: 0.9, weight: 2 }).addTo(MAPA);
+    if (!ORIGEN || !DESTINO) MAPA.setView([pt.lat, pt.lon], 14);
   }
-  l.push('<p style="margin-top:10px;color:var(--text3)">El efectivo y los FCI no se mueven (salvo por el BNA).</p>');
-  c.innerHTML = l.join('');
-  abrir('ov-hoy');
+  if (ORIGEN && DESTINO) buscar();
 }
 
-function cambiarTipo() {
-  const t = document.getElementById('l-tipo').value;
-  const efectivo = t === 'ars' || t === 'usd';
-  document.getElementById('f-ticker').style.display = efectivo ? 'none' : 'block';
-  document.getElementById('f-precio').style.display = efectivo ? 'none' : 'block';
-  document.getElementById('f-fecha').style.display = efectivo ? 'none' : 'block';
-  document.getElementById('l-cant-lbl').textContent = efectivo
-    ? (t === 'ars' ? 'Monto en pesos' : 'Monto en dólares')
-    : 'Cantidad';
-  const titulo = document.querySelector('#ov-lote .sheet-t');
-  if (titulo && editando === null) titulo.textContent = efectivo ? 'Agregar efectivo' : 'Agregar tenencia';
-  document.getElementById('l-aviso').textContent = '';
+// El usuario elige una sugerencia (índice). Si no tiene coordenadas (la búsqueda
+// rápida no las trae), se geocodifica esa dirección: una sola llamada lenta.
+function elegirPunto(campo, idx) {
+  var el = document.getElementById(campo + "-sug");
+  var sug = (window["SUG_" + campo] || [])[idx];
+  if (!sug) return;
+  if (sug.coordenadas) { fijarPunto(campo, sug); return; }
+  if (GEOCTRL[campo]) { try { GEOCTRL[campo].abort(); } catch (e) {} }
+  var ctrl = new AbortController(); GEOCTRL[campo] = ctrl;
+  var listo = false;
+  var timer = setTimeout(function () { if (!listo) { try { ctrl.abort(); } catch (e) {} } }, 12000);
+  var consulta = sug.direccion || ((sug.nombre_calle || "") + " " + (sug.altura || ""));
+  el.style.display = "block"; el.innerHTML = "<div>Ubicando " + esc(consulta) + "…</div>";
+  normalizar(consulta, true, ctrl.signal).then(function (lista) {
+    if (GEOCTRL[campo] !== ctrl) return;
+    listo = true; clearTimeout(timer);
+    var pick = lista.filter(function (x) { return x.direccion === sug.direccion; })[0] || lista[0];
+    if (!pick) throw new Error("sin coordenadas");
+    fijarPunto(campo, pick);
+  }).catch(function (e) {
+    if (GEOCTRL[campo] !== ctrl) return;
+    listo = true; clearTimeout(timer);
+    var cortado = e && e.name === "AbortError";
+    el.style.display = "block";
+    el.innerHTML = "<div>" + (cortado ? "USIG tardó demasiado." : "No pude ubicar esa dirección.") +
+      " <b style='color:var(--teal);cursor:pointer' onclick=\"elegirPunto('" + campo + "'," + idx + ")\">Reintentar</b></div>";
+  });
 }
 
-let editando = null;
-
-function abrirLote(i) {
-  if (!esHoy()) return;   // en la vista de una fecha pasada no se edita
-  editando = (typeof i === 'number') ? i : null;
-  const l = editando !== null ? estado.lotes[editando] : null;
-  document.getElementById('l-ticker').value = l ? l.ticker : '';
-  document.getElementById('l-cant').value = l ? l.cantidad : '';
-  document.getElementById('l-precio').value = l && l.precio ? l.precio : '';
-  document.getElementById('l-fecha').value = l ? l.fecha : hoy();
-  document.getElementById('l-tipo').value = l ? l.tipo : 'cedear';
-  document.querySelector('#ov-lote .sheet-t').textContent = l ? 'Editar tenencia' : 'Agregar tenencia';
-  document.querySelector('#ov-lote .btn-save').textContent = l ? 'Guardar cambios' : 'Agregar';
-  cambiarTipo();
-  document.getElementById('l-aviso').textContent = l ? 'Editando ' + l.ticker : '';
-  abrir('ov-lote');
-  if (!l) filtrarTickers();
+/* ===================== lugares guardados ===================== */
+var LUGARES = [];
+function asegurarCasaTrabajo() {
+  if (!LUGARES.some(function (l) { return l.nombre === "Casa"; })) LUGARES.unshift({ nombre: "Casa" });
+  if (!LUGARES.some(function (l) { return l.nombre === "Trabajo"; })) LUGARES.splice(1, 0, { nombre: "Trabajo" });
 }
-function filtrarTickers() {
-  const q = document.getElementById('l-ticker').value.trim().toUpperCase();
-  const lista = document.getElementById('sug');
-  if (!cot || !q) { lista.classList.remove('show'); return; }
-  const todos = [
-    ...(cot.cedears || []).map((x) => ({ ...x, tipo: 'cedear' })),
-    ...(cot.acciones || []).map((x) => ({ ...x, tipo: 'accion' })),
-  ];
-  const res = todos.filter((x) => x.t.startsWith(q)).slice(0, 12);
-  if (!res.length) { lista.classList.remove('show'); return; }
-  lista.innerHTML = res.map((x) => `<div class="sug-item" onclick="elegirTicker('${x.t}','${x.tipo}')"><span>${x.t}</span><span style="color:#767b91">${x.tipo === 'accion' ? 'AR' : 'CEDEAR'}</span></div>`).join('');
-  lista.classList.add('show');
+function cargarLugares() {
+  try { LUGARES = JSON.parse(localStorage.getItem("llegar.lugares.v1") || "[]") || []; } catch (e) { LUGARES = []; }
+  asegurarCasaTrabajo();
 }
-function elegirTicker(t, tipo) {
-  document.getElementById('l-ticker').value = t;
-  document.getElementById('l-tipo').value = tipo;
-  document.getElementById('sug').classList.remove('show');
-  const p = precioDe(t, tipo);
-  document.getElementById('l-aviso').textContent = p ? 'Último precio: $' + fNum(p) : '';
+function guardarLugares() {
+  try { localStorage.setItem("llegar.lugares.v1", JSON.stringify(LUGARES)); } catch (e) {}
+  nubeGuardar();
+}function pintarLugares() {
+  ["o", "d"].forEach(function (campo) {
+    var el = document.getElementById(campo + "-lugares");
+    if (!el) return;
+    el.innerHTML = LUGARES.map(function (l, i) {
+      if (l.lat == null) return "<span class='lug vacio' onclick='asignarLugar(\"" + campo + "\"," + i + ")' title='Elegí la dirección en el campo y tocá acá para guardarla'>" + esc(l.nombre) + " · asignar</span>";
+      return "<span class='lug' onclick='usarLugar(\"" + campo + "\"," + i + ")' title='" + esc(l.texto) + "'>" + esc(l.nombre) + "<b onclick='event.stopPropagation();borrarLugar(" + i + ")' title='Borrar'>✕</b></span>";
+    }).join("") + "<span class='lug add' onclick='pedirLugar(\"" + campo + "\")' title='Guardar la dirección de este campo'>＋</span>";
+  });
 }
-
-async function guardarLote() {
-  if (!esHoy()) return;   // en la vista de una fecha pasada no se edita
-  const tipo = document.getElementById('l-tipo').value;
-  const cantidad = parseFloat(document.getElementById('l-cant').value) || 0;
-
-  // Pesos o dólares: se suman a una cuenta de efectivo, no crean un activo.
-  if (tipo === 'ars' || tipo === 'usd') {
-    if (!(cantidad > 0)) { document.getElementById('l-aviso').textContent = 'Poné un monto mayor a cero.'; return; }
-    normalizarCuentas();
-    let cuenta = (estado.cuentas || []).find((c) => c.moneda === tipo);
-    if (!cuenta) {
-      cuenta = { id: 'c' + Date.now(), nombre: tipo === 'usd' ? 'Dólares' : 'Pesos', moneda: tipo, monto: 0, movs: [] };
-      estado.cuentas.push(cuenta);
-    }
-    if (!Array.isArray(cuenta.movs)) cuenta.movs = [];
-    cuenta.movs.push({ fecha: hoy(), monto: cantidad, nota: 'efectivo' });
-    cuenta.monto = (Number(cuenta.monto) || 0) + cantidad;
-    recalcularEfectivo();
-    cerrar('ov-lote');
-    guardarLocal();
-    await guardarNube();
-    await refrescar();
-    return;
-  }
-
-  const ticker = document.getElementById('l-ticker').value.trim().toUpperCase();
-  const precio = parseFloat(document.getElementById('l-precio').value) || 0;
-  const fecha = document.getElementById('l-fecha').value || hoy();
-  if (!ticker || !(cantidad > 0)) { document.getElementById('l-aviso').textContent = 'Completá el ticker y la cantidad.'; return; }
-  if (!precioDe(ticker, tipo)) { document.getElementById('l-aviso').textContent = 'No encuentro ese ticker. Elegilo de la lista.'; return; }
-  const lote = { ticker, cantidad, precio: precio > 0 ? precio : null, fecha, tipo };
-  if (editando !== null) estado.lotes[editando] = lote;
-  else estado.lotes.push(lote);
-  editando = null;
-  cerrar('ov-lote');
-  guardarLocal();
-  await guardarNube();
-  await refrescar();
+function pedirLugar(campo) {
+  var p = campo === "o" ? ORIGEN : DESTINO;
+  if (!p) { estado("Elegí la dirección en " + (campo === "o" ? "Desde" : "Hasta") + " y después tocá ＋ para guardarla."); return; }
+  var el = document.getElementById(campo + "-lugares");
+  el.innerHTML = "<span class='lug' style='padding:2px 6px'><input id='lug-nombre' placeholder='Casa, Trabajo…' maxlength='24'/></span>" +
+    "<span class='lug' onclick='confirmarLugar(\"" + campo + "\")'>Guardar</span>" +
+    "<span class='lug' onclick='pintarLugares()'>Cancelar</span>";
+  var inp = document.getElementById("lug-nombre");
+  if (inp) { inp.focus(); inp.addEventListener("keydown", function (ev) { if (ev.key === "Enter") confirmarLugar(campo); }); }
 }
-
-function toggleGrupo(t) {
-  if (abiertos.has(t)) abiertos.delete(t); else abiertos.add(t);
-  render();
+function confirmarLugar(campo) {
+  var inp = document.getElementById("lug-nombre");
+  var nombre = inp ? inp.value.trim() : "";
+  var p = campo === "o" ? ORIGEN : DESTINO;
+  if (!p) { estado("Elegí una dirección primero."); return; }
+  if (!nombre) { estado("Poné un nombre para el lugar."); return; }
+  var i = LUGARES.findIndex(function (l) { return l.nombre.toLowerCase() === nombre.toLowerCase(); });
+  var rec = { nombre: nombre, lat: p.lat, lon: p.lon, texto: p.texto };
+  if (i >= 0) LUGARES[i] = rec; else LUGARES.push(rec);
+  guardarLugares(); pintarLugares();
+  estado("Guardé “" + nombre + "”.");
 }
-let abiertos = new Set();
-let _lotesAbiertos = new Set();   // trades con el detalle desplegado
-function toggleLote(clave) {
-  if (_lotesAbiertos.has(clave)) _lotesAbiertos.delete(clave); else _lotesAbiertos.add(clave);
-  render();
-}
-
-function borrarLote(i) {
-  if (!esHoy()) return;   // en la vista de una fecha pasada no se edita
-  estado.lotes.splice(i, 1);
-  guardarLocal(); guardarNube(); refrescar();
-}
-// ── cuentas de efectivo ───────────────────────────────────────────────────
-function normalizarCuentas() {
-  if (!Array.isArray(estado.cuentas)) estado.cuentas = [];
-  // Migración: si no hay cuentas pero sí efectivo (datos viejos), se crean.
-  if (!estado.cuentas.length) {
-    const e = estado.efectivo || {};
-    if (Number(e.ars) > 0) estado.cuentas.push({ id: 'c' + Date.now() + 'a', nombre: 'Efectivo', moneda: 'ars', monto: Number(e.ars), movs: [] });
-    if (Number(e.usd) > 0) estado.cuentas.push({ id: 'c' + Date.now() + 'u', nombre: 'Efectivo', moneda: 'usd', monto: Number(e.usd), movs: [] });
-  }
-  for (const c of estado.cuentas) if (!Array.isArray(c.movs)) c.movs = [];
-  recalcularEfectivo();
-}
-
-// Saldo de una cuenta a una fecha: el saldo actual menos los movimientos
-// posteriores a esa fecha. Antes del primer movimiento, queda el saldo
-// con el que arrancó el registro.
-function saldoCuentaEn(c, fecha) {
-  let s = Number(c.monto) || 0;
-  for (const m of (c.movs || [])) {
-    if (String(m.fecha) > String(fecha)) s -= Number(m.monto) || 0;
-  }
-  return s;
-}
-
-// Desde cuándo existe una cuenta. Las creadas con el botón guardan fechaAlta;
-// las creadas después de existir el registro traen el timestamp en el id
-// (formato 'c' + ms). Las migradas del efectivo viejo (id terminado en a/u) se
-// asumen existentes desde siempre.
-function fechaAltaCuenta(c) {
-  if (c.fechaAlta) return String(c.fechaAlta);
-  const m = /^c(\d{13})$/.exec(String(c.id || ""));
-  if (m) return isoDia(new Date(Number(m[1])));
-  return null;
-}
-function cuentaExisteEn(c, f) {
-  const fa = fechaAltaCuenta(c);
-  return !fa || String(fa) <= String(f);
-}
-function recalcularEfectivo() {
-  let ars = 0, usd = 0;
-  for (const c of (estado.cuentas || [])) {
-    const m = Number(c.monto) || 0;
-    if (c.moneda === 'usd') usd += m; else ars += m;
-  }
-  estado.efectivo = { ars, usd };
-}
-function escTxt(s) {
-  return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-}
-let _cuentaIdx = null;
-function abrirCuenta(i) {
-  if (!esHoy()) return;   // en la vista de una fecha pasada no se edita
-  _cuentaIdx = (typeof i === 'number') ? i : null;
-  const c = _cuentaIdx !== null ? (estado.cuentas[_cuentaIdx] || {}) : {};
-  document.getElementById('c-nombre').value = c.nombre || '';
-  document.getElementById('c-moneda').value = c.moneda || 'ars';
-  document.getElementById('c-monto').value = c.monto != null ? c.monto : '';
-  const altaEl = document.getElementById('c-alta');
-  if (altaEl) {
-    altaEl.value = _cuentaIdx !== null ? (fechaAltaCuenta(c) || '') : hoy();
-    altaEl.max = hoy();
-  }
-  document.getElementById('c-tit').textContent = _cuentaIdx !== null ? 'Editar cuenta' : 'Agregar cuenta';
-  abrir('ov-cash');
-}
-function guardarCuenta() {
-  if (!esHoy()) return;   // en la vista de una fecha pasada no se edita
-  const nombre = document.getElementById('c-nombre').value.trim();
-  const moneda = document.getElementById('c-moneda').value === 'usd' ? 'usd' : 'ars';
-  const monto = parseFloat(document.getElementById('c-monto').value) || 0;
-  if (!nombre) { alert('Poné un nombre para la cuenta.'); return; }
-  const altaEl = document.getElementById('c-alta');
-  const alta = (altaEl && altaEl.value) || null;
-  if (_cuentaIdx !== null) {
-    const c = estado.cuentas[_cuentaIdx];
-    const antes = Number(c.monto) || 0;
-    const cambioMoneda = c.moneda !== moneda;
-    const nuevo = Object.assign({}, c, { nombre, moneda, monto, fechaAlta: alta });
-    if (cambioMoneda) {
-      nuevo.movs = [];   // la historia en otra moneda no aplica
-    } else {
-      // Un cambio directo de saldo queda registrado como ajuste de hoy, para
-      // que la historia (saldo a una fecha) no se mueva para atrás.
-      const d = monto - antes;
-      if (Math.abs(d) > 1e-9) {
-        if (!Array.isArray(nuevo.movs)) nuevo.movs = [];
-        nuevo.movs.push({ fecha: hoy(), monto: d, nota: 'ajuste de saldo' });
-      }
-    }
-    estado.cuentas[_cuentaIdx] = nuevo;
-  } else {
-    estado.cuentas.push({ id: 'c' + Date.now(), nombre, moneda, monto, movs: [], fechaAlta: alta });
-  }
-  _cuentaIdx = null;
-  recalcularEfectivo();
-  cerrar('ov-cash'); guardarLocal(); guardarNube(); refrescar();
-}
-
-// ── acreditar / debitar ───────────────────────────────────────────────────
-let _movCuenta = null;
-function abrirMovimiento(i) {
-  if (!esHoy()) return;   // en la vista de una fecha pasada no se edita
-  const c = estado.cuentas[i];
-  if (!c) return;
-  _movCuenta = i;
-  document.getElementById('m-tit').textContent = 'Movimiento · ' + c.nombre;
-  document.getElementById('m-tipo').value = '1';
-  document.getElementById('m-monto').value = '';
-  document.getElementById('m-fecha').value = hoy();
-  document.getElementById('m-nota').value = '';
-  document.getElementById('m-saldo').textContent = 'Saldo actual: ' + (c.moneda === 'usd' ? 'USD ' : '$') + fNum(c.monto);
-  const lista = (c.movs || []).map((m, idx) => ({ m, idx })).sort((a, b) => String(b.m.fecha).localeCompare(String(a.m.fecha)) || b.idx - a.idx);
-  document.getElementById('m-lista').innerHTML = lista.length
-    ? lista.slice(0, 6).map(({ m }) =>
-        '<div class="fila"><span class="n">' + m.fecha + (m.nota ? ' · ' + escTxt(m.nota) : '') + '</span>' +
-        '<span class="m" style="color:' + (m.monto >= 0 ? 'var(--green)' : 'var(--red)') + '">' +
-        (m.monto >= 0 ? '+' : '−') + (c.moneda === 'usd' ? 'USD ' : '$') + fNum(Math.abs(m.monto)) + '</span></div>'
-      ).join('')
-    : '<div class="msg" style="display:block;padding:6px 0">Sin movimientos registrados.</div>';
-  abrir('ov-mov');
-}
-
-function guardarMovimiento() {
-  if (!esHoy()) return;   // en la vista de una fecha pasada no se edita
-  if (_movCuenta === null) return;
-  const c = estado.cuentas[_movCuenta];
-  if (!c) return;
-  const tipo = parseInt(document.getElementById('m-tipo').value, 10) === -1 ? -1 : 1;
-  const monto = parseFloat(document.getElementById('m-monto').value) || 0;
-  const fecha = document.getElementById('m-fecha').value || hoy();
-  const nota = document.getElementById('m-nota').value.trim();
-  if (!(monto > 0)) { alert('Poné un monto mayor a cero.'); return; }
-  if (fecha > hoy()) { alert('La fecha no puede ser futura.'); return; }
-  if (tipo === -1 && monto > (Number(c.monto) || 0) + 1e-9) { alert('No podés debitar más de lo que hay en la cuenta.'); return; }
-  const firmado = tipo * monto;
-  if (!Array.isArray(c.movs)) c.movs = [];
-  c.movs.push({ fecha, monto: firmado, nota });
-  c.monto = (Number(c.monto) || 0) + firmado;
-  _movCuenta = null;
-  recalcularEfectivo();
-  cerrar('ov-mov');
-  guardarLocal();
-  guardarNube();
-  refrescar();
-}
-function borrarCuenta(i) {
-  if (!esHoy()) return;   // en la vista de una fecha pasada no se edita
-  const cuenta = estado.cuentas[i];
-  if (!cuenta) return;
-  if (!confirm('¿Borrar la cuenta "' + cuenta.nombre + '"?')) return;
-  if (!Array.isArray(estado.eventos)) estado.eventos = [];
-  estado.eventos.push({ tipo: 'cuenta_baja', fecha: hoy(), nombre: cuenta.nombre, moneda: cuenta.moneda, monto: Number(cuenta.monto) || 0 });
-  estado.cuentas.splice(i, 1);
-  recalcularEfectivo();
-  guardarLocal(); guardarNube(); refrescar();
-}
-function renderCuentas(fecha) {
-  const cont = document.getElementById('cash-lista');
-  const totalEl = document.getElementById('cash-total');
-  const f = fecha || hoy();
-  const esDeHoy = !fecha || f === hoy();
-  const vis = (estado.cuentas || []).map((c, idx) => ({ c, idx })).filter((x) => cuentaExisteEn(x.c, f));
-  let tArs = 0, tUsd = 0;
-  for (const x of vis) {
-    const m = esDeHoy ? (Number(x.c.monto) || 0) : saldoCuentaEn(x.c, f);
-    if (x.c.moneda === 'usd') tUsd += m; else tArs += m;
-  }
-  if (totalEl) {
-    const partes = [];
-    if (tUsd > 0) partes.push(fUSD(tUsd));
-    if (tArs > 0) partes.push(fARS(tArs));
-    totalEl.textContent = partes.join(' · ');
-  }
-  if (!cont) return;
-  if (!vis.length) {
-    cont.innerHTML = '<div class="msg" style="display:block">Sin cuentas. Agregá una: banco, billetera virtual, efectivo en casa…</div>';
-    return;
-  }
-  cont.innerHTML = vis.map(({ c, idx }) => {
-    const m = esDeHoy ? (Number(c.monto) || 0) : saldoCuentaEn(c, f);
-    const monto = c.moneda === 'usd' ? 'USD ' + fNum(m) : '$' + fNum(m);
-    return '<div class="cuenta">' +
-      '<span class="cuenta-n">' + escTxt(c.nombre) + '</span>' +
-      '<span class="cuenta-m">' + monto + '</span>' +
-      '<span class="lote-btns"><button onclick="abrirMovimiento(' + idx + ')" title="Acreditar o debitar">±</button>' +
-      '<button onclick="abrirCuenta(' + idx + ')">editar</button>' +
-      '<button class="del" onclick="borrarCuenta(' + idx + ')">✕</button></span></div>';
-  }).join('');
-}
-// ── ventas ────────────────────────────────────────────────────────────────
-let _ventaIdx = null;
-let _ventaTicker = null;
-
-function lotesVenta() {
-  if (_ventaIdx !== null) {
-    const l = estado.lotes[_ventaIdx];
-    return l ? [{ idx: _ventaIdx, l }] : [];
-  }
-  if (_ventaTicker) return estado.lotes.map((l, i) => ({ idx: i, l })).filter((x) => x.l.ticker === _ventaTicker);
-  return [];
-}
-
-function abrirVenta(idx) {
-  if (!esHoy()) return;   // en la vista de una fecha pasada no se edita
-  const l = estado.lotes[idx];
+function asignarLugar(campo, i) {
+  var p = campo === "o" ? ORIGEN : DESTINO, l = LUGARES[i];
   if (!l) return;
-  _ventaIdx = idx;
-  _ventaTicker = null;
-  document.getElementById('v-tit').textContent = 'Vender ' + l.ticker;
-  const cant = document.getElementById('v-cant');
-  cant.value = l.cantidad;
-  cant.max = l.cantidad;
-  document.getElementById('v-precio').value = precioDe(l.ticker, l.tipo) || '';
-  document.getElementById('v-fecha').value = hoy();
-  const sel = document.getElementById('v-cuenta');
-  sel.innerHTML = '<option value="-1">No sumar a ninguna cuenta</option>' +
-    (estado.cuentas || []).map((c, i) => '<option value="' + i + '">' + escTxt(c.nombre) + ' · ' + (c.moneda === 'usd' ? 'USD' : '$') + '</option>').join('');
-  sel.value = '-1';
-  cant.oninput = actualizarVenta;
-  document.getElementById('v-precio').oninput = actualizarVenta;
-  document.getElementById('v-fecha').onchange = actualizarVenta;
-  actualizarVenta();
-  abrir('ov-venta');
+  if (!p) { estado("Elegí la dirección en " + (campo === "o" ? "Desde" : "Hasta") + " y volvé a tocar “" + l.nombre + "” para guardarla."); return; }
+  LUGARES[i] = { nombre: l.nombre, lat: p.lat, lon: p.lon, texto: p.texto };
+  guardarLugares(); pintarLugares();
+  estado("Guardé “" + l.nombre + "”.");
+}
+function usarLugar(campo, i) {
+  var l = LUGARES[i];
+  if (!l) return;
+  if (l.lat == null) { asignarLugar(campo, i); return; }
+  document.getElementById(campo).value = l.nombre;
+  fijarPunto(campo, { direccion: l.texto, coordenadas: { srid: 4326, x: l.lon, y: l.lat }, nombre: l.nombre });
+}
+function borrarLugar(i) {
+  var l = LUGARES[i];
+  if (!l || l.lat == null) return;
+  if (!(window.confirm && window.confirm("¿Borrar “" + l.nombre + "”?"))) return;
+  if (l.nombre === "Casa" || l.nombre === "Trabajo") LUGARES[i] = { nombre: l.nombre }; else LUGARES.splice(i, 1);
+  guardarLugares(); pintarLugares();
 }
 
-// Vender todo un activo (reparte entre sus lotes, del más viejo al más nuevo).
-function abrirVentaActivo(ticker) {
-  if (!esHoy()) return;   // en la vista de una fecha pasada no se edita
-  const ls = estado.lotes.filter((l) => l.ticker === ticker);
-  if (!ls.length) return;
-  _ventaIdx = null;
-  _ventaTicker = ticker;
-  const total = ls.reduce((s, l) => s + (Number(l.cantidad) || 0), 0);
-  document.getElementById('v-tit').textContent = 'Vender ' + ticker + ' (todo)';
-  const cant = document.getElementById('v-cant');
-  cant.value = total;
-  cant.max = total;
-  document.getElementById('v-precio').value = precioDe(ticker, ls[0].tipo) || '';
-  document.getElementById('v-fecha').value = hoy();
-  const sel = document.getElementById('v-cuenta');
-  sel.innerHTML = '<option value="-1">No sumar a ninguna cuenta</option>' +
-    (estado.cuentas || []).map((c, i) => '<option value="' + i + '">' + escTxt(c.nombre) + ' · ' + (c.moneda === 'usd' ? 'USD' : '$') + '</option>').join('');
-  sel.value = '-1';
-  cant.oninput = actualizarVenta;
-  document.getElementById('v-precio').oninput = actualizarVenta;
-  document.getElementById('v-fecha').onchange = actualizarVenta;
-  actualizarVenta();
-  abrir('ov-venta');
-}
+/* ===================== cuenta Google: lugares en la nube ===================== */
+var USUARIO = null, FB = { ok: false };
+try {
+  firebase.initializeApp({ apiKey: "AIzaSyD6BbHd5K6UNaevJx5MO9JiVc2XLgKczxM", authDomain: "gastos-fijos-886cc.firebaseapp.com", projectId: "gastos-fijos-886cc", storageBucket: "gastos-fijos-886cc.firebasestorage.app", messagingSenderId: "340666288060", appId: "1:340666288060:web:867278822516383328cdb9" });
+  FB.auth = firebase.auth(); FB.db = firebase.firestore(); FB.ok = true;
+} catch (e) { console.warn("Firebase no disponible:", e); }
 
-// Reparte la cantidad vendida entre los lotes (FIFO) y calcula el resultado.
-function planVenta(cant, precio, fecha) {
-  const tcVenta = cclEn(fecha) || ccl || 1;
-  const partes = [];
-  let restante = cant;
-  let costoUSD = 0;
-  const ls = lotesVenta().slice().sort((a, b) => String(a.l.fecha).localeCompare(String(b.l.fecha)));
-  for (const x of ls) {
-    if (restante <= 1e-9) break;
-    const take = Math.min(Number(x.l.cantidad) || 0, restante);
-    if (!(take > 0)) continue;
-    const tcCompra = cclEn(x.l.fecha) || ccl || 1;
-    costoUSD += (costoLote(x.l) / x.l.cantidad) * take / tcCompra;
-    partes.push({ idx: x.idx, cant: take });
-    restante -= take;
-  }
-  const ingresoUSD = (cant * precio) / tcVenta;
-  return { partes, costoUSD, ingresoUSD, resultadoUSD: ingresoUSD - costoUSD };
-}
-
-function actualizarVenta() {
-  const el = document.getElementById('v-res');
-  if (!el) return;
-  const cant = parseFloat(document.getElementById('v-cant').value) || 0;
-  const precio = parseFloat(document.getElementById('v-precio').value) || 0;
-  const fecha = document.getElementById('v-fecha').value || hoy();
-  if (!(cant > 0) || !(precio > 0)) { el.textContent = 'Completá cantidad y precio.'; return; }
-  const p = planVenta(cant, precio, fecha);
-  const r = p.resultadoUSD;
-  const pct = p.costoUSD > 0 ? (r / p.costoUSD) * 100 : 0;
-  el.innerHTML = 'Vendés ' + fNum(cant) + ' u. a $' + fNum(precio) + ' = $' + fNum(cant * precio) +
-    ' (≈ ' + fUSD(p.ingresoUSD) + ')<br>Resultado: <b style="color:' + (r >= 0 ? 'var(--green)' : 'var(--red)') + '">' +
-    (r >= 0 ? '+' : '') + 'USD ' + Math.round(r).toLocaleString('es-AR') +
-    ' (' + (pct >= 0 ? '+' : '') + pct.toFixed(1).replace('.', ',') + '%)</b>';
-}
-
-async function guardarVenta() {
-  if (!esHoy()) return;   // en la vista de una fecha pasada no se edita
-  let cant = parseFloat(document.getElementById('v-cant').value) || 0;
-  const precio = parseFloat(document.getElementById('v-precio').value) || 0;
-  const fecha = document.getElementById('v-fecha').value || hoy();
-  const ls = lotesVenta();
-  if (!ls.length) return;
-  const tickVenta = (ls[0] && ls[0].l && ls[0].l.ticker) || '';
-  const total = ls.reduce((s, x) => s + (Number(x.l.cantidad) || 0), 0);
-  if (!(cant > 0) || !(precio > 0)) { alert('Revisá la cantidad y el precio.'); return; }
-  if (cant > total + 1e-9) { alert('No podés vender más unidades de las que tenés.'); return; }
-  const plan = planVenta(cant, precio, fecha);
-
-  if (!Array.isArray(estado.ventas)) estado.ventas = [];
-  for (const part of plan.partes) {
-    const l = estado.lotes[part.idx];
-    if (!l) continue;
-    const tcCompra = cclEn(l.fecha) || ccl || 1;
-    const costoParte = (costoLote(l) / l.cantidad) * part.cant / tcCompra;
-    const tcVenta = cclEn(fecha) || ccl || 1;
-    const ingresoParte = (part.cant * precio) / tcVenta;
-    estado.ventas.push({
-      id: 'v' + Date.now() + '-' + part.idx,
-      fecha,
-      ticker: l.ticker,
-      tipo: l.tipo,
-      cantidad: part.cant,
-      precioVenta: precio,
-      precioCompra: Number(l.precio) > 0 ? Number(l.precio) : null,
-      fechaCompra: l.fecha,
-      costoUSD: Math.round(costoParte * 100) / 100,
-      ingresoUSD: Math.round(ingresoParte * 100) / 100,
-      resultadoUSD: Math.round((ingresoParte - costoParte) * 100) / 100,
-    });
-  }
-
-  // Se descuenta lo vendido de cada lote; si queda en 0, desaparece.
-  const desc = {};
-  for (const part of plan.partes) desc[part.idx] = (desc[part.idx] || 0) + part.cant;
-  estado.lotes = estado.lotes.map((l, i) => {
-    const d = desc[i];
-    if (!d) return l;
-    return Object.assign({}, l, { cantidad: l.cantidad - d });
-  }).filter((l) => l.cantidad > 1e-9);
-
-  // Opcional: la plata de la venta va a una cuenta.
-  const ci = parseInt(document.getElementById('v-cuenta').value, 10);
-  if (ci >= 0 && estado.cuentas && estado.cuentas[ci]) {
-    const c = estado.cuentas[ci];
-    const imp = c.moneda === 'usd' ? plan.ingresoUSD : cant * precio;
-    c.monto = (Number(c.monto) || 0) + imp;
-    if (!Array.isArray(c.movs)) c.movs = [];
-    c.movs.push({ fecha, monto: imp, nota: 'venta ' + tickVenta, origen: 'venta' });
-    recalcularEfectivo();
-  }
-
-  _ventaIdx = null;
-  _ventaTicker = null;
-  cerrar('ov-venta');
-  guardarLocal();
-  await guardarNube();
-  await refrescar();
-}
-
-// ── libro: todos los movimientos ──────────────────────────────────────────
-let _libroFiltro = 'todo';
-
-function setLibroFiltro(f) {
-  _libroFiltro = f || 'todo';
-  document.querySelectorAll('#libro-filtros .evo-tab').forEach((b) => b.classList.toggle('active', b.dataset.f === _libroFiltro));
-  renderLibro(esHoy() ? null : fechaVista());
-}
-
-// Arma los eventos de la cartera: compras, ventas, movimientos de efectivo,
-// alta/baja de cuentas y de FCI.
-function libroEventos() {
-  const ev = [];
-  // compras: lotes actuales + porciones ya vendidas (que salen de las ventas)
-  const cmp = {};
-  const addCompra = (fecha, ticker, tipo, cantidad, precio) => {
-    if (!fecha || !ticker) return;
-    const k = fecha + '|' + ticker + '|' + (Number(precio) || 0);
-    if (!cmp[k]) cmp[k] = { fecha, ticker, tipo, cantidad: 0, precio: Number(precio) || 0 };
-    cmp[k].cantidad += Number(cantidad) || 0;
-  };
-  for (const l of (estado.lotes || [])) addCompra(l.fecha, l.ticker, l.tipo, l.cantidad, l.precio);
-  for (const v of (estado.ventas || [])) addCompra(v.fechaCompra, v.ticker, v.tipo, v.cantidad, v.precioCompra);
-  for (const c of Object.values(cmp)) {
-    ev.push({
-      fecha: c.fecha, grupo: 'compra', titulo: 'Compra ' + c.ticker,
-      detalle: fNum(c.cantidad) + ' u. ' + (c.precio > 0 ? 'a $' + fNum(c.precio) : '(precio de cierre)'),
-      monto: '', color: '',
-    });
-  }
-  // ventas
-  for (const v of (estado.ventas || [])) {
-    const r = Number(v.resultadoUSD) || 0;
-    ev.push({
-      fecha: v.fecha, grupo: 'venta', titulo: 'Venta ' + v.ticker,
-      detalle: fNum(v.cantidad) + ' u. a $' + fNum(v.precioVenta),
-      monto: (r >= 0 ? '+' : '−') + 'USD ' + Math.round(Math.abs(r)).toLocaleString('es-AR'),
-      color: r >= 0 ? 'var(--green)' : 'var(--red)',
-    });
-  }
-  // movimientos de efectivo (las acreditaciones por venta ya están en la venta)
-  for (const c of (estado.cuentas || [])) {
-    for (const m of (c.movs || [])) {
-      if (m.origen === 'venta') continue;
-      const ajuste = m.nota === 'ajuste de saldo';
-      ev.push({
-        fecha: m.fecha, grupo: 'efectivo',
-        titulo: ajuste ? 'Ajuste de saldo' : (Number(m.monto) >= 0 ? 'Acreditación' : 'Débito'),
-        detalle: c.nombre + (m.nota && !ajuste ? ' · ' + m.nota : ''),
-        monto: (Number(m.monto) >= 0 ? '+' : '−') + (c.moneda === 'usd' ? 'USD ' : '$') + fNum(Math.abs(Number(m.monto) || 0)),
-        color: Number(m.monto) >= 0 ? 'var(--green)' : 'var(--red)',
-      });
-    }
-    const fa = fechaAltaCuenta(c);
-    if (fa) {
-      let suma = 0;
-      for (const m of (c.movs || [])) suma += Number(m.monto) || 0;
-      const inicial = (Number(c.monto) || 0) - suma;
-      ev.push({
-        fecha: fa, grupo: 'cuenta', titulo: 'Cuenta creada',
-        detalle: c.nombre + ' · saldo inicial ' + (c.moneda === 'usd' ? 'USD ' + fNum(inicial) : '$' + fNum(inicial)),
-        monto: '', color: '',
-      });
-    }
-  }
-  // altas y bajas registradas (cuentas y FCI)
-  for (const x of (estado.eventos || [])) {
-    if (x.tipo === 'cuenta_baja') {
-      ev.push({ fecha: x.fecha, grupo: 'cuenta', titulo: 'Cuenta eliminada', detalle: x.nombre, monto: (x.moneda === 'usd' ? 'USD ' : '$') + fNum(x.monto), color: 'var(--text3)' });
-    } else if (x.tipo === 'fci_baja') {
-      ev.push({ fecha: x.fecha, grupo: 'cuenta', titulo: 'FCI · baja', detalle: x.nombre, monto: (x.moneda === 'usd' ? 'USD ' : '$') + fNum(x.valor), color: 'var(--text3)' });
-    }
-  }
-  for (const f of (estado.fci || [])) {
-    if (f.fecha) ev.push({ fecha: f.fecha, grupo: 'cuenta', titulo: 'FCI · alta', detalle: f.nombre, monto: (f.moneda === 'usd' ? 'USD ' : '$') + fNum(f.valor), color: '' });
-  }
-  ev.sort((a, b) => String(b.fecha).localeCompare(String(a.fecha)) || String(a.titulo).localeCompare(String(b.titulo)));
-  return ev;
-}
-
-function renderLibro(fecha) {
-  const sec = document.getElementById('sec-libro');
-  if (!sec) return;
-  const ventasVista = (estado.ventas || []).filter((v) => !fecha || v.fecha <= fecha);
-  const todo = libroEventos().filter((e) => !fecha || !e.fecha || e.fecha <= fecha);
-  if (!todo.length) { sec.style.display = 'none'; return; }
-  sec.style.display = 'block';
-  const tot = ventasVista.reduce((s, v) => s + (Number(v.resultadoUSD) || 0), 0);
-  const totEl = document.getElementById('libro-tot');
-  if (totEl) totEl.textContent = ventasVista.length ? ('Realizado ' + (tot >= 0 ? '+' : '−') + fUSD(Math.abs(tot))) : '';
-  const ev = _libroFiltro === 'todo' ? todo : todo.filter((e) => e.grupo === _libroFiltro);
-  document.getElementById('libro-lista').innerHTML = ev.length
-    ? ev.map((e) =>
-        '<div class="libro-fila">' +
-        '<span class="lf">' + fmtFechaCorta(e.fecha) + '</span>' +
-        '<span class="lt">' + e.titulo + (e.detalle ? '<small>' + e.detalle + '</small>' : '') + '</span>' +
-        '<span class="lm" style="color:' + (e.color || 'var(--text2)') + '">' + (e.monto || '') + '</span>' +
-        '</div>').join('')
-    : '<div class="msg" style="display:block">Sin movimientos de ese tipo.</div>';
-}
-
-// ── precio objetivo ──────────────────────────────────────────────────────
-// Máximo de las últimas 52 semanas en la serie en ARS (acciones locales).
-function max52(ticker) {
-  const h = historicos[ticker];
-  if (!h) return null;
-  const desde = new Date(Date.now() - 365 * 86400000).toISOString().slice(0, 10);
-  let max = 0;
-  for (const f of Object.keys(h)) {
-    if (f < desde) continue;
-    const v = Number(h[f]);
-    if (v > max) max = v;
-  }
-  return max > 0 ? max : null;
-}
-
-// Máximo de las últimas 52 semanas de la ACCIÓN en EE.UU. (en dólares).
-// Para CEDEARs el objetivo va acá: así no se mezcla con la devaluación.
-function max52US(ticker) {
-  const s = usHist[ticker];
-  if (!s || !s.length) return null;
-  const desde = new Date(Date.now() - 365 * 86400000).toISOString().slice(0, 10);
-  let max = 0;
-  for (const x of s) {
-    if (x[0] < desde) continue;
-    const v = Number(x[1]);
-    if (v > max) max = v;
-  }
-  return max > 0 ? max : null;
-}
-
-// Último precio de la acción en EE.UU. (USD).
-function precioUS(ticker) {
-  const s = usHist[ticker];
-  if (!s || !s.length) return null;
-  const v = Number(s[s.length - 1][1]);
-  return v > 0 ? v : null;
-}
-
-// Objetivo: en CEDEARs va en dólares sobre la acción de EE.UU.; en acciones
-// locales, en pesos. Devuelve { v, m, propio } o null.
-function objetivoDe(ticker, tipo) {
-  const o = (estado.objetivos || {})[ticker];
-  if (o && typeof o === 'object' && Number(o.v) > 0) {
-    return { v: Number(o.v), m: o.m === 'usd' ? 'usd' : 'ars', propio: true };
-  }
-  if (tipo === 'cedear') {
-    const max = max52US(ticker);
-    return max > 0 ? { v: max, m: 'usd', propio: false } : null;
-  }
-  const max = max52(ticker);
-  return max > 0 ? { v: max, m: 'ars', propio: false } : null;
-}
-
-// Verde si está cerca del objetivo, rojo si está lejos.
-function colorDistancia(pct) {
-  const p = Math.max(0, Math.min(40, pct));
-  const h = 140 - (p / 40) * 140;
-  return 'hsl(' + Math.round(h) + ', 70%, 55%)';
-}
-
-let _objTicker = null;
-let _objTipo = 'cedear';
-function abrirObjetivo(ticker, tipo) {
-  if (!esHoy()) return;   // en la vista de una fecha pasada no se edita
-  _objTicker = ticker;
-  if (!tipo) {
-    const l = (estado.lotes || []).find((x) => x.ticker === ticker);
-    tipo = l ? l.tipo : 'cedear';
-  }
-  _objTipo = tipo;
-  const esUSD = tipo === 'cedear';
-  const actual = objetivoDe(ticker, tipo);
-  const max = esUSD ? max52US(ticker) : max52(ticker);
-  const propio = !!(actual && actual.propio);
-  document.getElementById('o-tit').textContent = 'Precio objetivo · ' + ticker + (esUSD ? ' · acción en EE.UU.' : '');
-  document.getElementById('o-precio').value = actual ? actual.v : '';
-  document.getElementById('o-nota').innerHTML =
-    (max
-      ? 'Máximo de las últimas 52 semanas ' + (esUSD ? 'de la acción en EE.UU.: USD ' : ': $') + fNum(max) + '.'
-      : 'Sin cotizaciones de las últimas 52 semanas: poné el precio a mano.') +
-    (propio ? ' <a href="#" onclick="usarMax52();return false;" style="color:var(--teal)">volver al máximo de 52 semanas</a>' : '') +
-    (esUSD ? '<br>Se compara contra el precio de la acción en dólares (no contra el CEDEAR en pesos).' : '') +
-    '<br>Sólo se guarda tu objetivo (no modifica el precio de compra).';
-  abrir('ov-objetivo');
-}
-
-function usarMax52() {
-  if (!esHoy()) return;   // en la vista de una fecha pasada no se edita
-  if (!_objTicker) return;
-  const max = _objTipo === 'cedear' ? max52US(_objTicker) : max52(_objTicker);
-  if (!(max > 0)) return;
-  delete estado.objetivos[_objTicker];
-  _objTicker = null;
-  cerrar('ov-objetivo');
-  guardarLocal();
-  guardarNube();
-  refrescar();
-}
-
-function guardarObjetivo() {
-  if (!esHoy()) return;   // en la vista de una fecha pasada no se edita
-  const v = parseFloat(document.getElementById('o-precio').value) || 0;
-  if (!(v > 0)) { alert('Poné un precio mayor a cero.'); return; }
-  if (!estado.objetivos || typeof estado.objetivos !== 'object') estado.objetivos = {};
-  estado.objetivos[_objTicker] = { v, m: _objTipo === 'cedear' ? 'usd' : 'ars' };
-  _objTicker = null;
-  cerrar('ov-objetivo');
-  guardarLocal();
-  guardarNube();
-  refrescar();
-}
-
-function abrirFci() {
-  if (!esHoy()) return;   // en la vista de una fecha pasada no se edita
-  document.getElementById('f-nombre').value = '';
-  document.getElementById('f-valor').value = '';
-  document.getElementById('f-fecha').value = hoy();
-  abrir('ov-fci');
-}
-function guardarFci() {
-  if (!esHoy()) return;   // en la vista de una fecha pasada no se edita
-  const nombre = document.getElementById('f-nombre').value.trim();
-  const valor = parseFloat(document.getElementById('f-valor').value) || 0;
-  const moneda = document.getElementById('f-moneda').value;
-  if (!nombre || !(valor > 0)) return;
-  estado.fci.push({ nombre, valor, moneda, fecha: document.getElementById('f-fecha').value || hoy() });
-  cerrar('ov-fci'); guardarLocal(); guardarNube(); refrescar();
-}
-function borrarFci(i) {
-  if (!esHoy()) return;
-  const f = estado.fci[i];
-  if (!f) return;
-  if (!Array.isArray(estado.eventos)) estado.eventos = [];
-  estado.eventos.push({ tipo: 'fci_baja', fecha: hoy(), nombre: f.nombre, moneda: f.moneda, valor: Number(f.valor) || 0 });
-  estado.fci.splice(i, 1);
-  guardarLocal(); guardarNube(); refrescar();
-}
-
-// ── auth ──────────────────────────────────────────────────────────────────
 function loginGoogle() {
-  if (usuario) { if (confirm('¿Cerrar sesión?')) auth.signOut(); return; }
-  auth.signInWithPopup(new firebase.auth.GoogleAuthProvider()).catch((e) => mostrarBanner('No se pudo conectar: ' + e.message));
+  if (!FB.ok) { estado("No se pudo cargar Firebase (¿sin conexión?)."); return; }
+  if (USUARIO) { if (window.confirm && window.confirm("¿Cerrar sesión?")) FB.auth.signOut(); return; }
+  FB.auth.signInWithPopup(new firebase.auth.GoogleAuthProvider()).catch(function (e) {
+    estado("No se pudo conectar: " + (e && e.message ? e.message : e));
+  });
 }
-
-auth.onAuthStateChanged(async (u) => {
-  usuario = u;
-  const av = document.getElementById('avatar');
-  if (u) {
-    av.style.backgroundImage = u.photoURL ? 'url(' + u.photoURL + ')' : '';
-    av.textContent = u.photoURL ? '' : (u.displayName || 'U').charAt(0).toUpperCase();
-    av.title = u.email || '';
+function pintarCuenta() {
+  var b = document.getElementById("cuenta"), s = document.getElementById("sesion");
+  if (!b) return;
+  if (USUARIO) {
+    b.textContent = "👤 " + String(USUARIO.displayName || USUARIO.email || "Cuenta").split(" ")[0];
+    b.title = USUARIO.email || "";
+    if (s) s.textContent = "Lugares sincronizados con tu cuenta (" + (USUARIO.email || "") + "). Tocá tu nombre para cerrar sesión.";
   } else {
-    av.style.backgroundImage = ''; av.textContent = '👤'; av.title = 'Conectar con Google';
-    setSync('guest');
-    pintarSesion('');
+    b.textContent = "👤 Ingresar";
+    b.title = "Conectar con Google";
+    if (s) s.textContent = "Lugares guardados solo en este dispositivo. Ingresá con Google para tenerlos en todos.";
   }
-  // 1) primero lo que hay en este dispositivo (incluido lo cargado como invitado)
-  cargarLocal();
-  render();
-  // 2) después la nube: si existe manda; si está vacía, sube lo local
-  if (u) await cargarNube();
-  await refrescar();
-  if (u && _nubeOk) syncAvisos();   // deja la copia lista para el cierre de las 19:00
-});
-
-// ── arranque ──────────────────────────────────────────────────────────────
-async function cargarMercado() {
-  try {
-    const r = await fetch(API + '/mercado', { cache: 'no-store' });
-    mercado = await r.json();
-  } catch (e) { mercado = null; }
+}
+function refLugares() { return FB.db.collection("usuarios").doc(USUARIO.uid).collection("llegar").doc("lugares"); }
+function errorNube(e) {
+  var msg = "No pude guardar los lugares en tu cuenta (" + ((e && e.code) || (e && e.message) || e) + "). Quedan en este dispositivo.";
+  if (e && e.code === "permission-denied") msg += " En Firebase → Firestore → Reglas agregá: match /usuarios/{uid}/llegar/{doc} { allow read, write: if request.auth.uid == uid; }";
+  estado(msg);
+}
+function nubeGuardar() {
+  if (!USUARIO || !FB.ok) return;
+  refLugares().set({ lugares: LUGARES, updated: Date.now() }).catch(errorNube);
+}
+function nubeCargar() {
+  if (!USUARIO || !FB.ok) return;
+  refLugares().get().then(function (snap) {
+    var d = snap && snap.exists ? snap.data() : null;
+    var nube = d && Array.isArray(d.lugares) ? d.lugares.slice() : [];
+    // combinar: lo de la nube y lo local que no esté
+    var porNombre = {};
+    nube.forEach(function (l) { if (l && l.nombre) porNombre[l.nombre] = true; });
+    LUGARES.forEach(function (l) { if (l && l.nombre && !porNombre[l.nombre]) { nube.push(l); porNombre[l.nombre] = true; } });
+    LUGARES = nube;
+    asegurarCasaTrabajo();
+    try { localStorage.setItem("llegar.lugares.v1", JSON.stringify(LUGARES)); } catch (e) {}
+    pintarLugares();
+    if (nube.some(function (l) { return l.lat != null; })) estado("Lugares cargados de tu cuenta.");
+    nubeGuardar();
+  }).catch(errorNube);
+}
+function iniciarCuenta() {
+  if (!FB.ok) { pintarCuenta(); return; }
+  FB.auth.onAuthStateChanged(function (u) {
+    USUARIO = u;
+    pintarCuenta();
+    if (u) nubeCargar();
+  });
 }
 
-async function refrescar() {
-  try {
-    if (!cot) await cargarCotizaciones();
-    await cargarMercado();
-    // El costo en dólares usa la cotización del día de compra: hace falta la serie.
-    if (estado.lotes.length) {
-      await cargarCclSerie();
-      const tickers = [...new Set(estado.lotes.map((l) => l.ticker))];
-      await Promise.all(tickers.map((t) => cargarHistorico(t, estado.lotes.find((l) => l.ticker === t).tipo)));
-      // El objetivo de los CEDEARs va en USD sobre la acción en EE.UU.
-      const cedears = tickers.filter((t) => (estado.lotes.find((l) => l.ticker === t) || {}).tipo === 'cedear');
-      await Promise.all(cedears.map((t) => cargarUsHistorico(t)));
+// Buscador de lugares (cines, shoppings, estaciones) vía el worker de luz
+// (Photon/OpenStreetMap), que hace de puente porque no tiene CORS.
+var API_LUGAR = "https://canuto-luz.lenzimartin.workers.dev/lugar?q=";
+function buscarLugares(txt, signal) {
+  return fetch(API_LUGAR + encodeURIComponent(txt), { signal: signal })
+    .then(function (r) { return r.json(); })
+    .then(function (j) { return (j && j.lugares) || []; })
+    .catch(function () { return []; });
+}
+
+function mostrarSug(campo, lista, lug, error) {
+  var el = document.getElementById(campo + "-sug");
+  var caba = (lista || []).filter(function (x) { return x.cod_partido === "caba"; });
+  var uso = (caba.length ? caba : (lista || [])).slice(0, 6);
+  window["SUG_" + campo] = uso;
+  window["LUG_" + campo] = (lug || []).slice(0, 6);
+  var L = window["LUG_" + campo];
+  if (!uso.length && !L.length) {
+    el.style.display = "block";
+    if (error && error.message) {
+      el.innerHTML = "<div>" + (error.name === "AbortError" ? "USIG tardó demasiado." : "No pude buscar la dirección.") +
+        " <b style='color:var(--teal);cursor:pointer' onclick=\"buscarDatos('" + campo + "', document.getElementById('" + campo + "').value)\">Reintentar</b></div>";
+    } else {
+      el.innerHTML = "<div>No encontré esa dirección ni ese lugar en CABA.</div>";
     }
-    render();
-    if (esHoy()) registrarSnapshot(calcular());
-    await renderEvolucion();
-  } catch (e) {
-    mostrarBanner('No pude traer las cotizaciones: ' + e.message);
+    return;
   }
+  var html = "";
+  if (L.length) {
+    html += "<div style='color:var(--text3);font-size:.68rem;margin:4px 6px 2px'>Lugares</div>";
+    html += L.map(function (l, i) {
+      return "<div onclick='elegirLugar(\"" + campo + "\"," + i + ")'><b>📍 " + esc(l.nombre) + "</b>" + (l.direccion ? " <span style='color:var(--text3)'>" + esc(l.direccion) + "</span>" : "") + "</div>";
+    }).join("");
+  }
+  if (uso.length) {
+    if (L.length) html += "<div style='color:var(--text3);font-size:.68rem;margin:6px 6px 2px'>Direcciones</div>";
+    html += uso.map(function (x, i) {
+      var etq = x.direccion || ((x.nombre_calle || "") + " " + (x.altura || ""));
+      var tipo = x.tipo === "calle_calle" ? " (esquina)" : "";
+      return "<div onclick='elegirPunto(\"" + campo + "\"," + i + ")'><b>" + esc(etq) + "</b>" + esc(tipo) + (x.cod_partido !== "caba" ? " · " + esc(x.nombre_partido || "") : "") + "</div>";
+    }).join("");
+  }
+  el.style.display = "block";
+  el.innerHTML = html;
 }
 
-(async function init() {
-  cargarLocal();
-  document.querySelectorAll('#evo-tabs .evo-tab').forEach((b) => {
-    b.classList.toggle('active', b.dataset.r === _evoRango);
-    b.addEventListener('click', () => setEvoRango(b.dataset.r));
+// Elegir un lugar (cine, shopping, estación…): ya trae coordenadas.
+function elegirLugar(campo, idx) {
+  var l = (window["LUG_" + campo] || [])[idx];
+  if (!l) return;
+  document.getElementById(campo).value = l.nombre || l.direccion || "";
+  fijarPunto(campo, { direccion: l.direccion || l.nombre, coordenadas: { srid: 4326, x: l.lon, y: l.lat }, nombre: l.nombre });
+}
+
+var GEOCTRL = { o: null, d: null };
+function buscarDatos(campo, txt) {
+  var el = document.getElementById(campo + "-sug");
+  txt = String(txt || "").trim();
+  if (!txt) { el.style.display = "none"; return; }
+  if (GEOCTRL[campo]) { try { GEOCTRL[campo].abort(); } catch (e) {} }
+  var ctrl = new AbortController();
+  GEOCTRL[campo] = ctrl;
+  var listo = false;
+  var timer = setTimeout(function () {
+    if (listo) return;
+    try { ctrl.abort(); } catch (e) {}
+  }, 9000);
+  el.style.display = "block"; el.innerHTML = "<div>Buscando…</div>";
+  var pDir = normalizar(txt, false, ctrl.signal).then(function (lista) { return { lista: lista }; }, function (e) { return { error: e }; });
+  var pLug = buscarLugares(txt, ctrl.signal);
+  Promise.all([pDir, pLug]).then(function (res) {
+    if (GEOCTRL[campo] !== ctrl) return;
+    listo = true; clearTimeout(timer);
+    var r = res[0] || {}, lug = res[1] || [];
+    if (r.error && r.error.name === "AbortError") return;
+    mostrarSug(campo, r.lista || [], lug, r.error);
+  }).catch(function () {
+    if (GEOCTRL[campo] !== ctrl) return;
+    listo = true; clearTimeout(timer);
+    mostrarSug(campo, [], [], null);
   });
-  document.querySelectorAll('#evo-modo .evo-tab').forEach((b) => {
-    b.addEventListener('click', () => setEvoModo(b.dataset.m));
+}
+var SUG_o = [], SUG_d = [];
+
+var CARGANDO = null;
+function cargarRed() {
+  if (RED) return Promise.resolve(RED);
+  if (CARGANDO) return CARGANDO;
+  estado("Cargando la red (4 MB)…");
+  CARGANDO = fetch("data.json?v=1").then(function (r) {
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    return r.json();
+  }).then(function (red) {
+    RED = red; PREP = preparar(RED); CARGANDO = null;
+    estado("Listo: " + red.pats.length + " recorridos, " + red.stops.length + " paradas.");
+    return RED;
+  }).catch(function (e) {
+    CARGANDO = null;
+    estado("No pude cargar la red (" + (e && e.message ? e.message : e) + "). Probá de nuevo con “Buscar viaje”.");
+    return null;
   });
-  document.querySelectorAll('#libro-filtros .evo-tab').forEach((b) => {
-    b.addEventListener('click', () => setLibroFiltro(b.dataset.f));
+  return CARGANDO;
+}
+
+// Busca, después de mostrar lo principal, si hay algo más rápido que quedó
+// afuera por "Solo un medio" o por el límite de caminata.
+function calcularPistas(caminar, caminarUsado, medios, combinar) {
+  if (PRIORIDAD !== "rapida" || !RESULTADOS.length || !ORIGEN || !DESTINO) return;
+  var base = RESULTADOS[0];
+  var cambio = false;
+  if (document.getElementById("solo").checked) {
+    var alt = rutear(RED, PREP, ORIGEN, DESTINO, { caminar: caminarUsado, medios: medios, combinar: true, ahora: new Date(), prioridad: "rapida" });
+    if (alt.length && alt[0].total < base.total - 0.5) { MEJOR_COMBO = alt[0]; cambio = true; }
+  }
+  var mas = Math.min(30, Math.max(20, caminarUsado + 10));
+  if (mas > caminarUsado) {
+    var alt2 = rutear(RED, PREP, ORIGEN, DESTINO, { caminar: mas, medios: medios, combinar: combinar, ahora: new Date(), prioridad: "rapida" });
+    if (alt2.length && alt2[0].total < base.total - 0.5 && alt2[0].caminar > base.caminar + 0.5) {
+      var wmax = 0;
+      alt2[0].pasos.forEach(function (p) { if (p.k === "walk" && p.min > wmax) wmax = p.min; });
+      MEJOR_CAM = { op: alt2[0], hasta: Math.max(1, Math.ceil(wmax)) };
+      cambio = true;
+    }
+  }
+  if (cambio) pintarResultados();
+}
+
+function buscar() {
+  if (!ORIGEN || !DESTINO) { estado("Faltan origen o destino."); return; }
+  if (!RED) {
+    estado("Cargando la red (4 MB)…");
+    cargarRed().then(function (r) { if (r) buscar(); });
+    return;
+  }
+  estado("Calculando…");
+  setTimeout(function () {
+    var medios = [];
+    if (document.getElementById("m-col").checked) medios.push("colectivo");
+    if (document.getElementById("m-sub").checked) medios.push("subte");
+    if (!medios.length) { estado("Elegí al menos un medio (colectivo o subte)."); return; }
+    var caminar = Number(document.getElementById("caminar").value) || 0;
+    var solo = document.getElementById("solo").checked;
+    var combinar = !solo;
+    var t0 = Date.now();
+    RESULTADOS = rutear(RED, PREP, ORIGEN, DESTINO, { caminar: caminar, medios: medios, combinar: combinar, ahora: new Date(), prioridad: PRIORIDAD });
+    var caminarUsado = caminar;
+    if (solo && !RESULTADOS.length) {
+      // No hay un solo medio caminando lo pedido: probamos caminar un poco más
+      // antes que proponer una combinación (preferencia del usuario).
+      var intentos = [15, 20, 25, 30].filter(function (x) { return x > caminar; });
+      for (var ii = 0; ii < intentos.length; ii++) {
+        RESULTADOS = rutear(RED, PREP, ORIGEN, DESTINO, { caminar: intentos[ii], medios: medios, combinar: false, ahora: new Date(), prioridad: PRIORIDAD });
+        if (RESULTADOS.length) { caminarUsado = intentos[ii]; break; }
+      }
+    }
+    SELECCIONADO = -1;
+    MEJOR_COMBO = null; MEJOR_CAM = null;
+    if (RESULTADOS.length && caminarUsado > caminar) {
+      estado("Con " + caminar + " min de caminata no hay un solo medio: te muestro hasta " + caminarUsado + " min.");
+    } else {
+      estado(RESULTADOS.length ? ("Listo · " + (Date.now() - t0) + " ms") : "No encontré viajes con esas condiciones.");
+    }
+    pintarResultados();
+    if (RESULTADOS.length) seleccionar(0);
+    else limpiarCapa();
+    if (RESULTADOS.length) {
+      // que el resultado no quede al final de la página sin que se vea
+      try { document.getElementById("resumen").scrollIntoView({ behavior: "smooth", block: "start" }); } catch (e) {}
+      // las pistas (combinación / más caminata) se calculan después de pintar
+      setTimeout(function () { try { calcularPistas(caminar, caminarUsado, medios, combinar); } catch (e) {} }, 40);
+    }
+  }, 30);
+}
+
+function tipoClase(paso) {  if (paso.k === "walk") return "🚶";
+  return paso.modo === "subte" ? "🚇" : "🚌";
+}
+function nombreLinea(paso) {
+  var n = String(paso.l || "").replace(/^0+/, "") || paso.l;
+  return (paso.modo === "subte" ? "Subte " : "Colectivo ") + n + (paso.ra ? paso.ra : "") + (paso.h ? " → " + paso.h : "");
+}
+
+function etiquetaCorta(p) {
+  var n = String(p.l || "").replace(/^0+/, "") || p.l;
+  return (p.modo === "subte" ? "Subte " : "Colectivo ") + n + (p.ra ? p.ra : "");
+}
+
+function pintarResultados() {
+  var el = document.getElementById("res");
+  var rz = document.getElementById("resumen");
+  if (!RESULTADOS.length) {
+    if (rz) rz.innerHTML = "";
+    el.innerHTML = "<div class='vacio'>" + esc(ultimoEstadoVacio()) + "</div>";
+    return;
+  }
+  var mejor = RESULTADOS[0];
+  var como = mejor.transbordos === -1 ? "caminando" : mejor.pasos.filter(function (p) { return p.k === "ride"; }).map(etiquetaCorta).join(" + ");
+  if (rz) rz.innerHTML = "Encontré <b>" + RESULTADOS.length + "</b> opci" + (RESULTADOS.length === 1 ? "ón" : "ones") +
+    " · " + (PRIORIDAD === "barata" ? "más barata" : "más rápida") + ": <b>" + esc(como) + "</b> · " + fmins(mejor.total) + " min (caminando " + fmins(mejor.caminar) + " min) · ≈ " + fpesos(mejor.precio) +
+    (MEJOR_COMBO ? "<br/><span style='color:var(--amber)'>Hay una combinación más rápida (" + fmins(MEJOR_COMBO.total) + " min): destildá “Solo un medio” para verla.</span>" : "") +
+    (MEJOR_CAM ? "<br/><span style='color:var(--amber)'>Hay una opción más rápida caminando más (" + fmins(MEJOR_CAM.op.total) + " min, " + fmins(MEJOR_CAM.op.caminar) + " min a pie): subí “Caminar hasta” a " + MEJOR_CAM.hasta + ".</span>" : "");
+  el.innerHTML = RESULTADOS.map(function (op, idx) {
+    var b = op.transbordos === -1 ? "<span class='badge walk'>solo caminando</span>" : op.transbordos === 0 ? "<span class='badge dir'>directo</span>" : "<span class='badge comb'>1 combinación</span>";
+    var pasos = op.pasos.map(function (ps) {
+      if (ps.k === "walk") {
+        var por = (ps.geo && ps.geo.calles && ps.geo.calles.length)
+          ? "<br/><small style='color:var(--text3)'>por " + esc(ps.geo.calles.slice(0, 4).join(" → ")) + (ps.geo.calles.length > 4 ? "…" : "") + "</small>"
+          : "";
+        if (ps.transbordo) return "<div class='paso'><span class='ico'>🚶</span><div>Cambiá caminando <b>" + fnum(ps.m) + " m</b> <small>(" + fmins(ps.min) + " min)</small>" + por + "</div></div>";
+        if (op.transbordos === -1) return "<div class='paso'><span class='ico'>🚶</span><div><b>Ir caminando</b> <small>(" + fmins(ps.min) + " min · " + fnum(ps.m) + " m)</small>" + por + "</div></div>";
+        if (ps.hasta) return "<div class='paso'><span class='ico'>🚶</span><div>Caminá <b>" + fmins(ps.min) + " min</b> <small>(" + fnum(ps.m) + " m)</small> hasta <b>" + esc(ps.hasta.nom) + "</b>" + por + "</div></div>";
+        if (ps.desdeStop) return "<div class='paso'><span class='ico'>🚶</span><div>Caminá <b>" + fmins(ps.min) + " min</b> <small>(" + fnum(ps.m) + " m)</small> desde <b>" + esc(ps.desdeStop.nom) + "</b> hasta tu destino" + por + "</div></div>";
+        return "<div class='paso'><span class='ico'>🚶</span><div>Caminá <b>" + fmins(ps.min) + " min</b> <small>(" + fnum(ps.m) + " m)</small>" + por + "</div></div>";
+      }
+      var clase = ps.modo === "subte" ? "sub" : "col";
+      var extra = ps.hw ? " · pasa cada ~" + Math.round(ps.hw / 60) + " min" : "";
+      return "<div class='paso'><span class='ico'>" + tipoClase(ps) + "</span><div><span class='linea " + clase + "'>" + esc(nombreLinea(ps)) + "</span><br/>subí en <b>" + esc(ps.desde.nom) + "</b> → bajá en <b>" + esc(ps.hasta.nom) + "</b><br/><small>" + fmins(ps.min) + " min de viaje · espera ~" + fmins(ps.espera) + " min" + extra + "</small></div></div>";
+    }).join("");
+    return "<div class='card" + (idx === SELECCIONADO ? " sel" : "") + "' onclick='seleccionar(" + idx + ")'>" +
+      "<div class='card-head'><span class='card-total'>" + fmins(op.total) + " min</span><span class='card-sub'>caminando " + fmins(op.caminar) + " min</span>" + b +
+      "<span class='badge' title='Tarifa estimada, SUBE registrada (dic-2026)'>≈ " + fpesos(op.precio) + "</span></div>" +
+      "<div class='pasos'>" + pasos + "</div></div>";
+  }).join("");
+}
+function ultimoEstadoVacio() { return "No hay viajes para mostrar. Probá ampliar la caminata, habilitar los dos medios o destildar “Solo un medio” (para permitir una combinación)."; }
+
+function limpiarCapa() { if (CAPA && MAPA) { MAPA.removeLayer(CAPA); CAPA = null; } }
+
+var _autoT = null, _camT = null;
+// Si ya hay un resultado y se toca un medio, la caminata o la prioridad, se
+// vuelve a buscar solo (para que quede solo lo que corresponde).
+function autoBuscar() {
+  if (!ORIGEN || !DESTINO || !RED) return;
+  clearTimeout(_autoT);
+  _autoT = setTimeout(buscar, 350);
+}
+function setPrioridad(p) {
+  PRIORIDAD = p === "barata" ? "barata" : "rapida";
+  var a = document.getElementById("pr-rapida"), b = document.getElementById("pr-barata");
+  if (a) a.classList.toggle("on", PRIORIDAD === "rapida");
+  if (b) b.classList.toggle("on", PRIORIDAD === "barata");
+  autoBuscar();
+}
+
+// Invertir origen y destino (para volver).
+function invertir() {
+  var t = ORIGEN; ORIGEN = DESTINO; DESTINO = t;
+  var io = document.getElementById("o"), id = document.getElementById("d");
+  var v = io.value; io.value = id.value; id.value = v;
+  mostrarPunto("o"); mostrarPunto("d");
+  if (MAPA && window.L) {
+    ["o", "d"].forEach(function (campo) { if (MARK[campo]) { MAPA.removeLayer(MARK[campo]); MARK[campo] = null; } });
+    if (ORIGEN) MARK.o = L.circleMarker([ORIGEN.lat, ORIGEN.lon], { radius: 7, color: "#4ade80", fillColor: "#4ade80", fillOpacity: 0.9, weight: 2 }).addTo(MAPA);
+    if (DESTINO) MARK.d = L.circleMarker([DESTINO.lat, DESTINO.lon], { radius: 7, color: "#f87171", fillColor: "#f87171", fillOpacity: 0.9, weight: 2 }).addTo(MAPA);
+  }
+  if (ORIGEN && DESTINO) buscar();
+}
+
+var GEO_WALK = {}, SHAPES = {};
+// Decodifica un polyline (precisión 1e5) a [[lat,lon],...]
+function decodificarPolyline(str) {
+  var pts = [], i = 0, lat = 0, lon = 0, n = String(str || "").length;
+  while (i < n) {
+    var b, shift = 0, res = 0;
+    do { b = str.charCodeAt(i++) - 63; res |= (b & 0x1f) << shift; shift += 5; } while (b >= 0x20 && i < n);
+    lat += (res & 1) ? ~(res >> 1) : (res >> 1);
+    shift = 0; res = 0;
+    do { b = str.charCodeAt(i++) - 63; res |= (b & 0x1f) << shift; shift += 5; } while (b >= 0x20 && i < n);
+    lon += (res & 1) ? ~(res >> 1) : (res >> 1);
+    pts.push([lat / 1e5, lon / 1e5]);
+  }
+  return pts;
+}
+// Posición (en "puntos" del trazado, i+t) de la proyección de p sobre la polilínea.
+function proyectarEn(sh, p) {
+  var mejor = 1e18, bpos = 0, cos = 0.82, py = p[1] * cos;
+  for (var i = 0; i + 1 < sh.length; i++) {
+    var a = sh[i], b = sh[i + 1];
+    var ax = a[0], ay = a[1] * cos, bx = b[0], by = b[1] * cos;
+    var dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy;
+    var t = l2 ? Math.max(0, Math.min(1, ((p[0] - ax) * dx + (py - ay) * dy) / l2)) : 0;
+    var qx = ax + t * dx, qy = ay + t * dy;
+    var d = (p[0] - qx) * (p[0] - qx) + (py - qy) * (py - qy);
+    if (d < mejor) { mejor = d; bpos = i + t; }
+  }
+  return [bpos, Math.sqrt(mejor)];
+}
+function puntoEn(sh, pos) {
+  var i = Math.floor(pos), t = pos - i;
+  if (i >= sh.length - 1) return sh[sh.length - 1];
+  var a = sh[i], b = sh[i + 1];
+  return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+}
+// Recorta el trazado entre la primera y la última parada del tramo.
+function recortar(sh, paradas) {
+  var pos = [], costo = 0, i, forzados = 0;
+  for (i = 0; i < paradas.length; i++) {
+    var pr = proyectarEn(sh, paradas[i]);
+    pos.push(pr[0]); costo += pr[1];
+  }
+  for (i = 1; i < pos.length; i++) if (pos[i] < pos[i - 1]) { pos[i] = pos[i - 1]; forzados++; }
+  if (forzados > Math.floor(pos.length / 2)) return null;
+  var a = pos[0], b = pos[pos.length - 1];
+  if (!(b > a)) return null;
+  var out = [puntoEn(sh, a)];
+  for (var k = Math.floor(a) + 1; k < b; k++) out.push(sh[k]);
+  out.push(puntoEn(sh, b));
+  return { pts: out, costo: costo };
+}
+function recorteTrazado(paradas, shape) {
+  if (!paradas.length || shape.length < 2) return null;
+  var f = recortar(shape, paradas);
+  var rev = shape.slice().reverse();
+  var r = recortar(rev, paradas);
+  var pick = null;
+  if (f) pick = f;
+  if (r && (!pick || r.costo < pick.costo)) pick = r;
+  return pick ? pick.pts : null;
+}
+// Geometría real de la caminata (OSRM peatonal, calles de OpenStreetMap).
+function geometriaCaminata(ps) {
+  if (!ps.p0 || !ps.p1) return Promise.resolve(null);
+  var k = ps.p0.lat.toFixed(5) + "," + ps.p0.lon.toFixed(5) + ";" + ps.p1.lat.toFixed(5) + "," + ps.p1.lon.toFixed(5);
+  if (GEO_WALK[k]) return Promise.resolve(GEO_WALK[k]);
+  var u = "https://routing.openstreetmap.de/routed-foot/route/v1/foot/" + ps.p0.lon + "," + ps.p0.lat + ";" + ps.p1.lon + "," + ps.p1.lat + "?overview=full&geometries=geojson&steps=true";
+  return fetch(u).then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); }).then(function (j) {
+    if (!j.routes || !j.routes.length) throw new Error("sin ruta");
+    var r0 = j.routes[0];
+    var pts = (r0.geometry && r0.geometry.coordinates || []).map(function (c) { return [c[1], c[0]]; });
+    var calles = [];
+    (r0.legs || []).forEach(function (leg) { (leg.steps || []).forEach(function (s) { if (s.name && calles.indexOf(s.name) < 0) calles.push(s.name); }); });
+    var g = { pts: pts, calles: calles, dist: Number(r0.distance) || 0, dur: Number(r0.duration) || 0 };
+    GEO_WALK[k] = g;
+    return g;
+  }).catch(function () { return null; });
+}
+
+function seleccionar(idx) {
+  SELECCIONADO = idx;
+  var cards = document.querySelectorAll("#res .card");
+  cards.forEach(function (c, i) { c.classList.toggle("sel", i === idx); });
+  dibujarMapa();
+}
+
+function dibujarMapa() {
+  var op = RESULTADOS[SELECCIONADO];
+  if (!op || !MAPA || !window.L) return;
+  limpiarCapa();
+  CAPA = L.layerGroup().addTo(MAPA);
+  var todos = [];
+  if (ORIGEN) todos.push([ORIGEN.lat, ORIGEN.lon]);
+  if (DESTINO) todos.push([DESTINO.lat, DESTINO.lon]);
+  op.pasos.forEach(function (ps) {
+    if (ps.k === "ride") {
+      var pat = RED.pats[ps.pat];
+      var pts = [];
+      for (var j = ps.pos0; j <= ps.pos1 && j < pat.s.length; j++) {
+        var st = RED.stops[pat.s[j]];
+        pts.push([st[0], st[1]]);
+      }
+      // si el GTFS trae el trazado real del recorrido (shapes), dibujarlo por las
+      // calles en lugar de unir paradas con rectas (que cortaban las manzanas)
+      var dibujo = pts;
+      if (pat.sh) {
+        try {
+          if (!SHAPES[ps.pat]) SHAPES[ps.pat] = decodificarPolyline(pat.sh);
+          var tramo = recorteTrazado(pts, SHAPES[ps.pat]);
+          if (tramo && tramo.length > 1) dibujo = tramo;
+        } catch (e) {}
+      }
+      if (dibujo.length) {
+        L.polyline(dibujo, { color: ps.modo === "subte" ? "#a78bfa" : "#2dd4bf", weight: 5, opacity: 0.9 }).addTo(CAPA);
+        for (var q = 0; q < dibujo.length; q++) todos.push(dibujo[q]);
+      }
+    } else if (ps.k === "walk") {
+      if (ps.p0 && ps.p1) {
+        if (ps.geo && ps.geo.pts && ps.geo.pts.length) {
+          var wp = L.polyline(ps.geo.pts, { color: "#1d4ed8", weight: 4, opacity: 0.95, dashArray: "2 6" }).addTo(CAPA);
+          if (ps.geo.calles && ps.geo.calles.length) wp.bindTooltip("Caminata: " + ps.geo.calles.slice(0, 4).join(" → "), { sticky: true });
+          for (var w = 0; w < ps.geo.pts.length; w++) todos.push(ps.geo.pts[w]);
+        } else {
+          // mientras tanto (o si OSRM falla): recta punteada
+          L.polyline([[ps.p0.lat, ps.p0.lon], [ps.p1.lat, ps.p1.lon]], { color: "#9aa4b8", weight: 3, opacity: 0.8, dashArray: "5 6" }).addTo(CAPA);
+          todos.push([ps.p0.lat, ps.p0.lon], [ps.p1.lat, ps.p1.lon]);
+          if (!(ps.geo && ps.geo.pts)) {
+            (function (p) {
+              geometriaCaminata(p).then(function (g) {
+                if (g) {
+                  p.geo = g;
+                  // la caminata real por calles suele ser un poco distinta de la estimada
+                  if (g.dist > 0 && g.dur > 0) {
+                    var antes = p.min || 0;
+                    p.m = g.dist;
+                    p.min = g.dur / 60;
+                    op.caminar += p.min - antes;
+                    op.total += p.min - antes;
+                  }
+                  pintarResultados(); dibujarMapa();
+                } else { p.geo = { pts: [], calles: [] }; }
+              });
+            })(ps);
+          }
+        }
+      } else if (ps.transbordo) {
+        var a = RED.stops[ps.desde], b = RED.stops[ps.hasta];
+        if (a && b) { L.polyline([[a[0], a[1]], [b[0], b[1]]], { color: "#9aa4b8", weight: 3, opacity: 0.8, dashArray: "5 6" }).addTo(CAPA); todos.push([a[0], a[1]], [b[0], b[1]]); }
+      } else if (op.transbordos === -1 && ORIGEN && DESTINO) {
+        L.polyline([[ORIGEN.lat, ORIGEN.lon], [DESTINO.lat, DESTINO.lon]], { color: "#4ade80", weight: 4, opacity: 0.8, dashArray: "5 6" }).addTo(CAPA);
+      }
+    }
   });
-  mostrarCustom();
-  await cargarHistorialNube();
-  try { await refrescar(); } catch (e) { mostrarBanner('Sin cotizaciones por ahora: ' + e.message); }
-  setInterval(async () => {
-    try { await refrescar(); } catch (e) {}
-  }, 60 * 1000);   // el mercado se mueve: refresco cada minuto
-})();
+  if (ORIGEN) L.circleMarker([ORIGEN.lat, ORIGEN.lon], { radius: 8, color: "#4ade80", fillColor: "#4ade80", fillOpacity: 1 }).addTo(CAPA);
+  if (DESTINO) L.circleMarker([DESTINO.lat, DESTINO.lon], { radius: 8, color: "#f87171", fillColor: "#f87171", fillOpacity: 1 }).addTo(CAPA);
+  if (todos.length) MAPA.fitBounds(L.latLngBounds(todos).pad(0.15));
+}
+
+/* ===================== mapa ===================== */
+function initMapa() {
+  if (!window.L) return;
+  MAPA = L.map("map", { zoomControl: true }).setView([-34.6037, -58.3816], 12);
+  L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+    maxZoom: 19, attribution: "© OpenStreetMap"
+  }).addTo(MAPA);
+  MAPA.on("click", function (ev) {
+    if (!PENDIENTE) return;
+    var pt = { lat: ev.latlng.lat, lon: ev.latlng.lng, texto: "Punto en el mapa (" + ev.latlng.lat.toFixed(5) + ", " + ev.latlng.lng.toFixed(5) + ")" };
+    if (PENDIENTE === "o") ORIGEN = pt; else DESTINO = pt;
+    document.getElementById(PENDIENTE + "-punto").innerHTML = "<b>" + esc(pt.texto) + "</b>";
+    document.getElementById(PENDIENTE + "-punto").style.display = "block";
+    if (MARK[PENDIENTE]) MAPA.removeLayer(MARK[PENDIENTE]);
+    MARK[PENDIENTE] = L.circleMarker([pt.lat, pt.lon], { radius: 7, color: PENDIENTE === "o" ? "#4ade80" : "#f87171", fillOpacity: 1 }).addTo(MAPA);
+    PENDIENTE = null;
+    if (ORIGEN && DESTINO) buscar();
+  });
+}
+
+/* ===================== arranque ===================== */
+function iniciar() {
+  initMapa();
+  cargarLugares(); pintarLugares();
+  iniciarCuenta();
+  ["o", "d"].forEach(function (campo) {
+    var inp = document.getElementById(campo);
+    var timer = null;
+    inp.addEventListener("input", function () {
+      clearTimeout(timer); timer = setTimeout(function () { buscarDatos(campo, inp.value); }, 350);
+    });
+    inp.addEventListener("keydown", function (ev) {
+      if (ev.key === "Enter") { ev.preventDefault(); buscarDatos(campo, inp.value); }
+    });
+    document.getElementById(campo + "-mapa").addEventListener("click", function () {
+      PENDIENTE = campo; estado("Tocá el mapa para fijar el " + (campo === "o" ? "origen" : "destino") + ".");
+      if (MAPA) MAPA.getContainer().style.cursor = "crosshair";
+    });
+  });
+  ["m-col", "m-sub", "solo"].forEach(function (id) {
+    var el = document.getElementById(id);
+    el.addEventListener("change", function () {
+      var chip = el.closest(".chip"); if (chip) chip.classList.toggle("on", el.checked);
+      autoBuscar();
+    });
+  });
+  document.getElementById("pr-rapida").addEventListener("click", function () { setPrioridad("rapida"); });
+  document.getElementById("pr-barata").addEventListener("click", function () { setPrioridad("barata"); });
+  document.getElementById("go").addEventListener("click", buscar);
+  document.getElementById("swap").addEventListener("click", invertir);
+  document.getElementById("caminar").addEventListener("keydown", function (ev) { if (ev.key === "Enter") buscar(); });
+  document.getElementById("caminar").addEventListener("input", function () { clearTimeout(_camT); _camT = setTimeout(autoBuscar, 600); });
+  estado("Cargando la red (4 MB)…");
+  cargarRed();
+}
+document.addEventListener("DOMContentLoaded", iniciar);
+window.rutear = rutear;
+window.preparar = preparar;
 </script>
 </body>
 </html>
