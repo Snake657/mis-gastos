@@ -17,7 +17,7 @@ html,body{height:100%;background:var(--bg);color:var(--text);font-family:'DM San
 ::-webkit-scrollbar{width:3px;} ::-webkit-scrollbar-thumb{background:#888;border-radius:4px;}
 
 /* Nav */
-nav{display:flex;align-items:center;justify-content:space-between;padding:14px 20px;border-bottom:1px solid var(--border);position:sticky;top:0;background:rgba(8,10,18,0.95);backdrop-filter:blur(14px);z-index:100;gap:8px;}
+nav{display:flex;align-items:center;justify-content:flex-end;padding:8px 20px;border-bottom:1px solid var(--border);position:sticky;top:52px;background:rgba(8,10,18,0.95);backdrop-filter:blur(14px);z-index:100;gap:8px;}
 .nav-logo{font-family:'IBM Plex Mono',monospace;font-weight:700;font-size:0.95rem;color:var(--text);text-decoration:none;letter-spacing:-0.03em;flex-shrink:0;}
 .nav-logo span{color:var(--green);}
 .nav-links{display:flex;gap:3px;overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch;}
@@ -401,8 +401,10 @@ body.modo-suma .pago-indicator{display:none;}
 .gasto-card.sel-suma .suma-check{background:var(--violet);color:#fff;}
 .gasto-card.sel-suma{border-color:var(--violet)!important;box-shadow:0 0 0 2px rgba(124,92,252,.3);}
 </style>
+<script defer src="/canuto-nav.js"></script>
 </head>
 <body>
+<div id="canuto-nav"></div>
 
 <!-- APP (siempre visible, arranca en modo guest) -->
 <div id="screen-app">
@@ -416,15 +418,6 @@ body.modo-suma .pago-indicator{display:none;}
 </div>
 
 <nav>
-  <a class="nav-logo" href="/"><span>canuto</span>.ar</a>
-  <div class="nav-links">
-    <a href="/retiro/">🏖️ Retiro</a>
-    <a href="/gastos/" class="active">💳 Gastos</a>
-    <a href="/dolar-en-vivo/">💵 Dólar en Vivo</a>
-    <a href="/dolar-historico/">📈 Histórico</a>
-    <a href="/inflaciona/">🔥 Inflacioná</a>
-    <a href="/datos-macro/">🏛️ Datos Macro</a>
-  </div>
   <div class="nav-right">
     <div class="dolar-chip loading" id="dolar-chip">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 000 7h5a3.5 3.5 0 010 7H6"/></svg>
