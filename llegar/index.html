@@ -380,9 +380,33 @@ function buscarDatos(campo, txt) {
 }
 var SUG_o = [], SUG_d = [];
 
+var CARGANDO = null;
+function cargarRed() {
+  if (RED) return Promise.resolve(RED);
+  if (CARGANDO) return CARGANDO;
+  estado("Cargando la red (4 MB)…");
+  CARGANDO = fetch("data.json?v=1").then(function (r) {
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    return r.json();
+  }).then(function (red) {
+    RED = red; PREP = preparar(RED); CARGANDO = null;
+    estado("Listo: " + red.pats.length + " recorridos, " + red.stops.length + " paradas.");
+    return RED;
+  }).catch(function (e) {
+    CARGANDO = null;
+    estado("No pude cargar la red (" + (e && e.message ? e.message : e) + "). Probá de nuevo con “Buscar viaje”.");
+    return null;
+  });
+  return CARGANDO;
+}
+
 function buscar() {
   if (!ORIGEN || !DESTINO) { estado("Faltan origen o destino."); return; }
-  if (!RED) { estado("Cargando datos…"); return; }
+  if (!RED) {
+    estado("Cargando la red (4 MB)…");
+    cargarRed().then(function (r) { if (r) buscar(); });
+    return;
+  }
   estado("Calculando…");
   setTimeout(function () {
     var medios = [];
@@ -522,11 +546,8 @@ function iniciar() {
   });
   document.getElementById("go").addEventListener("click", buscar);
   document.getElementById("caminar").addEventListener("keydown", function (ev) { if (ev.key === "Enter") buscar(); });
-  estado("Cargando red…");
-  fetch("data.json").then(function (r) { return r.json(); }).then(function (red) {
-    RED = red; PREP = preparar(RED);
-    estado("Listo: " + red.pats.length + " recorridos, " + red.stops.length + " paradas.");
-  }).catch(function (e) { estado("No pude cargar data.json (" + e.message + ")."); });
+  estado("Cargando la red (4 MB)…");
+  cargarRed();
 }
 document.addEventListener("DOMContentLoaded", iniciar);
 window.rutear = rutear;
