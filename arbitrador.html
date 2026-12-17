@@ -3,49 +3,36 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Arbitrador de dólar</title>
+<title>Arbitrador de dólar — canuto.ar</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"/>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600;700&family=IBM+Plex+Sans:wght@300;400;500;600;700&display=swap" rel="stylesheet"/>
 <style>
   :root {
-    --bg: #eef2f6;
-    --surface: #ffffff;
-    --ink: #14202e;
-    --muted: #5d6b7a;
-    --line: #d5dde6;
-    --accent: #0b6e66;
-    --accent-soft: #d9f0ec;
-    --bad: #a3322b;
-    --warn: #8a5a00;
-    --warn-soft: #fff1d1;
-    color-scheme: light;
-  }
-  @media (prefers-color-scheme: dark) {
-    :root {
-      --bg: #0f1620;
-      --surface: #172230;
-      --ink: #e6edf4;
-      --muted: #93a2b3;
-      --line: #27364a;
-      --accent: #4fd1bf;
-      --accent-soft: #123a3a;
-      --bad: #ff8a80;
-      --warn: #f0c36b;
-      --warn-soft: #3a2f12;
-      color-scheme: dark;
-    }
+    --bg: #0d0f14;
+    --surface: #13161e;
+    --ink: #e8eaf0;
+    --muted: #9aa4b8;
+    --line: #232736;
+    --accent: #2dd4bf;
+    --accent-soft: rgba(45,212,191,.12);
+    --bad: #f87171;
+    --warn: #fbbf24;
+    --warn-soft: rgba(251,191,36,.12);
+    color-scheme: dark;
   }
   * { box-sizing: border-box; }
   html, body { margin: 0; }
   body {
     background: var(--bg);
     color: var(--ink);
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    font-family: 'IBM Plex Sans', system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
     line-height: 1.45;
     padding: 20px 16px 48px;
   }
   .wrap { max-width: 1040px; margin: 0 auto; }
   h1 { font-size: 1.5rem; margin: 0 0 4px; letter-spacing: -0.01em; }
   .sub { color: var(--muted); margin: 0 0 20px; font-size: 0.95rem; }
-  .num { font-variant-numeric: tabular-nums; }
+  .num { font-variant-numeric: tabular-nums; font-family: 'IBM Plex Mono', ui-monospace, monospace; }
 
   .controls {
     display: flex; flex-wrap: wrap; gap: 14px 22px; align-items: end;
@@ -159,8 +146,10 @@
   .diag { margin-top: 10px; font-size: 0.8rem; color: var(--muted); word-break: break-word; }
   [hidden] { display: none !important; }
 </style>
+<script defer src="/canuto-nav.js"></script>
 </head>
 <body>
+<div id="canuto-nav"></div>
 <div class="wrap">
   <h1>Arbitrador de dólar</h1>
   <p class="sub">Dónde vender y dónde recomprar dólares para encontrar arbitrajes. Todos los precios salen de ComparaDólar.</p>
