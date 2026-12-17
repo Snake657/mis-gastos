@@ -72,6 +72,7 @@ button{font-family:inherit;cursor:pointer}
 .btn-mas:hover{border-color:var(--teal);color:var(--text)}
 .card-pie{font-size:.72rem;color:var(--text3);margin-top:5px}
 .card-pie b{color:var(--text2)}
+.precio{display:inline-block;background:var(--red);color:#2a0c0c;font-weight:800;font-size:.78rem;padding:2px 9px;border-radius:999px;border:1px solid #fca5a5;white-space:nowrap}
 .lugares{display:flex;flex-wrap:wrap;gap:6px;margin:7px 0 2px}
 .lug{font-size:.73rem;color:var(--text2);border:1px solid var(--border);border-radius:999px;padding:3px 10px;cursor:pointer;background:var(--surface2)}
 .lug:hover{border-color:var(--teal)}
@@ -435,6 +436,12 @@ function estado(t) { estadoEl.textContent = t || ""; }
 function esc(s) { return String(s == null ? "" : s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
 function fnum(n) { return Math.round(n).toLocaleString("es-AR"); }
 function fmins(n) { var v = Math.round(n); if (n > 0 && v < 1) v = 1; return v.toLocaleString("es-AR"); }
+// Tiempo lindo: 80 min → "1 h 20 min"; 60 → "1 h"; 25 → "25 min".
+function ftiempo(n) {
+  var m = Math.round(n); if (n > 0 && m < 1) m = 1;
+  if (m >= 60) { var h = Math.floor(m / 60), r = m % 60; return r ? h + " h " + r + " min" : h + " h"; }
+  return m + " min";
+}
 // Los nombres de paradas del GTFS vienen como "667 RIO DE JANEIRO";
 // se muestran como "RIO DE JANEIRO 667" (calle y altura).
 function nombreParada(s) {
@@ -946,16 +953,16 @@ function pintarResultados() {
   }
   var mejor = RESULTADOS[0];
   var como = mejor.transbordos === -1 ? "caminando" : mejor.pasos.filter(function (p) { return p.k === "ride"; }).map(etiquetaCorta).join(" + ");
-  var pistas = (MEJOR_COMBO ? "<br/><span style='color:var(--amber)'>Hay una combinación más rápida (" + fmins(MEJOR_COMBO.total) + " min): destildá “Solo un medio” para verla.</span>" : "") +
-    (MEJOR_CAM ? "<br/><span style='color:var(--amber)'>Hay una opción más rápida caminando más (" + fmins(MEJOR_CAM.op.total) + " min, " + fmins(MEJOR_CAM.op.caminar) + " min a pie): subí “Caminar hasta” a " + MEJOR_CAM.hasta + ".</span>" : "");
+  var pistas = (MEJOR_COMBO ? "<br/><span style='color:var(--amber)'>Hay una combinación más rápida (" + ftiempo(MEJOR_COMBO.total) + "): destildá “Solo un medio” para verla.</span>" : "") +
+    (MEJOR_CAM ? "<br/><span style='color:var(--amber)'>Hay una opción más rápida caminando más (" + ftiempo(MEJOR_CAM.op.total) + ", " + ftiempo(MEJOR_CAM.op.caminar) + " a pie): subí “Caminar hasta” a " + MEJOR_CAM.hasta + ".</span>" : "");
   if (mejor.transbordos === -1 && mejor.recomendado) {
     var trans = null;
     for (var ti = 0; ti < RESULTADOS.length; ti++) if (RESULTADOS[ti].transbordos >= 0) { trans = RESULTADOS[ti]; break; }
-    if (rz) rz.innerHTML = "Conviene <b>caminar</b>: son <b>" + fmins(mejor.total) + " min</b>" +
-      (trans ? " y la mejor opción en transporte tarda " + fmins(trans.total) + " min (" + esc(trans.pasos.filter(function (p) { return p.k === "ride"; }).map(etiquetaCorta).join(" + ")) + ")" : "") +
+    if (rz) rz.innerHTML = "Conviene <b>caminar</b>: son <b>" + ftiempo(mejor.total) + "</b>" +
+      (trans ? " y la mejor opción en transporte tarda " + ftiempo(trans.total) + " (" + esc(trans.pasos.filter(function (p) { return p.k === "ride"; }).map(etiquetaCorta).join(" + ")) + ")" : "") +
       ". No vale la pena esperar por tan poca diferencia." + pistas;
   } else if (rz) rz.innerHTML = "Encontré <b>" + RESULTADOS.length + "</b> opci" + (RESULTADOS.length === 1 ? "ón" : "ones") +
-    " · " + (PRIORIDAD === "barata" ? "más barata" : "más rápida") + ": <b>" + esc(como) + "</b> · " + fmins(mejor.total) + " min (caminando " + fmins(mejor.caminar) + " min) · ≈ " + fpesos(mejor.precio) + pistas;
+    " · " + (PRIORIDAD === "barata" ? "más barata" : "más rápida") + ": <b>" + esc(como) + "</b> · " + ftiempo(mejor.total) + " (caminando " + ftiempo(mejor.caminar) + ") · ≈ " + fpesos(mejor.precio) + pistas;
   el.innerHTML = (_verTodas ? RESULTADOS : RESULTADOS.slice(0, 2)).map(function (op, idx) {
     var b = op.transbordos === -1 ? "<span class='badge walk'>" + (op.recomendado ? "✓ conviene caminar" : "solo caminando") + "</span>" : op.transbordos === 0 ? "<span class='badge dir'>directo</span>" : "<span class='badge comb'>1 combinación</span>";
     var pasos = op.pasos.map(function (ps) {
@@ -963,20 +970,20 @@ function pintarResultados() {
         var por = (ps.geo && ps.geo.calles && ps.geo.calles.length)
           ? "<br/><small style='color:var(--text3)'>por " + esc(ps.geo.calles.slice(0, 4).join(" → ")) + (ps.geo.calles.length > 4 ? "…" : "") + "</small>"
           : "";
-        if (ps.transbordo) return "<div class='paso'><span class='ico'>🚶</span><div>Cambiá caminando <b>" + fnum(ps.m) + " m</b> <small>(" + fmins(ps.min) + " min)</small>" + por + "</div></div>";
-        if (op.transbordos === -1) return "<div class='paso'><span class='ico'>🚶</span><div><b>Ir caminando</b> <small>(" + fmins(ps.min) + " min · " + fnum(ps.m) + " m)</small>" + por + "</div></div>";
-        if (ps.hasta) return "<div class='paso'><span class='ico'>🚶</span><div>Caminá <b>" + fmins(ps.min) + " min</b> <small>(" + fnum(ps.m) + " m)</small> hasta <b>" + esc(nombreParada(ps.hasta.nom)) + "</b>" + por + "</div></div>";
-        if (ps.desdeStop) return "<div class='paso'><span class='ico'>🚶</span><div>Caminá <b>" + fmins(ps.min) + " min</b> <small>(" + fnum(ps.m) + " m)</small> desde <b>" + esc(nombreParada(ps.desdeStop.nom)) + "</b> hasta tu destino" + por + "</div></div>";
-        return "<div class='paso'><span class='ico'>🚶</span><div>Caminá <b>" + fmins(ps.min) + " min</b> <small>(" + fnum(ps.m) + " m)</small>" + por + "</div></div>";
+        if (ps.transbordo) return "<div class='paso'><span class='ico'>🚶</span><div>Cambiá caminando <b>" + fnum(ps.m) + " m</b> <small>(" + ftiempo(ps.min) + ")</small>" + por + "</div></div>";
+        if (op.transbordos === -1) return "<div class='paso'><span class='ico'>🚶</span><div><b>Ir caminando</b> <small>(" + ftiempo(ps.min) + " · " + fnum(ps.m) + " m)</small>" + por + "</div></div>";
+        if (ps.hasta) return "<div class='paso'><span class='ico'>🚶</span><div>Caminá <b>" + ftiempo(ps.min) + "</b> <small>(" + fnum(ps.m) + " m)</small> hasta <b>" + esc(nombreParada(ps.hasta.nom)) + "</b>" + por + "</div></div>";
+        if (ps.desdeStop) return "<div class='paso'><span class='ico'>🚶</span><div>Caminá <b>" + ftiempo(ps.min) + "</b> <small>(" + fnum(ps.m) + " m)</small> desde <b>" + esc(nombreParada(ps.desdeStop.nom)) + "</b> hasta tu destino" + por + "</div></div>";
+        return "<div class='paso'><span class='ico'>🚶</span><div>Caminá <b>" + ftiempo(ps.min) + "</b> <small>(" + fnum(ps.m) + " m)</small>" + por + "</div></div>";
       }
       var clase = ps.modo === "subte" ? "sub" : "col";
       var extra = ps.hw ? " · pasa cada ~" + Math.round(ps.hw / 60) + " min" : "";
-      return "<div class='paso'><span class='ico'>" + tipoClase(ps) + "</span><div><span class='linea " + clase + "'>" + esc(nombreLinea(ps)) + "</span><br/>subí en <b>" + esc(nombreParada(ps.desde.nom)) + "</b> → bajá en <b>" + esc(nombreParada(ps.hasta.nom)) + "</b><br/><small>" + fmins(ps.min) + " min de viaje · espera ~" + fmins(ps.espera) + " min" + extra + "</small></div></div>";
+      return "<div class='paso'><span class='ico'>" + tipoClase(ps) + "</span><div><span class='linea " + clase + "'>" + esc(nombreLinea(ps)) + "</span><br/>subí en <b>" + esc(nombreParada(ps.desde.nom)) + "</b> → bajá en <b>" + esc(nombreParada(ps.hasta.nom)) + "</b><br/><small>" + ftiempo(ps.min) + " de viaje · espera ~" + ftiempo(ps.espera) + extra + "</small></div></div>";
     }).join("");
     return "<div class='card" + (idx === SELECCIONADO ? " sel" : "") + "' onclick='seleccionar(" + idx + ")'>" +
-      "<div class='card-head'><span class='card-total'>" + fmins(op.total) + " min</span><span class='card-sub'>caminando " + fmins(op.caminar) + " min</span>" + b +
-      "<span class='badge' title='Tarifa estimada, SUBE registrada (dic-2026)'>≈ " + fpesos(op.precio) + "</span></div>" +
-      (op.transbordos >= 0 && op.caminarTodo > 0 ? "<div class='card-pie'>🚶 Si vas caminando: <b>" + fmins(op.caminarTodo) + " min</b></div>" : "") +
+      "<div class='card-head'><span class='card-total'>" + ftiempo(op.total) + "</span><span class='card-sub'>caminando " + ftiempo(op.caminar) + "</span>" + b +
+      "<span class='precio' title='Tarifa estimada, SUBE registrada (dic-2026)'>≈ " + fpesos(op.precio) + "</span></div>" +
+      (op.transbordos >= 0 && op.caminarTodo > 0 ? "<div class='card-pie'>🚶 Si haces todo el trayecto caminando tardarías: <b>" + ftiempo(op.caminarTodo) + "</b></div>" : "") +
       "<div class='pasos'>" + pasos + "</div></div>";
   }).join("") +
   (RESULTADOS.length > 2 ? "<button class='btn-mas' onclick='verMasAlt()'>" + (_verTodas ? "Ver menos" : "Ver más alternativas (" + (RESULTADOS.length - 2) + ")") + "</button>" : "");
