@@ -58,9 +58,9 @@ button{font-family:inherit;cursor:pointer}
 .ico{width:18px;text-align:center;flex:none}
 .paso b{color:var(--text)}
 .paso small{color:var(--text3)}
-.linea{display:inline-block;font-family:'IBM Plex Mono',ui-monospace,monospace;font-weight:700;font-size:.78rem;padding:1px 7px;border-radius:6px;background:var(--surface2);border:1px solid var(--border);color:var(--text);margin-right:4px}
-.linea.col{color:var(--teal)}
-.linea.sub{color:var(--violet)}
+.linea{display:inline-block;font-family:'IBM Plex Mono',ui-monospace,monospace;font-weight:800;font-size:.82rem;padding:3px 11px;border-radius:999px;background:var(--surface2);border:1px solid var(--border);color:var(--text);margin-right:4px;line-height:1.35}
+.linea.col{background:var(--teal);border-color:var(--teal);color:#04211d}
+.linea.sub{background:var(--violet);border-color:var(--violet);color:#1b1235}
 .vacio{color:var(--text3);font-size:.82rem;padding:10px 2px}
 .nota{color:var(--text3);font-size:.68rem;line-height:1.6;margin-top:14px}
 .estado{font-size:.78rem;color:var(--text2);min-height:18px}
@@ -70,6 +70,8 @@ button{font-family:inherit;cursor:pointer}
 .prio-btn.on{background:var(--teal);color:#04211d;font-weight:700}
 .btn-mas{display:block;width:100%;margin-top:8px;padding:10px;border-radius:10px;border:1px solid var(--border);background:var(--surface2);color:var(--text2);font-size:.8rem;font-family:inherit;cursor:pointer}
 .btn-mas:hover{border-color:var(--teal);color:var(--text)}
+.card-pie{font-size:.72rem;color:var(--text3);margin-top:5px}
+.card-pie b{color:var(--text2)}
 .lugares{display:flex;flex-wrap:wrap;gap:6px;margin:7px 0 2px}
 .lug{font-size:.73rem;color:var(--text2);border:1px solid var(--border);border-radius:999px;padding:3px 10px;cursor:pointer;background:var(--surface2)}
 .lug:hover{border-color:var(--teal)}
@@ -95,6 +97,7 @@ footer{margin-top:26px;color:var(--text3);font-size:.66rem;line-height:1.7}
   <div class="row">
     <div class="field"><label>Desde</label><input id="o" type="text" placeholder="Santa Fe 1234 · Cinemark Caballito" autocomplete="off" spellcheck="false"/></div>
     <button class="btn2" id="o-mapa" title="Elegir en el mapa" style="margin-top:16px">en mapa</button>
+    <button class="btn2" id="o-ubi" title="Usar mi ubicación actual" style="margin-top:16px;padding-left:9px;padding-right:9px" onclick="usarMiUbicacion('o')">📍</button>
   </div>
   <div id="o-sug" class="sug" style="display:none"></div>
   <div id="o-punto" class="punto" style="display:none"></div>
@@ -103,6 +106,7 @@ footer{margin-top:26px;color:var(--text3);font-size:.66rem;line-height:1.7}
   <div class="row" style="margin-top:12px">
     <div class="field"><label>Hasta</label><input id="d" type="text" placeholder="Corrientes 2000 · Shopping Abasto" autocomplete="off" spellcheck="false"/></div>
     <button class="btn2" id="d-mapa" title="Elegir en el mapa" style="margin-top:16px">en mapa</button>
+    <button class="btn2" id="d-ubi" title="Usar mi ubicación actual" style="margin-top:16px;padding-left:9px;padding-right:9px" onclick="usarMiUbicacion('d')">📍</button>
   </div>
   <div id="d-sug" class="sug" style="display:none"></div>
   <div id="d-punto" class="punto" style="display:none"></div>
@@ -382,6 +386,9 @@ function rutear(red, prep, o, d, opt) {
   // precio: subte tarifa fija, colectivo según tramo; en combinaciones se aplica
   // el 50% al segundo tramo (Red SUBE, dentro de CABA).
   opciones.forEach(function (op) {
+    op.caminarTodo = minOD;   // cuánto se tarda yendo a pie de punta a punta
+  });
+  opciones.forEach(function (op) {
     var rides = op.pasos.filter(function (p) { return p.k === "ride"; });
     var total = 0;
     rides.forEach(function (p, i) {
@@ -445,7 +452,7 @@ function mostrarPunto(campo) {
   var el = document.getElementById(campo + "-punto");
   if (!pt) { el.style.display = "none"; return; }
   el.style.display = "block";
-  el.innerHTML = (pt.nombre ? "<b>" + esc(pt.nombre) + "</b> <span style='color:var(--text3)'>· " + esc(pt.texto) + "</span>" : "<b>" + esc(pt.texto) + "</b>") + " <span class='x' onclick='borrarPunto(\"" + campo + "\")'>✕</span>";
+  el.innerHTML = (pt.nombre && pt.texto && String(pt.texto).toLowerCase().indexOf(String(pt.nombre).toLowerCase()) !== 0 ? "<b>" + esc(pt.nombre) + "</b> <span style='color:var(--text3)'>· " + esc(pt.texto) + "</span>" : "<b>" + esc(pt.nombre || pt.texto) + "</b>") + " <span class='x' onclick='borrarPunto(\"" + campo + "\")'>✕</span>";
 }
 function borrarPunto(campo) {
   if (campo === "o") { ORIGEN = null; document.getElementById("o").value = ""; } else { DESTINO = null; document.getElementById("d").value = ""; }
@@ -767,6 +774,34 @@ function elegirLugar(campo, idx) {
   fijarPunto(campo, { direccion: l.direccion || l.nombre, coordenadas: { srid: 4326, x: l.lon, y: l.lat }, nombre: l.nombre });
 }
 
+// Ubicación actual del dispositivo (GPS/red). Se carga en el campo elegido y
+// después se intenta averiguar la dirección (reverse del worker).
+function usarMiUbicacion(campo) {
+  if (!navigator.geolocation) { estado("Este navegador no permite usar la ubicación."); return; }
+  estado("Buscando tu ubicación…");
+  navigator.geolocation.getCurrentPosition(function (pos) {
+    var lat = pos.coords.latitude, lon = pos.coords.longitude;
+    var texto = "Mi ubicación (" + lat.toFixed(5) + ", " + lon.toFixed(5) + ")";
+    document.getElementById(campo).value = "Mi ubicación";
+    fijarPunto(campo, { direccion: texto, coordenadas: { srid: 4326, x: lon, y: lat }, nombre: "" });
+    fetch("https://canuto-luz.lenzimartin.workers.dev/lugar?lat=" + lat + "&lon=" + lon)
+      .then(function (r) { return r.json(); })
+      .then(function (j) {
+        var l = j && j.lugar;
+        var p = campo === "o" ? ORIGEN : DESTINO;
+        if (!l || !p || Math.abs(p.lat - lat) > 1e-6 || Math.abs(p.lon - lon) > 1e-6) return;
+        var t = l.direccion || l.nombre || "";
+        if (!t) return;
+        p.texto = t; p.nombre = l.nombre || "";
+        document.getElementById(campo).value = l.nombre || t;
+        mostrarPunto(campo);
+        estado("");
+      }).catch(function () {});
+  }, function (err) {
+    estado("No pude obtener tu ubicación (" + (err && err.message ? err.message : "permiso denegado") + ").");
+  }, { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 });
+}
+
 var GEOCTRL = { o: null, d: null };
 function buscarDatos(campo, txt) {
   var el = document.getElementById(campo + "-sug");
@@ -941,6 +976,7 @@ function pintarResultados() {
     return "<div class='card" + (idx === SELECCIONADO ? " sel" : "") + "' onclick='seleccionar(" + idx + ")'>" +
       "<div class='card-head'><span class='card-total'>" + fmins(op.total) + " min</span><span class='card-sub'>caminando " + fmins(op.caminar) + " min</span>" + b +
       "<span class='badge' title='Tarifa estimada, SUBE registrada (dic-2026)'>≈ " + fpesos(op.precio) + "</span></div>" +
+      (op.transbordos >= 0 && op.caminarTodo > 0 ? "<div class='card-pie'>🚶 Si vas caminando: <b>" + fmins(op.caminarTodo) + " min</b></div>" : "") +
       "<div class='pasos'>" + pasos + "</div></div>";
   }).join("") +
   (RESULTADOS.length > 2 ? "<button class='btn-mas' onclick='verMasAlt()'>" + (_verTodas ? "Ver menos" : "Ver más alternativas (" + (RESULTADOS.length - 2) + ")") + "</button>" : "");
@@ -1093,7 +1129,9 @@ function dibujarMapa() {
         } catch (e) {}
       }
       if (dibujo.length) {
-        L.polyline(dibujo, { color: ps.modo === "subte" ? "#a78bfa" : "#2dd4bf", weight: 5, opacity: 0.9 }).addTo(CAPA);
+        // el recorrido a tomar bien visible: borde oscuro + línea gruesa de color
+        L.polyline(dibujo, { color: "#0b0f16", weight: 9, opacity: 0.55 }).addTo(CAPA);
+        L.polyline(dibujo, { color: ps.modo === "subte" ? "#a78bfa" : "#2dd4bf", weight: 6, opacity: 1 }).addTo(CAPA);
         for (var q = 0; q < dibujo.length; q++) todos.push(dibujo[q]);
       }
     } else if (ps.k === "walk") {
