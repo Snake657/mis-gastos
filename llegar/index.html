@@ -73,6 +73,8 @@ button{font-family:inherit;cursor:pointer}
 .card-pie{font-size:.72rem;color:var(--text3);margin-top:5px}
 .card-pie b{color:var(--text2)}
 .precio{display:inline-block;background:var(--red);color:#2a0c0c;font-weight:800;font-size:.78rem;padding:2px 9px;border-radius:999px;border:1px solid #fca5a5;white-space:nowrap}
+.btn-pie{margin-left:6px;padding:2px 9px;border-radius:999px;border:1px solid var(--green);background:transparent;color:var(--green);font-size:.68rem;font-family:inherit;cursor:pointer}
+.btn-pie:hover{background:var(--green);color:#04211d}
 .lugares{display:flex;flex-wrap:wrap;gap:6px;margin:7px 0 2px}
 .lug{font-size:.73rem;color:var(--text2);border:1px solid var(--border);border-radius:999px;padding:3px 10px;cursor:pointer;background:var(--surface2)}
 .lug:hover{border-color:var(--teal)}
@@ -983,7 +985,7 @@ function pintarResultados() {
     return "<div class='card" + (idx === SELECCIONADO ? " sel" : "") + "' onclick='seleccionar(" + idx + ")'>" +
       "<div class='card-head'><span class='card-total'>" + ftiempo(op.total) + "</span><span class='card-sub'>caminando " + ftiempo(op.caminar) + "</span>" + b +
       "<span class='precio' title='Tarifa estimada, SUBE registrada (dic-2026)'>≈ " + fpesos(op.precio) + "</span></div>" +
-      (op.transbordos >= 0 && op.caminarTodo > 0 ? "<div class='card-pie'>🚶 Si haces todo el trayecto caminando tardarías: <b>" + ftiempo(op.caminarTodo) + "</b></div>" : "") +
+      (op.transbordos >= 0 && op.caminarTodo > 0 ? "<div class='card-pie'>🚶 Si haces todo el trayecto caminando tardarías: <b>" + ftiempo(op.caminarTodo) + "</b> <button class='btn-pie' onclick='event.stopPropagation();verCaminata()'>Ver ruta a pie</button></div>" : "") +
       "<div class='pasos'>" + pasos + "</div></div>";
   }).join("") +
   (RESULTADOS.length > 2 ? "<button class='btn-mas' onclick='verMasAlt()'>" + (_verTodas ? "Ver menos" : "Ver más alternativas (" + (RESULTADOS.length - 2) + ")") + "</button>" : "");
@@ -1104,14 +1106,45 @@ function geometriaCaminata(ps) {
 
 function seleccionar(idx) {
   SELECCIONADO = idx;
+  _rutaPie = null;
   var cards = document.querySelectorAll("#res .card");
   cards.forEach(function (c, i) { c.classList.toggle("sel", i === idx); });
   dibujarMapa();
 }
 
+// Ruta a pie de punta a punta (OSRM, se pide sólo cuando se toca el botón).
+var _rutaPie = null;
+function verCaminata() {
+  if (!ORIGEN || !DESTINO) return;
+  estado("Buscando la ruta a pie…");
+  var ps = { p0: { lat: ORIGEN.lat, lon: ORIGEN.lon }, p1: { lat: DESTINO.lat, lon: DESTINO.lon } };
+  geometriaCaminata(ps).then(function (g) {
+    if (!g || !g.pts || !g.pts.length) { estado("No pude calcular la ruta a pie."); return; }
+    _rutaPie = g;
+    // el tiempo real a pie reemplaza la estimación en todas las tarjetas
+    if (g.dur > 0) RESULTADOS.forEach(function (o) { o.caminarTodo = g.dur / 60; });
+    pintarResultados();
+    dibujarMapa();
+    estado("A pie: " + ftiempo(g.dur / 60) + " · " + fnum(g.dist) + " m");
+  });
+}
+
 function dibujarMapa() {
   var op = RESULTADOS[SELECCIONADO];
-  if (!op || !MAPA || !window.L) return;
+  if (!MAPA || !window.L) return;
+  if (_rutaPie) {
+    limpiarCapa();
+    CAPA = L.layerGroup().addTo(MAPA);
+    var g = _rutaPie;
+    L.polyline(g.pts, { color: "#0b0f16", weight: 9, opacity: 0.55 }).addTo(CAPA);
+    var wp = L.polyline(g.pts, { color: "#4ade80", weight: 6, opacity: 1 }).addTo(CAPA);
+    if (g.calles && g.calles.length) wp.bindTooltip("A pie: " + g.calles.slice(0, 6).join(" → "), { sticky: true });
+    if (ORIGEN) L.circleMarker([ORIGEN.lat, ORIGEN.lon], { radius: 8, color: "#4ade80", fillColor: "#4ade80", fillOpacity: 1 }).addTo(CAPA);
+    if (DESTINO) L.circleMarker([DESTINO.lat, DESTINO.lon], { radius: 8, color: "#f87171", fillColor: "#f87171", fillOpacity: 1 }).addTo(CAPA);
+    MAPA.fitBounds(L.latLngBounds(g.pts).pad(0.15));
+    return;
+  }
+  if (!op) return;
   limpiarCapa();
   CAPA = L.layerGroup().addTo(MAPA);
   var todos = [];
@@ -1163,6 +1196,8 @@ function dibujarMapa() {
                     p.min = g.dur / 60;
                     op.caminar += p.min - antes;
                     op.total += p.min - antes;
+                    // si es la caminata completa, actualizar el "todo a pie" de todas
+                    if (op.transbordos === -1) RESULTADOS.forEach(function (o) { o.caminarTodo = g.dur / 60; });
                   }
                   pintarResultados(); dibujarMapa();
                 } else { p.geo = { pts: [], calles: [] }; }
