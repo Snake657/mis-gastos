@@ -8,6 +8,18 @@
  * El panel desplegable tiene 3 cards destacadas grandes arriba y 8 más chicas abajo.
  */
 (function() {
+  // Cloudflare Web Analytics (sin cookies). Mide todas las páginas que cargan
+  // este script. El token es público: se copia de Cloudflare → Web Analytics →
+  // canuto.ar → "Ver script" (el JSON de data-cf-beacon).
+  const CF_ANALYTICS_TOKEN = 'd5e37c822fdb40aeae2d6c228f909252';
+  if (CF_ANALYTICS_TOKEN) {
+    const cfBeacon = document.createElement('script');
+    cfBeacon.type = 'module';
+    cfBeacon.src = 'https://static.cloudflareinsights.com/beacon.min.js';
+    cfBeacon.setAttribute('data-cf-beacon', JSON.stringify({ token: CF_ANALYTICS_TOKEN }));
+    document.head.appendChild(cfBeacon);
+  }
+
   const TOOLS = [
     { id: 'dolar-intradia',  label: 'Dólar Intradía',  emoji: '💵', href: '/dolar-intradia/',  desc: 'Cotización del dólar minuto a minuto', featured: true, color: 'amber', live: true },
     { id: 'datos-macro',     label: 'Datos Macro',     emoji: '🏛️', href: '/datos-macro/',     desc: 'Indicadores macro de Argentina',       featured: true, color: 'violet' },
