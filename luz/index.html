@@ -607,7 +607,7 @@
     s += '<g id="cruzR" opacity="0"><line id="cruzRLinea" x1="0" y1="' + padT + '" x2="0" y2="' + topH + '" stroke="#ffd166" stroke-width="1" stroke-dasharray="3 3"/>' +
       '<circle id="cruzRPunto" cx="0" cy="0" r="4.5" fill="#ffd166" stroke="#0b1020" stroke-width="1.5"/></g>';
     svg.innerHTML = s;
-    rodanteDatos = { serie: serie, desde: desde, hasta: ahora, minY: minY, maxY: maxY, minT: minT, maxT: maxT };
+    rodanteDatos = { serie: serie, desde: desde, hasta: hasta, minY: minY, maxY: maxY, minT: minT, maxT: maxT };
   }
 
   var rodanteDatos = null;
@@ -632,9 +632,8 @@
     $("cruzR").setAttribute("opacity", "1");
     $("cruzRLinea").setAttribute("x1", xm); $("cruzRLinea").setAttribute("x2", xm);
     $("cruzRPunto").setAttribute("cx", xm); $("cruzRPunto").setAttribute("cy", ym);
-    var hh = new Date(mejor[0] - 3 * 3600 * 1000);
     var tip = $("demandaTip");
-    tip.innerHTML = "<b>" + String(hh.getHours()).padStart(2, "0") + ":" + String(hh.getMinutes()).padStart(2, "0") + "</b>" +
+    tip.innerHTML = "<b>" + hhmmBA(mejor[0]) + "</b>" +
       '<div class="fila"><span>Demanda</span><span>' + nf.format(mejor[1]) + " MW</span></div>" +
       (Number.isFinite(mejor[2]) ? '<div class="fila"><span>Temp.</span><span>' + nf1.format(mejor[2]) + "°</span></div>" : "");
     tip.style.display = "block";
