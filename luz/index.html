@@ -33,8 +33,20 @@
   .card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:16px;margin:16px 0}
   .card h2{font-size:.95rem;margin:0 0 10px;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
   .card h2 small{color:var(--muted);font-weight:400;font-size:.75rem}
-  #mapa{height:430px;border-radius:12px;overflow:hidden;background:#0e1526}
+  #mapa{height:480px;border-radius:12px;overflow:hidden;background:#0e1526}
   .leaflet-container{background:#0e1526;font-family:inherit}
+  /* Mapa oscuro: se invierte el mosaico de OpenStreetMap para que combine con la página */
+  .leaflet-tile-pane{filter:invert(1) hue-rotate(180deg) brightness(.8) contrast(.88) saturate(.65)}
+  .halo{animation:latido 2.6s ease-in-out infinite;pointer-events:none}
+  @keyframes latido{0%,100%{opacity:.5}50%{opacity:.12}}
+  .btn-centro{background:#0b1020;color:var(--muted);border:1px solid var(--line);border-radius:8px;
+              padding:5px 9px;font-size:.72rem;cursor:pointer;font-family:inherit}
+  .btn-centro:hover{color:var(--txt);border-color:#3b4c77}
+  .chips-nav{display:flex;gap:8px;flex-wrap:wrap;margin:14px 0 0}
+  .chips-nav a{background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:5px 11px;
+               font-size:.78rem;color:var(--muted);text-decoration:none}
+  .chips-nav a:hover{color:var(--txt);border-color:#3b4c77}
+  html{scroll-behavior:smooth}
   .leyenda{display:flex;gap:14px;flex-wrap:wrap;font-size:.78rem;color:var(--muted);margin-top:10px}
   .leyenda i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:5px}
   #grafico{width:100%;height:260px;display:block;cursor:crosshair;touch-action:pan-y pinch-zoom}
@@ -147,17 +159,35 @@
     <div class="kpi"><div class="n" id="kTemp">—</div><div class="l">temperatura</div></div>
   </div>
 
-  <div class="card">
-    <h2>Mapa de cortes <small id="mapaSub">—</small></h2>
-    <div id="mapa"></div>
-    <div class="leyenda">
-      <span><i style="background:var(--edenor)"></i>EDENOR</span>
-      <span><i style="background:var(--edesur)"></i>EDESUR</span>
-      <span>El tamaño del círculo es la cantidad de usuarios afectados</span>
+  <div class="chips-nav">
+    <a href="#sec-mapa">Mapa</a>
+    <a href="#sec-demanda">Demanda</a>
+    <a href="#sec-sistema">Caídas e incidentes SADI</a>
+    <a href="#sec-cortes">Últimas 24 h</a>
+    <a href="#sec-registro">Registro</a>
+    <a href="#sec-generacion">Generación</a>
+  </div>
+
+  <div class="grid2" id="sec-mapa">
+    <div class="card">
+      <h2>Mapa de cortes <small id="mapaSub">—</small></h2>
+      <div id="mapa"></div>
+      <div class="leyenda">
+        <span><i style="background:var(--edenor)"></i>EDENOR</span>
+        <span><i style="background:var(--edesur)"></i>EDESUR</span>
+        <span>El tamaño del círculo es la cantidad de usuarios afectados</span>
+      </div>
+    </div>
+    <div class="card">
+      <h2>Por barrio / partido <small><span id="sumaMapa">—</span></small></h2>
+      <table class="tabla" id="tabla">
+        <thead><tr><th>Partido</th><th>Cortes</th><th class="num">Usuarios</th></tr></thead>
+        <tbody id="tablaBody"><tr><td colspan="3" class="vacio">Cargando…</td></tr></tbody>
+      </table>
     </div>
   </div>
 
-  <div class="card">
+  <div class="card" id="sec-demanda">
     <h2>Demanda del sistema <small>CAMMESA · MW por hora · hoy vs. ayer vs. semana anterior</small></h2>
     <div class="rangos" data-chart="demanda">
       <button data-h="0" class="on">24 h</button>
@@ -179,7 +209,18 @@
     </div>
   </div>
 
-  <div class="card">
+  <div class="grid2" id="sec-sistema">
+    <div class="card">
+      <h2>Incidentes SADI <small>CAMMESA</small></h2>
+      <div id="sadi"><div class="vacio">Cargando…</div></div>
+    </div>
+    <div class="card">
+      <h2>Caídas bruscas de demanda <small>SADI · hoy</small></h2>
+      <div id="caidas"><div class="vacio">Cargando…</div></div>
+    </div>
+  </div>
+
+  <div class="card" id="sec-cortes">
     <h2>Las últimas <span id="tituloCortes">24</span> horas <small>ENRE · usuarios fuera de servicio · temperatura</small></h2>
     <div class="rangos" data-chart="cortes">
       <button data-h="24" class="on">24 h</button>
@@ -198,7 +239,7 @@
     </div>
   </div>
 
-  <div class="card">
+  <div class="card" id="sec-registro">
     <h2>Registro de eventos <small id="regSub">—</small></h2>
     <div class="fila-filtros">
       <label class="chip"><input type="checkbox" id="soloGrandes"> Sólo los grandes (+500 usuarios)</label>
@@ -206,30 +247,10 @@
     <div id="registro"></div>
   </div>
 
-  <div class="grid2">
-    <div class="card">
-      <h2>Por barrio / partido <small><span id="sumaMapa">—</span></small></h2>
-      <table class="tabla" id="tabla">
-        <thead><tr><th>Partido</th><th>Cortes</th><th class="num">Usuarios</th></tr></thead>
-        <tbody id="tablaBody"><tr><td colspan="3" class="vacio">Cargando…</td></tr></tbody>
-      </table>
-    </div>
-    <div class="card">
-      <h2>Generación del SADI <small id="genHora">—</small></h2>
-      <div id="mix"></div>
-      <p class="sub" id="genNota">—</p>
-    </div>
-  </div>
-
-  <div class="grid2">
-    <div class="card">
-      <h2>Caídas bruscas de demanda <small>SADI · hoy</small></h2>
-      <div id="caidas"><div class="vacio">Cargando…</div></div>
-    </div>
-    <div class="card">
-      <h2>Incidentes SADI <small>CAMMESA</small></h2>
-      <div id="sadi"><div class="vacio">Cargando…</div></div>
-    </div>
+  <div class="card" id="sec-generacion">
+    <h2>Generación del SADI <small id="genHora">—</small></h2>
+    <div id="mix"></div>
+    <p class="sub" id="genNota">—</p>
   </div>
 
   <footer>
@@ -251,13 +272,37 @@
 
   var mapa = null, capa = null;
 
+  // Límites del AMBA: CABA + GBA (lo que se ve al abrir y al centrar).
+  var AMBA = null;
+  function ambaBounds() {
+    if (!AMBA) AMBA = L.latLngBounds([[-34.9, -58.95], [-34.38, -58.15]]);
+    return AMBA;
+  }
+
   function iniciarMapa() {
     if (mapa) return mapa;
-    mapa = L.map("mapa", { zoomControl: true, attributionControl: true }).setView([-34.63, -58.5], 10);
+    var b = ambaBounds();
+    mapa = L.map("mapa", {
+      zoomControl: true, attributionControl: true, minZoom: 9, maxZoom: 17,
+      maxBounds: b.pad(0.25), maxBoundsViscosity: 0.9
+    });
+    mapa.fitBounds(b);
     L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
       maxZoom: 19,
       attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>'
     }).addTo(mapa);
+    var Centro = L.Control.extend({
+      options: { position: "topright" },
+      onAdd: function () {
+        var bt = L.DomUtil.create("button", "btn-centro");
+        bt.type = "button";
+        bt.textContent = "⌖ AMBA";
+        bt.title = "Centrar en el AMBA";
+        L.DomEvent.on(bt, "click", function (ev) { L.DomEvent.stop(ev); mapa.fitBounds(ambaBounds()); });
+        return bt;
+      }
+    });
+    new Centro().addTo(mapa);
     capa = L.layerGroup().addTo(mapa);
     return mapa;
   }
@@ -269,9 +314,14 @@
     conDatos.forEach(function (p) {
       var r = Math.max(5, Math.min(34, Math.sqrt(p.usuarios || 20) * 1.1));
       var color = p.empresa === "EDENOR" ? "#ff8a3d" : "#3ddc97";
+      // halo que late: hace más visible el corte sin agrandar el círculo principal
+      L.circleMarker([p.lat, p.lng], {
+        radius: Math.min(46, r * 2.1), color: color, weight: 0, opacity: 0,
+        fillColor: color, fillOpacity: .16, interactive: false, className: "halo"
+      }).addTo(capa);
       L.circleMarker([p.lat, p.lng], {
         radius: r, color: color, weight: 1.5, opacity: .95,
-        fillColor: color, fillOpacity: .38
+        fillColor: color, fillOpacity: .45
       }).bindPopup(
         "<b>" + (function () {
           var n = p.zona || p.partido;
@@ -285,7 +335,7 @@
         (p.geo ? "<br><i style='color:#93a1bd;font-size:.72rem'>Ubicación estimada por coordenadas</i>" : "")
       ).addTo(capa);
     });
-    if (conDatos.length) mapa.fitBounds(L.latLngBounds(conDatos.map(function (p) { return [p.lat, p.lng]; })).pad(0.15));
+    // El encuadre queda en el AMBA (lo cambia el botón "⌖ AMBA" o el zoom del usuario).
     $("mapaSub").textContent = conDatos.length + " cortes geolocalizados";
   }
 
@@ -346,15 +396,13 @@
     s += '<text x="' + (W - pad.r + 8) + '" y="' + (yt(tMax) + 4) + '" fill="#5cb8ff" font-size="10">' + nf1.format(tMax) + '°</text>';
     s += '<text x="' + (W - pad.r + 8) + '" y="' + (yt(tMin) + 4) + '" fill="#5cb8ff" font-size="10">' + nf1.format(tMin) + '°</text>';
 
-    // horas: ticks parejos según el rango elegido
-    for (var h = 0; h <= 6; h++) {
-      var t = desde + (ahora - desde) * (h / 6);
+    // horas: redondas según el rango (cada 30 min a 3 h)
+    var pasoC = rangoCortes >= 24 ? 180 : rangoCortes >= 12 ? 120 : rangoCortes >= 6 ? 60 : 30;
+    ticksHora(desde, ahora, pasoC).forEach(function (t) {
       var x = xs(t);
-      var d = new Date(t);
-      var lbl = String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0");
       s += '<line x1="' + x + '" y1="' + pad.t + '" x2="' + x + '" y2="' + (H - pad.b) + '" stroke="#1d2743" stroke-width="1"/>';
-      s += '<text x="' + x + '" y="' + (H - 8) + '" text-anchor="middle" fill="#5b6b8c" font-size="10">' + lbl + '</text>';
-    }
+      s += '<text x="' + x + '" y="' + (H - 8) + '" text-anchor="middle" fill="#5b6b8c" font-size="10">' + hhmmBA(t) + '</text>';
+    });
 
     // área de usuarios
     var linea = muestras.map(function (m, i) { return (i ? "L" : "M") + xs(m.t) + "," + ys(m.total || 0); }).join(" ");
@@ -479,6 +527,20 @@
     return Date.UTC(b.getUTCFullYear(), b.getUTCMonth(), b.getUTCDate(), 3, 0, 0);
   }
 
+  // Horas "redondas" (00:00, 03:00, ...) para el eje X de los gráficos.
+  function ticksHora(desdeMs, hastaMs, pasoMin) {
+    var out = [];
+    var paso = (pasoMin || 60) * 60000;
+    if (!(hastaMs > desdeMs) || paso <= 0) return out;
+    var margen = Math.max(paso * 0.5, (hastaMs - desdeMs) * 0.04);
+    var t = Math.ceil((desdeMs + margen) / paso) * paso;
+    while (t <= hastaMs - margen * 0.5) { out.push(t); t += paso; }
+    return out;
+  }
+  function hhmmBA(t) {
+    return new Date(t - 3 * 3600000).toISOString().slice(11, 16);
+  }
+
   // Ventana móvil de 24 h: une la cola de ayer con lo que va de hoy.
   function pintarDemandaRodante(dem) {
     var svg = $("demanda");
@@ -516,14 +578,13 @@
       s += '<line x1="' + padL + '" y1="' + y + '" x2="' + (W - padR) + '" y2="' + y + '" stroke="#26314f" stroke-dasharray="' + (k ? "3 5" : "0") + '"/>';
       s += '<text x="' + (padL - 8) + '" y="' + (y + 4) + '" text-anchor="end" fill="#93a1bd" font-size="10">' + nf.format(v) + "</text>";
     }
-    for (var i = 0; i <= 6; i++) {
-      var t = desde + (hasta - desde) * (i / 6), x = xs(t);
-      var d = new Date(t);
-      var lbl = String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0");
+    var pasoR = (hasta - desde) > 18 * 3600000 ? 180 : (hasta - desde) > 6 * 3600000 ? 60 : 30;
+    ticksHora(desde, hasta, pasoR).forEach(function (t) {
+      var x = xs(t);
       s += '<line x1="' + x + '" y1="' + padT + '" x2="' + x + '" y2="' + topH + '" stroke="#1d2743"/>';
       s += '<line x1="' + x + '" y1="' + botT + '" x2="' + x + '" y2="' + (botT + botH) + '" stroke="#1d2743"/>';
-      s += '<text x="' + x + '" y="' + (H - 6) + '" text-anchor="middle" fill="#5b6b8c" font-size="10">' + lbl + "</text>";
-    }
+      s += '<text x="' + x + '" y="' + (H - 6) + '" text-anchor="middle" fill="#5b6b8c" font-size="10">' + hhmmBA(t) + "</text>";
+    });
     s += '<text x="' + (padL - 8) + '" y="' + (ysT(maxT) + 4) + '" text-anchor="end" fill="#5cb8ff" font-size="10">' + Math.round(maxT) + "°</text>";
     s += '<text x="' + (padL - 8) + '" y="' + (ysT(minT) + 4) + '" text-anchor="end" fill="#5cb8ff" font-size="10">' + Math.round(minT) + "°</text>";
     s += '<defs><linearGradient id="gDem" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#ff5c5c" stop-opacity=".35"/><stop offset="100%" stop-color="#ff5c5c" stop-opacity=".02"/></linearGradient></defs>';
@@ -624,15 +685,15 @@
       s += '<line x1="' + padL + '" y1="' + y + '" x2="' + (W - padR) + '" y2="' + y + '" stroke="#26314f" stroke-dasharray="' + (k ? "3 5" : "0") + '"/>';
       s += '<text x="' + (padL - 8) + '" y="' + (y + 4) + '" text-anchor="end" fill="#93a1bd" font-size="10">' + nf.format(v) + "</text>";
     }
-    for (var i = 0; i <= 6; i++) {
-      var f2 = desdeF + (hastaF - desdeF) * (i / 6);
-      var x = padL + (W - padL - padR) * (i / 6);
-      var minu = Math.round(f2 * 1440);
-      var lbl = String(Math.floor(minu / 60) % 24).padStart(2, "0") + ":" + String(minu % 60).padStart(2, "0");
+    var inicioDia = inicioDiaBA(Date.now());
+    var desdeMs = inicioDia + desdeF * 86400000, hastaMs = inicioDia + hastaF * 86400000;
+    var pasoD = (hastaMs - desdeMs) > 18 * 3600000 ? 180 : (hastaMs - desdeMs) > 6 * 3600000 ? 60 : (hastaMs - desdeMs) > 2 * 3600000 ? 30 : 15;
+    ticksHora(desdeMs, hastaMs, pasoD).forEach(function (t) {
+      var x = padL + (W - padL - padR) * ((frac(t) - desdeF) / (hastaF - desdeF));
       s += '<line x1="' + x + '" y1="' + padT + '" x2="' + x + '" y2="' + topH + '" stroke="#1d2743"/>';
       s += '<line x1="' + x + '" y1="' + botT + '" x2="' + x + '" y2="' + (botT + botH) + '" stroke="#1d2743"/>';
-      s += '<text x="' + x + '" y="' + (H - 6) + '" text-anchor="middle" fill="#5b6b8c" font-size="10">' + lbl + "</text>";
-    }
+      s += '<text x="' + x + '" y="' + (H - 6) + '" text-anchor="middle" fill="#5b6b8c" font-size="10">' + hhmmBA(t) + "</text>";
+    });
     s += '<text x="' + (padL - 8) + '" y="' + (ysT(maxT) + 4) + '" text-anchor="end" fill="#5cb8ff" font-size="10">' + Math.round(maxT) + "°</text>";
     s += '<text x="' + (padL - 8) + '" y="' + (ysT(minT) + 4) + '" text-anchor="end" fill="#5cb8ff" font-size="10">' + Math.round(minT) + "°</text>";
 
