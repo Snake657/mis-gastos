@@ -102,6 +102,16 @@
   .resumen.nivel-alto .r-estado{color:#fbbf24}
   .resumen.nivel-muy_alto{border-left-color:#ff5c5c}
   .resumen.nivel-muy_alto .r-estado{color:#ff5c5c}
+  .caida{display:grid;grid-template-columns:52px 1fr;gap:4px 10px;padding:8px 0;border-bottom:1px solid rgba(38,49,79,.55);font-size:.84rem}
+  .caida:last-child{border-bottom:none}
+  .caida .h{color:var(--muted);font-variant-numeric:tabular-nums}
+  .caida .mw{font-weight:700;color:var(--hot)}
+  .caida .regs{color:var(--muted);font-size:.78rem;margin-top:2px}
+  .sadi-item{padding:9px 0;border-bottom:1px solid rgba(38,49,79,.55);font-size:.84rem;line-height:1.45}
+  .sadi-item:last-child{border-bottom:none}
+  .sadi-item .sh{color:var(--muted);font-size:.78rem;margin-bottom:2px}
+  .sadi-item .st{color:var(--txt)}
+  .nota{color:var(--muted);font-size:.74rem;margin:8px 0 0}
   @media(max-width:600px){
     .resumen{padding:14px 14px}
     .resumen .r-grande{font-size:1.55rem}
@@ -208,6 +218,17 @@
       <h2>Generación del SADI <small id="genHora">—</small></h2>
       <div id="mix"></div>
       <p class="sub" id="genNota">—</p>
+    </div>
+  </div>
+
+  <div class="grid2">
+    <div class="card">
+      <h2>Caídas bruscas de demanda <small>SADI · hoy</small></h2>
+      <div id="caidas"><div class="vacio">Cargando…</div></div>
+    </div>
+    <div class="card">
+      <h2>Incidentes SADI <small>CAMMESA</small></h2>
+      <div id="sadi"><div class="vacio">Cargando…</div></div>
     </div>
   </div>
 
@@ -958,6 +979,47 @@
     return Math.max(0, Math.round((Date.now() - t) / 60000));
   }
 
+  function horaBA(ms) {
+    return new Date(ms - 3 * 3600000).toISOString().slice(11, 16);
+  }
+
+  function pintarCaidas(lista) {
+    var caja = $("caidas");
+    lista = Array.isArray(lista) ? lista : [];
+    if (!lista.length) {
+      caja.innerHTML = '<div class="vacio">Sin caídas bruscas detectadas hoy.</div>';
+      return;
+    }
+    var html = "";
+    lista.slice().reverse().forEach(function (e) {
+      var regs = (e.regs || []).map(function (r) { return esc(r.nom) + " −" + nf.format(r.mw) + " MW"; }).join(" · ");
+      html += '<div class="caida"><div class="h">' + horaBA(e.t) + "</div><div>" +
+        '<span class="mw">−' + nf.format(e.mw) + " MW (" + String(e.pct).replace(".", ",") + "%)</span>" +
+        ' <small style="color:var(--muted)">· ' + esc(e.tipo) + "</small>" +
+        (regs ? '<div class="regs">' + regs + "</div>" : "") +
+        "</div></div>";
+    });
+    html += '<p class="nota">Mismo criterio que las alertas: caída en 5 min ≥ 400 MW y 2%; escalón en 10 min; sostenida en 30 min ≥ 600 MW y 5%. “Dónde”: demanda por región de CAMMESA.</p>';
+    caja.innerHTML = html;
+  }
+
+  function pintarSadi(lista) {
+    var caja = $("sadi");
+    lista = Array.isArray(lista) ? lista : [];
+    if (!lista.length) {
+      caja.innerHTML = '<div class="vacio">Sin incidentes SADI recientes.</div>';
+      return;
+    }
+    var html = "";
+    lista.slice(0, 6).forEach(function (x) {
+      var f = String(x.f || "");
+      var fecha = f.length >= 10 ? f.slice(8, 10) + "/" + f.slice(5, 7) : "";
+      var d = String(x.d || "").replace(/\s+/g, " ").trim();
+      html += '<div class="sadi-item"><div class="sh">' + esc(fecha) + '</div><div class="st">' + esc(d) + "</div></div>";
+    });
+    caja.innerHTML = html;
+  }
+
   function pintar(d) {
     ultimoDatos = d;
     var r = d.resumen || {};
@@ -1001,6 +1063,8 @@
     pintarTabla(d.puntos || []);
     pintarRegistro(d.registro);
     pintarGeneracion(d.generacion);
+    pintarCaidas(d.caidas);
+    pintarSadi(d.sadi);
   }
 
   function cargar() {
