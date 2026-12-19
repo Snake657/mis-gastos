@@ -184,6 +184,11 @@ tr.lote td{padding:0 6px 8px;border-top:none}
 .libro-fila .lt{flex:1;color:var(--text);min-width:0}
 .libro-fila .lt small{display:block;color:var(--text3);font-size:.6rem;margin-top:1px;font-weight:400}
 .libro-fila .lm{white-space:nowrap;font-weight:600}
+.libro-fila .lb{display:flex;gap:6px;margin-left:4px}
+.libro-fila .lb button{background:transparent;border:1px solid var(--border);border-radius:6px;color:var(--text3);font-size:.6rem;padding:3px 7px;cursor:pointer;font-family:inherit}
+.libro-fila .lb button:hover{border-color:var(--teal);color:var(--teal)}
+.libro-fila .lb .del{border-color:transparent;padding:3px 4px}
+.libro-fila .lb .del:hover{color:var(--red);border-color:var(--red)}
 .fecha-nav{display:flex;align-items:center;gap:6px;margin-top:12px;font-family:'IBM Plex Mono',monospace}
 .fn-arrow{background:var(--surface);border:1px solid var(--border);border-radius:8px;color:var(--text2);width:30px;height:30px;cursor:pointer;font-size:.7rem;font-family:inherit;padding:0}
 .fn-arrow:hover:not(:disabled){border-color:var(--teal);color:var(--teal)}
@@ -329,6 +334,7 @@ footer{text-align:center;padding:26px 16px 0;font-family:'IBM Plex Mono',monospa
       <button class="evo-tab" data-f="cuenta">Cuentas</button>
     </div>
     <div id="libro-lista"></div>
+    <div class="int-nota" id="libro-ayuda" style="margin-top:6px;color:var(--text3)">Las ventas se pueden eliminar (se devuelve la tenencia) o editar. Los movimientos de efectivo se borran con ✕. Las compras se editan en Activos: desplegá el activo y tocá editar.</div>
   </div>
 
   <div class="msg" id="vacio">Todavía no cargaste nada.<br/>Empezá agregando un CEDEAR, una acción o tus dólares.</div>
@@ -412,6 +418,20 @@ footer{text-align:center;padding:26px 16px 0;font-family:'IBM Plex Mono',monospa
     <div class="f"><label>¿A dónde va la plata?</label><select id="v-cuenta"></select></div>
     <div class="int-nota" id="v-res"></div>
     <button class="btn-save" onclick="guardarVenta()">Vender</button>
+  </div>
+</div>
+
+<!-- modal: editar venta -->
+<div class="ov" id="ov-venta-edit">
+  <div class="sheet">
+    <div class="sheet-h"><div class="sheet-t" id="ve-tit">Editar venta</div><button class="btn-icon" onclick="cerrar('ov-venta-edit')">✕</button></div>
+    <div class="f2">
+      <div class="f"><label>Cantidad vendida</label><input id="ve-cant" type="number" min="0" step="any"/></div>
+      <div class="f"><label>Precio de venta (ARS)</label><input id="ve-precio" type="number" min="0" step="any"/></div>
+    </div>
+    <div class="f"><label>Fecha de venta</label><input id="ve-fecha" type="date"/></div>
+    <div class="int-nota" id="ve-nota"></div>
+    <button class="btn-save" onclick="guardarVentaEdit()">Guardar</button>
   </div>
 </div>
 
@@ -2227,6 +2247,21 @@ async function guardarVenta() {
 // ── libro: todos los movimientos ──────────────────────────────────────────
 let _libroFiltro = 'todo';
 
+function safeVentas() { return Array.isArray(estado.ventas) ? estado.ventas : []; }
+
+// Las porciones de una misma venta (cuando se repartió entre varios lotes)
+// comparten el mismo id base: "v" + hora de la operación + "-" + índice.
+function claveVenta(v) {
+  const id = String((v && v.id) || '');
+  const base = id.split('-')[0];
+  if (base && base.length > 1) return base;
+  return 'f:' + (v && v.fecha) + '|' + (v && v.ticker) + '|' + (v && v.precioVenta) + '|' + (v && v.precioCompra);
+}
+
+function ventasDeClave(clave) {
+  return safeVentas().map((v, i) => ({ v, i })).filter((x) => claveVenta(x.v) === clave);
+}
+
 function setLibroFiltro(f) {
   _libroFiltro = f || 'todo';
   document.querySelectorAll('#libro-filtros .evo-tab').forEach((b) => b.classList.toggle('active', b.dataset.f === _libroFiltro));
@@ -2254,19 +2289,31 @@ function libroEventos() {
       monto: '', color: '',
     });
   }
-  // ventas
-  for (const v of (estado.ventas || [])) {
-    const r = Number(v.resultadoUSD) || 0;
+  // ventas: las porciones de una misma operación van juntas en una fila
+  const porClave = {};
+  safeVentas().forEach((v) => {
+    const k = claveVenta(v);
+    if (!porClave[k]) porClave[k] = { clave: k, fecha: v.fecha, ticker: v.ticker, cantidad: 0, precioVenta: Number(v.precioVenta) || 0, resultado: 0, n: 0 };
+    const g = porClave[k];
+    g.cantidad += Number(v.cantidad) || 0;
+    g.resultado += Number(v.resultadoUSD) || 0;
+    g.n++;
+  });
+  for (const g of Object.values(porClave)) {
+    const r = g.resultado;
     ev.push({
-      fecha: v.fecha, grupo: 'venta', titulo: 'Venta ' + v.ticker,
-      detalle: fNum(v.cantidad) + ' u. a $' + fNum(v.precioVenta),
+      fecha: g.fecha, grupo: 'venta', titulo: 'Venta ' + g.ticker,
+      detalle: fNum(g.cantidad) + ' u. a $' + fNum(g.precioVenta) + (g.n > 1 ? ' · en ' + g.n + ' lotes' : ''),
       monto: (r >= 0 ? '+' : '−') + 'USD ' + Math.round(Math.abs(r)).toLocaleString('es-AR'),
       color: r >= 0 ? 'var(--green)' : 'var(--red)',
+      ref: { tipo: 'venta', clave: g.clave },
     });
   }
   // movimientos de efectivo (las acreditaciones por venta ya están en la venta)
   for (const c of (estado.cuentas || [])) {
-    for (const m of (c.movs || [])) {
+    const movs = c.movs || [];
+    for (let mi = 0; mi < movs.length; mi++) {
+      const m = movs[mi];
       if (m.origen === 'venta') continue;
       const ajuste = m.nota === 'ajuste de saldo';
       ev.push({
@@ -2275,6 +2322,7 @@ function libroEventos() {
         detalle: c.nombre + (m.nota && !ajuste ? ' · ' + m.nota : ''),
         monto: (Number(m.monto) >= 0 ? '+' : '−') + (c.moneda === 'usd' ? 'USD ' : '$') + fNum(Math.abs(Number(m.monto) || 0)),
         color: Number(m.monto) >= 0 ? 'var(--green)' : 'var(--red)',
+        ref: { tipo: 'mov', cuenta: c.id || String(estado.cuentas.indexOf(c)), idx: mi },
       });
     }
     const fa = fechaAltaCuenta(c);
@@ -2316,13 +2364,244 @@ function renderLibro(fecha) {
   if (totEl) totEl.textContent = ventasVista.length ? ('Realizado ' + (tot >= 0 ? '+' : '−') + fUSD(Math.abs(tot))) : '';
   const ev = _libroFiltro === 'todo' ? todo : todo.filter((e) => e.grupo === _libroFiltro);
   document.getElementById('libro-lista').innerHTML = ev.length
-    ? ev.map((e) =>
-        '<div class="libro-fila">' +
-        '<span class="lf">' + fmtFechaCorta(e.fecha) + '</span>' +
-        '<span class="lt">' + e.titulo + (e.detalle ? '<small>' + e.detalle + '</small>' : '') + '</span>' +
-        '<span class="lm" style="color:' + (e.color || 'var(--text2)') + '">' + (e.monto || '') + '</span>' +
-        '</div>').join('')
+    ? ev.map((e) => {
+        let acc = '';
+        if (e.ref && e.ref.tipo === 'venta') {
+          const k = escAttr(e.ref.clave);
+          acc = '<span class="lb"><button onclick="editarVentaGrupo(\'' + k + '\')">editar</button>' +
+            '<button class="del" title="Eliminar y devolver la tenencia" onclick="eliminarVentaGrupo(\'' + k + '\')">✕</button></span>';
+        } else if (e.ref && e.ref.tipo === 'mov') {
+          acc = '<span class="lb"><button class="del" title="Eliminar este movimiento" onclick="borrarMovimiento(\'' + escAttr(e.ref.cuenta) + '\',' + Number(e.ref.idx) + ')">✕</button></span>';
+        }
+        return '<div class="libro-fila">' +
+          '<span class="lf">' + fmtFechaCorta(e.fecha) + '</span>' +
+          '<span class="lt">' + e.titulo + (e.detalle ? '<small>' + e.detalle + '</small>' : '') + '</span>' +
+          '<span class="lm" style="color:' + (e.color || 'var(--text2)') + '">' + (e.monto || '') + '</span>' +
+          acc + '</div>';
+      }).join('')
     : '<div class="msg" style="display:block">Sin movimientos de ese tipo.</div>';
+  const ayuda = document.getElementById('libro-ayuda');
+  if (ayuda) ayuda.style.display = '';
+}
+
+function escAttr(s) {
+  return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/'/g, '&#39;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+
+// ── edición del libro: deshacer / editar ventas y borrar movimientos ──────
+// Una venta se deshace devolviendo la cantidad al lote original y sacando de
+// la cuenta la acreditación (si la venta había ido a una cuenta). Editar una
+// venta es exactamente eso + volver a vender con los datos nuevos.
+function deshacerVentas(grp) {
+  if (!grp || !grp.length) return null;
+  const v0 = grp[0].v;
+  const totalCant = grp.reduce((s, x) => s + (Number(x.v.cantidad) || 0), 0);
+  const precioV = Number(v0.precioVenta) || 0;
+  // 1) devolver las unidades a los lotes originales
+  for (const { v } of grp) {
+    const cant = Number(v.cantidad) || 0;
+    const fechaCompra = v.fechaCompra || v.fecha;
+    const precio = Number(v.precioCompra) > 0 ? Number(v.precioCompra) : null;
+    let lote = (estado.lotes || []).find((l) =>
+      l.ticker === v.ticker && l.tipo === v.tipo && String(l.fecha) === String(fechaCompra) &&
+      (Number(l.precio) > 0 ? Number(l.precio) : null) === precio);
+    if (lote) lote.cantidad = (Number(lote.cantidad) || 0) + cant;
+    else estado.lotes.push({ ticker: v.ticker, tipo: v.tipo, cantidad: cant, precio, fecha: fechaCompra });
+  }
+  // 2) deshacer la plata que entró a una cuenta (si se eligió una)
+  const esperadoUSD = grp.reduce((s, x) => s + (Number(x.v.ingresoUSD) || 0), 0);
+  const esperadoARS = totalCant * precioV;
+  let cuentaId = null;
+  for (const c of (estado.cuentas || [])) {
+    const movs = c.movs || [];
+    for (let k = movs.length - 1; k >= 0; k--) {
+      const m = movs[k];
+      if (m.origen !== 'venta' || String(m.nota || '') !== 'venta ' + v0.ticker) continue;
+      if (String(m.fecha) !== String(v0.fecha)) continue;
+      const exp = c.moneda === 'usd' ? esperadoUSD : esperadoARS;
+      const val = Number(m.monto) || 0;
+      if (Math.abs(val - exp) > Math.max(1, Math.abs(exp) * 0.02)) continue;
+      c.monto = (Number(c.monto) || 0) - val;
+      movs.splice(k, 1);
+      cuentaId = c.id || null;
+      break;
+    }
+    if (cuentaId) break;
+  }
+  recalcularEfectivo();
+  // 3) sacar las ventas
+  const fuera = new Set(grp.map((x) => x.v));
+  estado.ventas = safeVentas().filter((v) => !fuera.has(v));
+  return { v0, totalCant, precioV, cuentaId };
+}
+
+async function eliminarVentaGrupo(clave) {
+  const grp = ventasDeClave(clave);
+  if (!grp.length) return;
+  const v0 = grp[0].v;
+  const cant = grp.reduce((s, x) => s + (Number(x.v.cantidad) || 0), 0);
+  if (!confirm('¿Eliminar la venta de ' + v0.ticker + ' (' + fNum(cant) + ' u. del ' + (v0.fecha || '') + ')?\n\nSe devuelve la tenencia' +
+    (grp.some((x) => x.v.ingresoUSD) ? ' y se descuenta la plata de la cuenta' : '') +
+    '. El historial se recalcula.')) return;
+  const hasta = v0.fecha;
+  deshacerVentas(grp);
+  guardarLocal();
+  guardarNube();
+  await refrescar();
+  await corregirHistorial(hasta);
+}
+
+let _veClave = null;
+function editarVentaGrupo(clave) {
+  const grp = ventasDeClave(clave);
+  if (!grp.length) return;
+  const v0 = grp[0].v;
+  const cant = grp.reduce((s, x) => s + (Number(x.v.cantidad) || 0), 0);
+  _veClave = clave;
+  document.getElementById('ve-tit').textContent = 'Editar venta · ' + v0.ticker;
+  document.getElementById('ve-cant').value = cant;
+  document.getElementById('ve-precio').value = v0.precioVenta || '';
+  document.getElementById('ve-fecha').value = v0.fecha || hoy();
+  document.getElementById('ve-nota').textContent = 'Se devuelve la tenencia original y se vuelve a vender con estos datos. Difunde a todo el historial.';
+  abrir('ov-venta-edit');
+}
+
+// Aplica una venta (misma lógica que el botón Vender, pero desde el libro).
+// Devuelve true si pudo.
+function aplicarVenta(ticker, cant, precio, fecha, cuentaId) {
+  const ls = (estado.lotes || []).map((l, i) => ({ idx: i, l })).filter((x) => x.l.ticker === ticker);
+  if (!ls.length) return false;
+  const total = ls.reduce((s, x) => s + (Number(x.l.cantidad) || 0), 0);
+  if (!(cant > 0) || cant > total + 1e-9) return false;
+  const tcVenta = cclEn(fecha) || ccl || 1;
+  const orden = ls.slice().sort((a, b) => String(a.l.fecha).localeCompare(String(b.l.fecha)));
+  let restante = cant, costoUSD = 0;
+  const partes = [];
+  for (const x of orden) {
+    if (restante <= 1e-9) break;
+    const take = Math.min(Number(x.l.cantidad) || 0, restante);
+    if (!(take > 0)) continue;
+    const tcCompra = cclEn(x.l.fecha) || ccl || 1;
+    costoUSD += (costoLote(x.l) / x.l.cantidad) * take / tcCompra;
+    partes.push({ idx: x.idx, cant: take });
+    restante -= take;
+  }
+  if (restante > 1e-6) return false;
+  const ingresoUSD = (cant * precio) / tcVenta;
+  if (!Array.isArray(estado.ventas)) estado.ventas = [];
+  for (const part of partes) {
+    const l = estado.lotes[part.idx];
+    if (!l) continue;
+    const tcCompra = cclEn(l.fecha) || ccl || 1;
+    const costoParte = (costoLote(l) / l.cantidad) * part.cant / tcCompra;
+    const ingresoParte = (part.cant * precio) / tcVenta;
+    estado.ventas.push({
+      id: 'v' + Date.now() + '-' + part.idx,
+      fecha, ticker: l.ticker, tipo: l.tipo, cantidad: part.cant,
+      precioVenta: precio,
+      precioCompra: Number(l.precio) > 0 ? Number(l.precio) : null,
+      fechaCompra: l.fecha,
+      costoUSD: Math.round(costoParte * 100) / 100,
+      ingresoUSD: Math.round(ingresoParte * 100) / 100,
+      resultadoUSD: Math.round((ingresoParte - costoParte) * 100) / 100,
+    });
+  }
+  const desc = {};
+  for (const part of partes) desc[part.idx] = (desc[part.idx] || 0) + part.cant;
+  estado.lotes = estado.lotes.map((l, i) => {
+    const d = desc[i];
+    if (!d) return l;
+    return Object.assign({}, l, { cantidad: l.cantidad - d });
+  }).filter((l) => l.cantidad > 1e-9);
+  if (cuentaId) {
+    const c = (estado.cuentas || []).find((x) => x.id === cuentaId);
+    if (c) {
+      const imp = c.moneda === 'usd' ? ingresoUSD : cant * precio;
+      c.monto = (Number(c.monto) || 0) + imp;
+      if (!Array.isArray(c.movs)) c.movs = [];
+      c.movs.push({ fecha, monto: imp, nota: 'venta ' + ticker, origen: 'venta' });
+      recalcularEfectivo();
+    }
+  }
+  return true;
+}
+
+async function guardarVentaEdit() {
+  const grp = ventasDeClave(_veClave);
+  if (!grp.length) { cerrar('ov-venta-edit'); return; }
+  const v0 = grp[0].v;
+  const cant = parseFloat(document.getElementById('ve-cant').value) || 0;
+  const precio = parseFloat(document.getElementById('ve-precio').value) || 0;
+  const fecha = document.getElementById('ve-fecha').value || hoy();
+  if (!(cant > 0) || !(precio > 0)) { alert('Revisá la cantidad y el precio.'); return; }
+  if (fecha > hoy()) { alert('La fecha no puede ser futura.'); return; }
+  const tenencia = (estado.lotes || []).filter((l) => l.ticker === v0.ticker).reduce((s, l) => s + (Number(l.cantidad) || 0), 0) +
+    grp.reduce((s, x) => s + (Number(x.v.cantidad) || 0), 0);
+  if (cant > tenencia + 1e-9) { alert('No podés vender más unidades de las que tenés.'); return; }
+  const hasta = String(v0.fecha) < String(fecha) ? v0.fecha : fecha;
+  const undo = deshacerVentas(grp);
+  const ok = aplicarVenta(v0.ticker, cant, precio, fecha, undo && undo.cuentaId);
+  if (!ok) {
+    // no se pudo aplicar: se vuelve atrás (re-armar la venta original)
+    aplicarVenta(v0.ticker, Number(v0.cantidad) || 0, Number(v0.precioVenta) || 0, v0.fecha, undo && undo.cuentaId);
+    alert('No se pudo aplicar la edición (¿la tenencia te queda corta?). No se cambió nada.');
+    return;
+  }
+  cerrar('ov-venta-edit');
+  _veClave = null;
+  guardarLocal();
+  await guardarNube();
+  await refrescar();
+  await corregirHistorial(hasta);
+}
+
+async function borrarMovimiento(cuentaId, idx) {
+  const c = (estado.cuentas || []).find((x) => (x.id || '') === String(cuentaId));
+  if (!c) return;
+  const movs = c.movs || [];
+  const m = movs[idx];
+  if (!m) return;
+  const signo = Number(m.monto) >= 0 ? '+' : '−';
+  if (!confirm('¿Eliminar el movimiento del ' + (m.fecha || '') + ' (' + signo + (c.moneda === 'usd' ? 'USD ' : '$') + fNum(Math.abs(Number(m.monto) || 0)) + ')?\nSe ajusta el saldo de la cuenta.')) return;
+  const hasta = m.fecha;
+  c.monto = (Number(c.monto) || 0) - (Number(m.monto) || 0);
+  movs.splice(idx, 1);
+  recalcularEfectivo();
+  guardarLocal();
+  guardarNube();
+  await refrescar();
+  await corregirHistorial(hasta);
+}
+
+// Después de corregir el libro, los valores "Registrado" de esos días se
+// recalculan con los precios históricos de la cartera corregida; se manda el
+// arreglo al worker (que guarda el historial diario de la cartera).
+async function corregirHistorial(desde) {
+  if (!desde) return;
+  if (!Array.isArray(estado.historial)) estado.historial = [];
+  const fechas = new Set();
+  for (const h of estado.historial) if (h && h.fecha && h.fecha >= desde) fechas.add(h.fecha);
+  for (const f of Object.keys(historialNube)) if (f >= desde) fechas.add(f);
+  const envios = [];
+  for (const f of fechas) {
+    try {
+      const c = calcular(f);
+      if (!c || !Number.isFinite(c.valorUSD) || !(c.valorUSD > 0)) continue;
+      const usd = Math.round(c.valorUSD);
+      const loc = estado.historial.find((h) => h && h.fecha === f);
+      if (loc) loc.usd = usd; else estado.historial.push({ fecha: f, usd: usd });
+      historialNube[f] = usd;
+      envios.push({ fecha: f, usd: usd });
+    } catch (e) { /* si no hay precios para ese día, queda como estaba */ }
+  }
+  if (!envios.length) return;
+  try {
+    await fetch(SYNC_BASE + '/cartera/historial?token=' + SYNC_TOKEN, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ historial: envios }),
+    });
+  } catch (e) { /* */ }
 }
 
 // ── precio objetivo ──────────────────────────────────────────────────────
