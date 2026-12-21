@@ -39,6 +39,9 @@ nav{display:flex;align-items:center;justify-content:space-between;padding:14px 1
 .head{padding:22px 0 6px}
 .head-row{display:flex;align-items:flex-start;justify-content:space-between;gap:14px;flex-wrap:wrap}
 .head-right{display:flex;align-items:center;gap:8px;flex-shrink:0}
+.btn-export{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 11px;border-radius:9px;background:var(--surface2);border:1px solid var(--teal);color:var(--teal);font-family:'IBM Plex Mono',monospace;font-size:.62rem;font-weight:600;cursor:pointer;white-space:nowrap}
+.btn-export:hover{background:rgba(45,212,191,.12)}
+.btn-export:disabled{opacity:.5;cursor:default}
 .head h1{font-size:1.45rem;font-weight:600;letter-spacing:-.02em}
 .head p{color:var(--text3);font-size:.82rem;margin-top:4px}
 
@@ -216,6 +219,7 @@ footer{text-align:center;padding:26px 16px 0;font-family:'IBM Plex Mono',monospa
         <p id="sesion" style="font-family:'IBM Plex Mono',monospace;font-size:.64rem;color:var(--text3);margin-top:6px"></p>
       </div>
       <div class="head-right">
+        <button id="btnExcel" class="btn-export" onclick="exportarExcel()" title="Descargar las tenencias y cuentas en Excel (.xlsx)">⬇ Exportar Excel</button>
         <span id="sync" class="sync-chip" title="Estado de sincronización">—</span>
         <button class="btn-icon" onclick="abrirAyuda()" title="Cómo se calcula">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 015.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
@@ -2795,6 +2799,87 @@ async function refrescar() {
     await renderEvolucion();
   } catch (e) {
     mostrarBanner('No pude traer las cotizaciones: ' + e.message);
+  }
+}
+
+// ── exportar el informe en Excel (.xlsx) ──────────────────────────────────
+// Arma el informe con la fecha que se está mirando (hoy = precios en vivo;
+// fecha pasada = cierres de ese día) y el worker lo devuelve como archivo.
+function reporteCartera() {
+  const vista = esHoy() ? null : fechaVista();
+  const fecha = vista || hoy();
+  const c = calcular(vista);
+  const tenencias = (c.grupos || []).map((g) => ({
+    ticker: g.ticker, tipo: g.tipo, cantidad: g.cantidad,
+    precio: g.cantidad ? g.valor / g.cantidad : 0,
+    valorARS: g.valor, valorUSD: g.valorUSD, costoARS: g.costo, costoUSD: g.costoUSD,
+    resultadoUSD: g.valorUSD - g.costoUSD, rendPct: g.costoUSD > 0 ? g.valorUSD / g.costoUSD - 1 : null,
+  }));
+  const lotes = (c.detalle || []).map((l) => ({
+    ticker: l.ticker, tipo: l.tipo, fecha: l.fecha, cantidad: l.cantidad,
+    precioPagado: l.precioPagado || 0, precioActual: l.precio || 0,
+    valorARS: l.valor || 0, valorUSD: l.valorUSD || 0,
+    costoARS: l.costo || 0, costoUSD: l.costoUSD || 0,
+    resultadoUSD: (l.valorUSD || 0) - (l.costoUSD || 0),
+    rendPct: l.costoUSD > 0 ? l.valorUSD / l.costoUSD - 1 : null,
+  }));
+  const cuentas = [];
+  let cashUSD = 0, cashARS = 0;
+  for (const cu of (estado.cuentas || [])) {
+    if (!cuentaExisteEn(cu, fecha)) continue;
+    const saldo = vista ? saldoCuentaEn(cu, fecha) : (Number(cu.monto) || 0);
+    cuentas.push({ nombre: cu.nombre || 'Cuenta', moneda: cu.moneda === 'usd' ? 'USD' : 'ARS', saldo: saldo, saldoUSD: cu.moneda === 'usd' ? saldo : saldo / c.tc });
+    if (cu.moneda === 'usd') cashUSD += saldo; else cashARS += saldo;
+  }
+  const fci = (estado.fci || []).filter((f) => !vista || !f.fecha || f.fecha <= vista).map((f) => {
+    const v = Number(f.valor) || 0;
+    return { nombre: f.nombre || 'FCI', moneda: f.moneda === 'usd' ? 'USD' : 'ARS', valor: v, valorUSD: f.moneda === 'usd' ? v : v / c.tc };
+  });
+  const ventas = (estado.ventas || []).filter((v) => !vista || String(v.fecha) <= String(vista)).map((v) => ({
+    fecha: v.fecha, ticker: v.ticker, tipo: v.tipo, cantidad: Number(v.cantidad) || 0,
+    precioVenta: Number(v.precioVenta) || 0, precioCompra: Number(v.precioCompra) || 0, fechaCompra: v.fechaCompra || '',
+    ingresoUSD: Number(v.ingresoUSD) || 0, costoUSD: Number(v.costoUSD) || 0, resultadoUSD: Number(v.resultadoUSD) || 0,
+  }));
+  const fciUSD = fci.filter((x) => x.moneda === 'USD').reduce((s, x) => s + x.valor, 0) +
+    fci.filter((x) => x.moneda === 'ARS').reduce((s, x) => s + x.valor / c.tc, 0);
+  const realizadoUSD = ventas.reduce((s, v) => s + v.resultadoUSD, 0);
+  return {
+    fecha: fecha, generado: new Date().toISOString(), tc: c.tc,
+    resumen: {
+      valorUSD: c.valorUSD, valorARS: c.valorARS,
+      tenenciasUSD: c.valorInvertidoUSD,
+      invertidoUSD: c.costoUSD, invertidoARS: c.costoARS,
+      resultadoUSD: c.resultadoUSD, realizadoUSD: realizadoUSD,
+      efectivoUSD: cashUSD, efectivoARS: cashARS, fciUSD: fciUSD,
+      activos: tenencias.length,
+    },
+    tenencias: tenencias, lotes: lotes, cuentas: cuentas, fci: fci, ventas: ventas,
+  };
+}
+
+async function exportarExcel() {
+  const btn = document.getElementById('btnExcel');
+  if (btn) { btn.disabled = true; btn.textContent = 'Generando…'; }
+  try {
+    const rep = reporteCartera();
+    const r = await fetch(SYNC_BASE + '/cartera/xlsx?token=' + SYNC_TOKEN, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(rep),
+    });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    const blob = await r.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'canuto-cartera-' + rep.fecha + '.xlsx';
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(function () { URL.revokeObjectURL(url); a.remove(); }, 2000);
+  } catch (e) {
+    mostrarBanner('No se pudo generar el Excel: ' + (e && e.message || e));
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = '⬇ Exportar Excel'; }
   }
 }
 
