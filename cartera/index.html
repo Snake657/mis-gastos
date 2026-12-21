@@ -145,6 +145,8 @@ tr.lote td{padding:0 6px 8px;border-top:none}
 .hoy-fila .ars{min-width:64px;text-align:right;color:var(--text3);font-size:.62rem}
 .hoy-fila .pct{min-width:64px;text-align:right;font-weight:700}
 .hoy-fila .usd{min-width:92px;text-align:right;color:var(--text2)}
+.hoy-fila .hoy-spark{margin-left:12px;vertical-align:middle}
+.hoy-fila .hoy-spark .spark{width:68px;height:20px}
 .hoy-p{color:var(--text3);font-size:.66rem;margin-top:8px}
 .cuenta{display:flex;align-items:center;gap:10px;padding:9px 0;border-top:1px solid var(--border);font-family:'IBM Plex Mono',monospace;font-size:.72rem}
 .cuenta:first-child{border-top:none}
@@ -883,7 +885,7 @@ function renderHoy(c) {
         const flecha = pacc >= 0 ? '▲' : '▼';
         const pctTxt = f.pctAccion == null ? '—' : ((f.pctAccion >= 0 ? '+' : '') + f.pctAccion.toFixed(1).replace('.', ',') + '%');
         return '<div class="hoy-fila">' +
-          '<span class="t">' + flecha + '  ' + f.t + '</span>' +
+          '<span class="t">' + flecha + '  ' + f.t + (f.tipo === 'cedear' ? '<span class="hoy-spark">' + sparkDe(f.t) + '</span>' : '') + '</span>' +
           '<span class="pct" style="color:' + (f.pctAccion == null ? 'var(--text3)' : c2) + '">' + pctTxt + '</span>' +
           '<span class="usd">' + (f.dif >= 0 ? '+' : '−') + 'USD ' + Math.round(Math.abs(f.dif)).toLocaleString('es-AR') + '</span></div>';
       }).join('')
