@@ -100,7 +100,15 @@ nav{display:flex;align-items:center;justify-content:space-between;padding:14px 1
 .tab td{padding:8px 6px;border-top:1px solid var(--border);text-align:right;color:var(--text2)}
 .tab td:first-child{text-align:left;color:var(--text);font-weight:600}
 .tab tr:hover td{background:rgba(255,255,255,.02)}
-@media(max-width:480px){.col-cant{display:none}}
+.tab tr.total-fila td{border-top:2px solid var(--border2);font-weight:700;color:var(--text);padding-top:11px}
+.tab tr.total-fila td:first-child{color:var(--text);letter-spacing:.04em}
+.tab tr.total-fila:hover td{background:transparent}
+.tab td.col-dia{text-align:center;padding-left:3px;padding-right:3px}
+.spark{display:inline-block;vertical-align:middle}
+.hoy-fila.hoy-total{border-top:2px solid var(--border2);margin-top:2px;padding-top:9px}
+.hoy-fila.hoy-total .t{font-weight:700}
+.hoy-fila.hoy-total .pct,.hoy-fila.hoy-total .usd{font-weight:700}
+@media(max-width:480px){.col-cant{display:none}.col-dia{display:none}}
 .chip{display:inline-block;font-size:.52rem;padding:1px 5px;border-radius:4px;margin-left:4px;vertical-align:middle}
 .chip-c{background:rgba(45,212,191,.15);color:var(--teal)}
 .chip-a{background:rgba(167,139,250,.15);color:var(--violet)}
@@ -270,7 +278,7 @@ footer{text-align:center;padding:26px 16px 0;font-family:'IBM Plex Mono',monospa
   <div class="sec" id="sec-act" style="display:none">
     <div class="sec-h"><div class="sec-t">Activos</div><button class="sec-a" onclick="abrirLote()">+ Agregar</button></div>
     <table class="tab" id="tabla">
-      <thead><tr><th>Activo</th><th class="col-cant">Cant.</th><th title="Última operación en BYMA (data912). Puede diferir del bid/ask que muestra tu broker.">Precio *</th><th>Valor USD</th><th>Resultado</th><th class="col-tir">TIR anual</th><th title="Precio al que venderías. En CEDEARs va en USD sobre la acción de EE.UU.; por defecto, su máximo de 52 semanas.">Objetivo</th><th></th></tr></thead>
+      <thead><tr><th>Activo</th><th class="col-cant">Cant.</th><th title="Última operación en BYMA (data912). Puede diferir del bid/ask que muestra tu broker.">Precio *</th><th title="Evolución del precio de la acción en EE.UU. durante la jornada en curso">Día EE.UU.</th><th>Valor USD</th><th>Resultado</th><th class="col-tir">TIR anual</th><th title="Precio al que venderías. En CEDEARs va en USD sobre la acción de EE.UU.; por defecto, su máximo de 52 semanas.">Objetivo</th><th></th></tr></thead>
       <tbody></tbody>
     </table>
     <div class="int-nota" style="margin-top:8px;color:var(--text3)">* Última operación en BYMA (data912). Puede diferir del bid/ask o del cierre que muestra tu broker. Tocá una compra para ver su valor actual, costo y TIR.</div>
@@ -881,6 +889,15 @@ function renderHoy(c) {
       }).join('')
     : '<div class="hoy-p">Sin variaciones para mostrar.</div>';
 
+  if (orden.length) {
+    document.getElementById('hoy-lista').insertAdjacentHTML('beforeend',
+      '<div class="hoy-fila hoy-total">' +
+        '<span class="t">Total</span>' +
+        '<span class="pct" style="color:' + (pct >= 0 ? 'var(--green)' : 'var(--red)') + '">' + (pct >= 0 ? '+' : '') + pct.toFixed(2).replace('.', ',') + '%</span>' +
+        '<span class="usd" style="color:' + (deltaUSD >= 0 ? 'var(--green)' : 'var(--red)') + '">' + (deltaUSD >= 0 ? '+' : '−') + 'USD ' + Math.round(Math.abs(deltaUSD)).toLocaleString('es-AR') + '</span>' +
+      '</div>');
+  }
+
   document.getElementById('hoy-lista').insertAdjacentHTML('beforeend',
     '<div class="hoy-p">En dólares al BNA' + (Math.abs(bnaVar) >= 0.01 ? ' (el BNA se movió ' + (bnaVar >= 0 ? '+' : '') + bnaVar.toFixed(2).replace('.', ',') + '%)' : '') + '.' +
     ' El % es la variación de la acción (la acción en EE.UU. para los CEDEARs; el precio local para las acciones); si EE.UU. todavía no operó hoy, el % aparece como —. El monto en USD es lo que movió tu tenencia.' +
@@ -1164,6 +1181,13 @@ function render() {
       const rend = g.costoUSD > 0 ? (g.valorUSD / g.costoUSD - 1) : null;
       const col = res >= 0 ? 'var(--green)' : 'var(--red)';
       const abierto = abiertos.has(g.ticker);
+      // La flechita de la fila: verde si el activo sube en la rueda, roja si baja.
+      let pctDia = null;
+      if (esHoy()) {
+        if (g.tipo === 'cedear') pctDia = usPctDiaHoy(g.ticker);
+        else { const q0 = infoDe(g.ticker, g.tipo); if (q0 && Number.isFinite(Number(q0.v))) pctDia = Number(q0.v); }
+      }
+      const colChev = pctDia == null ? 'var(--text3)' : (pctDia >= 0 ? 'var(--green)' : 'var(--red)');
       // Todas las tenencias se pueden desplegar: muestra la compra (fecha, precio pagado).
       // TIR: aportes negativos en cada compra + valor a la vista
       const flujos = g.lotes.map((l) => ({ ms: Date.parse(l.fecha), monto: -l.costoUSD }));
@@ -1171,9 +1195,10 @@ function render() {
       const tir = tasaAnualizada(flujos);
       const precioV = vista ? cierreTicker(g.ticker, g.tipo, vista) : precioDe(g.ticker, g.tipo);
       html += `<tr class="grupo" style="cursor:pointer" onclick="toggleGrupo('${g.ticker}')">
-        <td>${g.ticker}<span class="chip ${g.tipo === 'accion' ? 'chip-a' : 'chip-c'}">${g.tipo === 'accion' ? 'AR' : 'CED'}</span><span class="chev">${abierto ? '▾' : '▸'}</span></td>
+        <td>${g.ticker}<span class="chip ${g.tipo === 'accion' ? 'chip-a' : 'chip-c'}">${g.tipo === 'accion' ? 'AR' : 'CED'}</span><span class="chev" style="color:${colChev}">${abierto ? '▾' : '▸'}</span></td>
         <td class="col-cant">${fNum(g.cantidad)}</td>
         <td>$${fNum(precioV)}</td>
+        <td class="col-dia">${g.tipo === 'cedear' ? sparkDe(g.ticker) : '<span style="color:var(--text3)">—</span>'}</td>
         <td>${fUSD(g.valorUSD)}</td>
         <td style="color:${col}">${res >= 0 ? '+' : ''}${Math.round(res).toLocaleString('es-AR')}<span class="rend">${rend == null ? '' : ' · ' + pctTexto(rend)}</span></td>
         <td class="col-tir">${fmtPct(tir)}</td>
@@ -1198,7 +1223,7 @@ function render() {
           const pagado = l.precioPagado ? '$' + fNum(l.precioPagado) : '<span style="color:var(--text3)">cierre</span>';
           const clave = l.idx != null ? String(l.idx) : (l.ticker + '|' + l.fecha + '|' + l.cantidad);
           const det = _lotesAbiertos.has(clave);
-          html += `<tr class="lote"><td colspan="8">
+          html += `<tr class="lote"><td colspan="9">
             <div class="lote-fila" onclick="toggleLote('${clave}')">
               <span class="lote-f">${l.fecha}</span>
               <span>${fNum(l.cantidad)} u.</span>
@@ -1214,7 +1239,7 @@ function render() {
             </div>
           </td></tr>`;
           if (det) {
-            html += `<tr class="lote"><td colspan="8">
+            html += `<tr class="lote"><td colspan="9">
               <div class="lote-det">
                 <span><b style="color:var(--text)">Valor actual</b> ${fUSD(l.valorUSD)} (${fARS(l.valor)})</span>
                 <span><b style="color:var(--text)">Costo</b> ${fUSD(l.costoUSD)}</span>
@@ -1227,6 +1252,27 @@ function render() {
         }
       }
     }
+    // Fila de totales: suma de lo que tiene sentido sumar (unidades, valor,
+    // resultado, TIR de la cartera). Precio y objetivo no se suman.
+    const totCant = filas.reduce((s, g) => s + (Number(g.cantidad) || 0), 0);
+    const totVal = c.valorInvertidoUSD;
+    const totRes = c.resultadoUSD;
+    const totPct = c.costoUSD > 0 ? c.resultadoUSD / c.costoUSD : null;
+    const flujosTot = [];
+    for (const g of filas) for (const l of g.lotes) flujosTot.push({ ms: Date.parse(l.fecha), monto: -l.costoUSD });
+    flujosTot.push({ ms: ahoraMs, monto: totVal });
+    const tirTot = tasaAnualizada(flujosTot);
+    html += `<tr class="total-fila">
+      <td>TOTAL</td>
+      <td class="col-cant">${fNum(totCant)}</td>
+      <td>—</td>
+      <td class="col-dia">—</td>
+      <td>${fUSD(totVal)}</td>
+      <td style="color:${totRes >= 0 ? 'var(--green)' : 'var(--red)'}">${totRes >= 0 ? '+' : ''}${Math.round(totRes).toLocaleString('es-AR')}<span class="rend">${totPct == null ? '' : ' · ' + pctTexto(totPct)}</span></td>
+      <td class="col-tir">${fmtPct(tirTot)}</td>
+      <td class="col-obj">—</td>
+      <td></td>
+    </tr>`;
     document.querySelector('#tabla tbody').innerHTML = html;
   } else secAct.style.display = 'none';
 
@@ -1612,6 +1658,42 @@ async function renderEvolucion() {
 let _evoModo = 'precios';   // 'precios' (reconstruido) o 'registro' (anotado cada día)
 let _evoActivo = null;      // null = cartera; ticker = acción en EE.UU.
 const usHist = {};
+
+const usIntra = {};        // ticker -> [[ms, precio de la acción en EE.UU.], ...] (jornada en curso)
+const usIntraPrev = {};    // ticker -> cierre anterior (para el color del mini gráfico)
+const _usIntraTs = {};
+async function cargarUsIntradia(t) {
+  if (usIntra[t] && Date.now() - (_usIntraTs[t] || 0) < 3 * 60 * 1000) return usIntra[t];
+  try {
+    const r = await fetch(API + '/us-intradia?ticker=' + encodeURIComponent(t), { cache: 'no-store' });
+    const j = await r.json();
+    usIntra[t] = (j && j.serie) || [];
+    usIntraPrev[t] = (j && j.previo != null && Number.isFinite(Number(j.previo))) ? Number(j.previo) : null;
+    _usIntraTs[t] = Date.now();
+  } catch (e) { usIntra[t] = usIntra[t] || []; }
+  return usIntra[t];
+}
+
+// Mini gráfico de la jornada (precio de la acción en EE.UU.): verde si cierra
+// arriba del cierre anterior, rojo si abajo.
+function sparkDe(ticker) {
+  const s = usIntra[ticker] || [];
+  if (s.length < 2) return '<span style="color:var(--text3)">—</span>';
+  const w = 68, h = 20, pad = 2;
+  const t0 = s[0][0], t1 = s[s.length - 1][0];
+  let min = Infinity, max = -Infinity;
+  for (const x of s) { if (x[1] < min) min = x[1]; if (x[1] > max) max = x[1]; }
+  if (!(max > min)) max = min + 1;
+  const px = (t) => pad + (w - 2 * pad) * (t1 > t0 ? (t - t0) / (t1 - t0) : 0);
+  const py = (v) => h - pad - (h - 2 * pad) * ((v - min) / (max - min));
+  const d = s.map((p, i) => (i ? 'L' : 'M') + px(p[0]).toFixed(1) + ',' + py(p[1]).toFixed(1)).join(' ');
+  const ref = usIntraPrev[ticker] != null ? usIntraPrev[ticker] : s[0][1];
+  const up = s[s.length - 1][1] >= ref;
+  const col = up ? 'var(--green)' : 'var(--red)';
+  const cambio = ref > 0 ? (s[s.length - 1][1] / ref - 1) * 100 : null;
+  const tit = ticker + ' · ' + s.length + ' puntos de la jornada' + (cambio == null ? '' : ' · ' + (cambio >= 0 ? '+' : '') + cambio.toFixed(2).replace('.', ',') + '%');
+  return '<svg class="spark" viewBox="0 0 ' + w + ' ' + h + '" width="' + w + '" height="' + h + '" role="img" aria-label="' + tit + '"><title>' + tit + '</title><path d="' + d + '" fill="none" stroke="' + col + '" stroke-width="1.4" stroke-linejoin="round" stroke-linecap="round"/></svg>';
+}
 
 const _usTs = {};
 const usMeta = {};
@@ -2793,6 +2875,7 @@ async function refrescar() {
       // El objetivo de los CEDEARs va en USD sobre la acción en EE.UU.
       const cedears = tickers.filter((t) => (estado.lotes.find((l) => l.ticker === t) || {}).tipo === 'cedear');
       await Promise.all(cedears.map((t) => cargarUsHistorico(t)));
+      await Promise.all(cedears.map((t) => cargarUsIntradia(t)));
     }
     render();
     if (esHoy()) registrarSnapshot(calcular());
