@@ -103,12 +103,11 @@ nav{display:flex;align-items:center;justify-content:space-between;padding:14px 1
 .tab tr.total-fila td{border-top:2px solid var(--border2);font-weight:700;color:var(--text);padding-top:11px}
 .tab tr.total-fila td:first-child{color:var(--text);letter-spacing:.04em}
 .tab tr.total-fila:hover td{background:transparent}
-.tab td.col-dia{text-align:center;padding-left:3px;padding-right:3px}
 .spark{display:inline-block;vertical-align:middle}
 .hoy-fila.hoy-total{border-top:2px solid var(--border2);margin-top:2px;padding-top:9px}
 .hoy-fila.hoy-total .t{font-weight:700}
 .hoy-fila.hoy-total .pct,.hoy-fila.hoy-total .usd{font-weight:700}
-@media(max-width:480px){.col-cant{display:none}.col-dia{display:none}}
+@media(max-width:480px){.col-cant{display:none}}
 .chip{display:inline-block;font-size:.52rem;padding:1px 5px;border-radius:4px;margin-left:4px;vertical-align:middle}
 .chip-c{background:rgba(45,212,191,.15);color:var(--teal)}
 .chip-a{background:rgba(167,139,250,.15);color:var(--violet)}
@@ -280,7 +279,7 @@ footer{text-align:center;padding:26px 16px 0;font-family:'IBM Plex Mono',monospa
   <div class="sec" id="sec-act" style="display:none">
     <div class="sec-h"><div class="sec-t">Activos</div><button class="sec-a" onclick="abrirLote()">+ Agregar</button></div>
     <table class="tab" id="tabla">
-      <thead><tr><th>Activo</th><th class="col-cant">Cant.</th><th title="Última operación en BYMA (data912). Puede diferir del bid/ask que muestra tu broker.">Precio *</th><th title="Evolución del precio de la acción en EE.UU. durante la jornada en curso">Día EE.UU.</th><th>Valor USD</th><th>Resultado</th><th class="col-tir">TIR anual</th><th title="Precio al que venderías. En CEDEARs va en USD sobre la acción de EE.UU.; por defecto, su máximo de 52 semanas.">Objetivo</th><th></th></tr></thead>
+      <thead><tr><th>Activo</th><th class="col-cant">Cant.</th><th title="Última operación en BYMA (data912). Puede diferir del bid/ask que muestra tu broker.">Precio *</th><th>Valor USD</th><th>Resultado</th><th class="col-tir">TIR anual</th><th title="Precio al que venderías. En CEDEARs va en USD sobre la acción de EE.UU.; por defecto, su máximo de 52 semanas.">Objetivo</th><th></th></tr></thead>
       <tbody></tbody>
     </table>
     <div class="int-nota" style="margin-top:8px;color:var(--text3)">* Última operación en BYMA (data912). Puede diferir del bid/ask o del cierre que muestra tu broker. Tocá una compra para ver su valor actual, costo y TIR.</div>
@@ -513,6 +512,12 @@ const db = firebase.firestore();
 let estado = { lotes: [], efectivo: { ars: 0, usd: 0 }, fci: [], cuentas: [], ventas: [], objetivos: {}, eventos: [] };
 let cot = null;            // cotizaciones
 let ccl = 0;
+// Último BNA bueno recordado en este dispositivo: si al entrar la consulta
+// tarda o vuelve sin el dólar, no arrancamos con tc=1 (se vería "$1").
+try {
+  const g = JSON.parse(localStorage.getItem('canuto-bna-v1') || 'null');
+  if (g && Number(g.v) > 0) ccl = Number(g.v);
+} catch (e) {}
 let historicos = {};       // ticker -> { date: close }
 let cclSerie = {};         // fecha -> ccl
 let usuario = null;
@@ -680,9 +685,18 @@ function mostrarBanner(txt) {
 // ── carga de datos ────────────────────────────────────────────────────────
 async function cargarCotizaciones() {
   const r = await fetch(API + '/cotizaciones', { cache: 'no-store' });
-  cot = await r.json();
-  // Referencia: dólar oficial del Banco Nación (venta).
-  ccl = cot.bna && cot.bna.venta ? cot.bna.venta : 0;
+  const j = await r.json();
+  if (!j || j.ok === false || !Array.isArray(j.cedears)) throw new Error((j && j.error) || 'cotizaciones inválidas');
+  cot = j;
+  // Referencia: dólar oficial del Banco Nación (venta). Si la respuesta no
+  // trae el BNA (la fuente falló), no pisamos el último valor bueno.
+  const v = j.bna && Number(j.bna.venta) > 0 ? Number(j.bna.venta) : 0;
+  if (v > 0) {
+    ccl = v;
+    try { localStorage.setItem('canuto-bna-v1', JSON.stringify({ v: v, f: j.bna.fecha || hoy(), at: Date.now() })); } catch (e) {}
+  } else if (!(ccl > 0)) {
+    ccl = cclEn(hoy()) || 0;
+  }
 }
 
 function precioDe(ticker, tipo) {
@@ -934,12 +948,15 @@ async function cargarHistorico(ticker, tipo) {
 }
 
 let _cclTs = 0;
+let _reintCcl = 0;
 async function cargarCclSerie() {
   if (Object.keys(cclSerie).length && Date.now() - _cclTs < _HIST_TTL) return;
   try {
     const r = await fetch(API + '/dolar-historico?casa=oficial', { cache: 'no-store' });
     const j = await r.json();
     for (const [f, v] of (j.serie || [])) cclSerie[f] = v;
+    // Si todavía no llegó el BNA en vivo, la serie histórica sirve de respaldo.
+    if (!(ccl > 0)) { const u = cclEn(hoy()); if (u > 0) ccl = u; }
     _cclTs = Date.now();
   } catch (e) {}
 }
@@ -1011,7 +1028,7 @@ function precioUSEn(ticker, f) {
 function calcular(fecha) {
   const f = fecha || null;
   const esDeHoy = !f;
-  const tcHoy = esDeHoy ? (ccl || 1) : (cclEn(f) || ccl || 1);
+  const tcHoy = esDeHoy ? (ccl || cclEn(hoy()) || 1) : (cclEn(f) || ccl || 1);
   let valorARS = 0, costoARS = 0;
   const detalle = [];
   const grupos = {};
@@ -1200,7 +1217,6 @@ function render() {
         <td>${g.ticker}<span class="chip ${g.tipo === 'accion' ? 'chip-a' : 'chip-c'}">${g.tipo === 'accion' ? 'AR' : 'CED'}</span><span class="chev" style="color:${colChev}">${abierto ? '▾' : '▸'}</span></td>
         <td class="col-cant">${fNum(g.cantidad)}</td>
         <td>$${fNum(precioV)}</td>
-        <td class="col-dia">${g.tipo === 'cedear' ? sparkDe(g.ticker) : '<span style="color:var(--text3)">—</span>'}</td>
         <td>${fUSD(g.valorUSD)}</td>
         <td style="color:${col}">${res >= 0 ? '+' : ''}${Math.round(res).toLocaleString('es-AR')}<span class="rend">${rend == null ? '' : ' · ' + pctTexto(rend)}</span></td>
         <td class="col-tir">${fmtPct(tir)}</td>
@@ -1225,7 +1241,7 @@ function render() {
           const pagado = l.precioPagado ? '$' + fNum(l.precioPagado) : '<span style="color:var(--text3)">cierre</span>';
           const clave = l.idx != null ? String(l.idx) : (l.ticker + '|' + l.fecha + '|' + l.cantidad);
           const det = _lotesAbiertos.has(clave);
-          html += `<tr class="lote"><td colspan="9">
+          html += `<tr class="lote"><td colspan="8">
             <div class="lote-fila" onclick="toggleLote('${clave}')">
               <span class="lote-f">${l.fecha}</span>
               <span>${fNum(l.cantidad)} u.</span>
@@ -1241,7 +1257,7 @@ function render() {
             </div>
           </td></tr>`;
           if (det) {
-            html += `<tr class="lote"><td colspan="9">
+            html += `<tr class="lote"><td colspan="8">
               <div class="lote-det">
                 <span><b style="color:var(--text)">Valor actual</b> ${fUSD(l.valorUSD)} (${fARS(l.valor)})</span>
                 <span><b style="color:var(--text)">Costo</b> ${fUSD(l.costoUSD)}</span>
@@ -1268,7 +1284,6 @@ function render() {
       <td>TOTAL</td>
       <td class="col-cant">${fNum(totCant)}</td>
       <td>—</td>
-      <td class="col-dia">—</td>
       <td>${fUSD(totVal)}</td>
       <td style="color:${totRes >= 0 ? 'var(--green)' : 'var(--red)'}">${totRes >= 0 ? '+' : ''}${Math.round(totRes).toLocaleString('es-AR')}<span class="rend">${totPct == null ? '' : ' · ' + pctTexto(totPct)}</span></td>
       <td class="col-tir">${fmtPct(tirTot)}</td>
@@ -2867,7 +2882,9 @@ async function cargarMercado() {
 
 async function refrescar() {
   try {
-    if (!cot) await cargarCotizaciones();
+    // Siempre se vuelve a pedir: así se recupera si la respuesta anterior vino
+    // sin el BNA, y de paso los precios quedan al día.
+    try { await cargarCotizaciones(); } catch (e) { if (!cot) throw e; }
     await cargarMercado();
     // El costo en dólares usa la cotización del día de compra: hace falta la serie.
     if (estado.lotes.length) {
@@ -2882,6 +2899,13 @@ async function refrescar() {
     render();
     if (esHoy()) registrarSnapshot(calcular());
     await renderEvolucion();
+    // Si todavía no hay BNA, reintentar en unos segundos (sin esperar al minuto).
+    if (!(ccl > 0) && _reintCcl < 5) {
+      _reintCcl++;
+      setTimeout(() => { refrescar(); }, 2500 * _reintCcl);
+    } else if (ccl > 0) {
+      _reintCcl = 0;
+    }
   } catch (e) {
     mostrarBanner('No pude traer las cotizaciones: ' + e.message);
   }
