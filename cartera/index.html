@@ -926,7 +926,7 @@ function renderHoy(c) {
         const flecha = pacc >= 0 ? '▲' : '▼';
         const pctTxt = f.pctAccion == null ? '—' : ((f.pctAccion >= 0 ? '+' : '') + f.pctAccion.toFixed(1).replace('.', ',') + '%');
         return '<div class="hoy-fila">' +
-          '<span class="t">' + flecha + '  ' + f.t + (f.tipo === 'cedear' ? '<span class="hoy-spark">' + sparkDe(f.t) + '</span>' : '') + '</span>' +
+          '<span class="t">' + flecha + '  ' + f.t + (f.tipo === 'cedear' ? '<span class="hoy-spark">' + sparkDe(f.t, fMostrar) + '</span>' : '') + '</span>' +
           '<span class="pct" style="color:' + (f.pctAccion == null ? 'var(--text3)' : c2) + '">' + pctTxt + '</span>' +
           '<span class="usd">' + (f.dif >= 0 ? '+' : '−') + 'USD ' + Math.round(Math.abs(f.dif)).toLocaleString('es-AR') + '</span></div>';
       }).join('')
@@ -1733,8 +1733,14 @@ async function cargarUsIntradia(t) {
 
 // Mini gráfico de la jornada (precio de la acción en EE.UU.): verde si cierra
 // arriba del cierre anterior, rojo si abajo.
-function sparkDe(ticker) {
+function sparkDe(ticker, fechaEsperada) {
   const s = usIntra[ticker] || [];
+  // El intradía que tenemos es el de la rueda en curso (o la última): si
+  // estás mirando otra fecha, ese gráfico no corresponde.
+  if (fechaEsperada && s.length) {
+    const fUlt = new Date(s[s.length - 1][0]).toISOString().slice(0, 10);
+    if (fUlt !== fechaEsperada) return '';
+  }
   if (s.length < 2) return '<span style="color:var(--text3)">—</span>';
   const w = 68, h = 20, pad = 2;
   const t0 = s[0][0], t1 = s[s.length - 1][0];
