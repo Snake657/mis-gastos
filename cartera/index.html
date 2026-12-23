@@ -55,6 +55,7 @@ nav{display:flex;align-items:center;justify-content:space-between;padding:14px 1
 .hero-res{display:flex;flex-direction:column;gap:3px;min-width:180px;font-family:'IBM Plex Mono',monospace;font-size:.64rem;color:var(--text3)}
 .hero-res .hr{display:flex;justify-content:space-between;gap:14px;white-space:nowrap}
 .hero-res .hr b{color:var(--text2);font-weight:600}
+.hero-res .hr .hr-pc{color:var(--text2);font-weight:600;margin-left:7px;font-size:.6rem}
 @media(max-width:560px){.hero{flex-direction:column;gap:10px}.hero-res{width:100%;border-top:1px solid var(--border);padding-top:9px}}
 .pos{color:var(--green);background:rgba(74,222,128,.12)}
 .neg{color:var(--red);background:rgba(248,113,113,.12)}
@@ -1108,18 +1109,21 @@ function calcular(fecha) {
 function renderHeroRes(c) {
   const el = document.getElementById('hero-res');
   if (!el) return;
-  const fila = (nombre, valor) => '<div class="hr"><span>' + nombre + '</span><b>' + valor + '</b></div>';
+  // Cada fila con su % sobre el valor total de la cartera (en USD).
+  const total = c.valorUSD || 0;
+  const fila = (nombre, valor, usd) => '<div class="hr"><span>' + nombre +
+    '<span class="hr-pc">' + (total > 0 ? (usd / total * 100).toFixed(1).replace('.', ',') : '0,0') + '%</span></span><b>' + valor + '</b></div>';
   const tc = c.tc || 1;
   const suma = (arr) => arr.reduce((s, g) => s + g.valorUSD, 0);
   const ced = c.grupos.filter((g) => g.tipo === 'cedear');
   const acc = c.grupos.filter((g) => g.tipo === 'accion');
   const fciUsd = c.fciUsd + c.fciArs / tc;
   let h = '';
-  if (ced.length) h += fila('Cedears (' + ced.length + ')', fUSD(suma(ced)));
-  if (acc.length) h += fila('Acciones (' + acc.length + ')', fUSD(suma(acc)));
-  if (fciUsd > 0) h += fila('FCI', fUSD(fciUsd));
-  if (c.cashUsd > 0) h += fila('Dólares', fUSD(c.cashUsd));
-  if (c.cashArs > 0) h += fila('Pesos', fARS(c.cashArs) + ' · ' + fUSD(c.cashArs / tc));
+  if (ced.length) h += fila('Cedears (' + ced.length + ')', fUSD(suma(ced)), suma(ced));
+  if (acc.length) h += fila('Acciones (' + acc.length + ')', fUSD(suma(acc)), suma(acc));
+  if (fciUsd > 0) h += fila('FCI', fUSD(fciUsd), fciUsd);
+  if (c.cashUsd > 0) h += fila('Dólares', fUSD(c.cashUsd), c.cashUsd);
+  if (c.cashArs > 0) h += fila('Pesos', fARS(c.cashArs) + ' · ' + fUSD(c.cashArs / tc), c.cashArs / tc);
   el.innerHTML = h;
   el.style.display = h ? 'flex' : 'none';
 }
