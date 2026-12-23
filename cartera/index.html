@@ -62,11 +62,14 @@ nav{display:flex;align-items:center;justify-content:space-between;padding:14px 1
 .neu{color:var(--text3);background:var(--surface2)}
 
 /* kpis */
-.kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:12px}
+.kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:12px}
+@media(max-width:560px){.kpis{grid-template-columns:repeat(2,1fr)}}
 .kpi{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:12px}
 .kpi .l{font-family:'IBM Plex Mono',monospace;font-size:.55rem;letter-spacing:.08em;text-transform:uppercase;color:var(--text3);margin-bottom:5px}
 .kpi .v{font-family:'IBM Plex Mono',monospace;font-size:.95rem;font-weight:600}
 .kpi .s{font-family:'IBM Plex Mono',monospace;font-size:.6rem;color:var(--text3);margin-top:2px}
+.kpi.kpi-link{cursor:pointer}
+.kpi.kpi-link:hover{border-color:var(--border2)}
 
 /* secciones */
 .sec{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:16px;margin-top:14px}
@@ -262,6 +265,7 @@ footer{text-align:center;padding:26px 16px 0;font-family:'IBM Plex Mono',monospa
   <div class="kpis">
     <div class="kpi"><div class="l">Invertido</div><div class="v" id="k-inv">—</div><div class="s" id="k-inv-s">en activos</div></div>
     <div class="kpi"><div class="l">Resultado</div><div class="v" id="k-res">—</div><div class="s" id="k-res-s">—</div></div>
+    <div class="kpi kpi-link" onclick="verRealizado()" title="Resultado de las ventas (compra-venta). Tocá para verlas en el Libro"><div class="l">Resultado realizado</div><div class="v" id="k-real">—</div><div class="s" id="k-real-s">—</div></div>
     <div class="kpi"><div class="l">Dólar BNA</div><div class="v" id="k-ccl">—</div><div class="s" id="k-ccl-s">—</div></div>
   </div>
 
@@ -1152,10 +1156,19 @@ function render() {
   const ventasVista = (estado.ventas || []).filter((x) => !vista || x.fecha <= vista);
   const pctARS = c.costoARS > 0 ? (c.resultadoARS / c.costoARS) * 100 : 0;
   document.getElementById('k-res-s').textContent = (pct >= 0 ? '+' : '') + pct.toFixed(1) + '% acumulado' +
-    (c.costoARS > 0 ? ' · en pesos ' + (pctARS >= 0 ? '+' : '') + pctARS.toFixed(1) + '%' : '') +
-    (ventasVista.length
-      ? ' · realizado ' + (() => { const r = ventasVista.reduce((s, x) => s + (Number(x.resultadoUSD) || 0), 0); return (r >= 0 ? '+' : '−') + fUSD(Math.abs(r)); })()
-      : '');
+    (c.costoARS > 0 ? ' · en pesos ' + (pctARS >= 0 ? '+' : '') + pctARS.toFixed(1) + '%' : '');
+  // Resultado realizado (ventas): tarjeta propia para que se vea fácil.
+  const realUSD = ventasVista.reduce((s, x) => s + (Number(x.resultadoUSD) || 0), 0);
+  const costoVentas = ventasVista.reduce((s, x) => s + (Number(x.costoUSD) || 0), 0);
+  const kReal = document.getElementById('k-real');
+  if (kReal) {
+    kReal.textContent = ventasVista.length ? (realUSD >= 0 ? '+' : '') + fUSD(realUSD) : '—';
+    kReal.className = 'v ' + (ventasVista.length ? (realUSD > 0 ? 'pos' : realUSD < 0 ? 'neg' : '') : '');
+    document.getElementById('k-real-s').textContent = ventasVista.length
+      ? ventasVista.length + (ventasVista.length === 1 ? ' venta' : ' ventas') +
+        (costoVentas > 0 ? ' · ' + (realUSD / costoVentas >= 0 ? '+' : '') + (realUSD / costoVentas * 100).toFixed(1).replace('.', ',') + '% sobre el costo' : '')
+      : 'sin ventas' + (vista ? ' hasta la fecha' : '');
+  }
   document.getElementById('k-ccl').textContent = '$' + fNum(c.tc);
   document.getElementById('k-ccl-s').textContent = 'oficial · ' + fechaVista();
 
@@ -2373,6 +2386,13 @@ function setLibroFiltro(f) {
   _libroFiltro = f || 'todo';
   document.querySelectorAll('#libro-filtros .evo-tab').forEach((b) => b.classList.toggle('active', b.dataset.f === _libroFiltro));
   renderLibro(esHoy() ? null : fechaVista());
+}
+
+// La tarjeta "Resultado realizado" lleva al Libro filtrado por ventas.
+function verRealizado() {
+  setLibroFiltro('venta');
+  const s = document.getElementById('sec-libro');
+  if (s && s.scrollIntoView) s.scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 
 // Arma los eventos de la cartera: compras, ventas, movimientos de efectivo,
