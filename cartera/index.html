@@ -111,6 +111,7 @@ nav{display:flex;align-items:center;justify-content:space-between;padding:14px 1
 .hoy-fila.hoy-total{border-top:2px solid var(--border2);margin-top:2px;padding-top:9px}
 .hoy-fila.hoy-total .t{font-weight:700}
 .hoy-fila.hoy-total .pct,.hoy-fila.hoy-total .usd{font-weight:700}
+.real-wrap{overflow-x:auto}
 @media(max-width:480px){.col-cant{display:none}}
 .chip{display:inline-block;font-size:.52rem;padding:1px 5px;border-radius:4px;margin-left:4px;vertical-align:middle}
 .chip-c{background:rgba(45,212,191,.15);color:var(--teal)}
@@ -265,7 +266,7 @@ footer{text-align:center;padding:26px 16px 0;font-family:'IBM Plex Mono',monospa
   <div class="kpis">
     <div class="kpi"><div class="l">Invertido</div><div class="v" id="k-inv">—</div><div class="s" id="k-inv-s">en activos</div></div>
     <div class="kpi"><div class="l">Resultado</div><div class="v" id="k-res">—</div><div class="s" id="k-res-s">—</div></div>
-    <div class="kpi kpi-link" onclick="verRealizado()" title="Resultado de las ventas (compra-venta). Tocá para verlas en el Libro"><div class="l">Resultado realizado</div><div class="v" id="k-real">—</div><div class="s" id="k-real-s">—</div></div>
+    <div class="kpi kpi-link" onclick="verRealizado()" title="Resultado de las ventas (compra-venta). Tocá para ver el detalle"><div class="l">Resultado realizado</div><div class="v" id="k-real">—</div><div class="s" id="k-real-s">—</div></div>
     <div class="kpi"><div class="l">Dólar BNA</div><div class="v" id="k-ccl">—</div><div class="s" id="k-ccl-s">—</div></div>
   </div>
 
@@ -340,6 +341,27 @@ footer{text-align:center;padding:26px 16px 0;font-family:'IBM Plex Mono',monospa
   <div class="sec" id="sec-comp" style="display:none">
     <div class="sec-h"><div class="sec-t">Composición</div><div class="sec-a" id="comp-total"></div></div>
     <div class="comp" id="comp"></div>
+  </div>
+
+  <div class="sec" id="sec-real" style="display:none">
+    <div class="sec-h"><div class="sec-t">Resultado realizado</div><div class="sec-a" id="real-tot" style="cursor:default"></div></div>
+    <div class="real-wrap">
+      <table class="tab" id="tabla-real">
+        <thead><tr>
+          <th>Fecha</th><th>Activo</th><th class="col-cant">Cant.</th>
+          <th title="Precio de compra por unidad, en pesos">Compra $</th>
+          <th title="Precio de compra por unidad, en dólares al BNA de la fecha de compra">Compra USD</th>
+          <th title="Precio de venta por unidad, en pesos">Venta $</th>
+          <th title="Precio de venta por unidad, en dólares al BNA de la fecha de venta">Venta USD</th>
+          <th>Ganancia $</th><th>Ganancia USD</th>
+          <th title="Ganancia directa sobre el costo de lo vendido (en dólares)">% directo</th>
+          <th title="Ganancia anualizada según los días de tenencia">% anual</th>
+          <th title="Días de tenencia (ponderados por el costo)">Días</th>
+        </tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+    <div class="int-nota" style="margin-top:8px;color:var(--text3)">Precios por unidad. Los USD van al dólar BNA (venta) de cada fecha. <b>% directo</b> = ganancia sobre el costo de lo vendido; <b>% anual</b> = esa ganancia anualizada por los días de tenencia. Para editar o eliminar una venta, usá “Ventas” en el Libro.</div>
   </div>
 
   <div class="sec" id="sec-libro" style="display:none">
@@ -1174,6 +1196,7 @@ function render() {
 
   renderCuentas(vista);
   renderLibro(vista);
+  renderRealizado(vista);
   renderEvoActivos();
   renderHeroRes(c);
   renderHoy(c);
@@ -2388,8 +2411,10 @@ function setLibroFiltro(f) {
   renderLibro(esHoy() ? null : fechaVista());
 }
 
-// La tarjeta "Resultado realizado" lleva al Libro filtrado por ventas.
+// La tarjeta "Resultado realizado" lleva al detalle de las ventas.
 function verRealizado() {
+  const r = document.getElementById('sec-real');
+  if (r && r.style.display !== 'none' && r.scrollIntoView) { r.scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
   setLibroFiltro('venta');
   const s = document.getElementById('sec-libro');
   if (s && s.scrollIntoView) s.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -2477,6 +2502,84 @@ function libroEventos() {
   }
   ev.sort((a, b) => String(b.fecha).localeCompare(String(a.fecha)) || String(a.titulo).localeCompare(String(b.titulo)));
   return ev;
+}
+
+// ── Resultado realizado: detalle financiero por venta ─────────────────────
+// Agrupa las porciones de una misma venta (puede haber tomado varios lotes)
+// y calcula precios por unidad en ARS y USD, ganancia en ambas monedas,
+// % directo y % anualizado por los días de tenencia.
+function realizadas(vista) {
+  const vs = (estado.ventas || []).filter((v) => !vista || v.fecha <= vista);
+  const grupos = {};
+  for (const v of vs) {
+    const k = claveVenta(v);
+    if (!grupos[k]) grupos[k] = { fecha: v.fecha, ticker: v.ticker, tipo: v.tipo, cantidad: 0, ingresoARS: 0, ingresoUSD: 0, costoARS: 0, costoUSD: 0, diasPond: 0 };
+    const g = grupos[k];
+    const cant = Number(v.cantidad) || 0;
+    const tcCompra = cclEn(v.fechaCompra) || ccl || 1;
+    const cu = Number(v.costoUSD) || 0;
+    g.cantidad += cant;
+    g.ingresoARS += cant * (Number(v.precioVenta) || 0);
+    g.ingresoUSD += Number(v.ingresoUSD) || 0;
+    g.costoUSD += cu;
+    g.costoARS += Number(v.precioCompra) > 0 ? Number(v.precioCompra) * cant : cu * tcCompra;
+    const d = Math.max(0, Math.round((Date.parse(v.fecha + 'T12:00:00') - Date.parse(v.fechaCompra + 'T12:00:00')) / 86400000));
+    g.diasPond += d * cu;
+  }
+  return Object.values(grupos).map((g) => {
+    g.resultadoUSD = g.ingresoUSD - g.costoUSD;
+    g.resultadoARS = g.ingresoARS - g.costoARS;
+    g.precioCompraARS = g.cantidad ? g.costoARS / g.cantidad : 0;
+    g.precioCompraUSD = g.cantidad ? g.costoUSD / g.cantidad : 0;
+    g.precioVenta = g.cantidad ? g.ingresoARS / g.cantidad : 0;
+    g.precioVentaUSD = g.cantidad ? g.ingresoUSD / g.cantidad : 0;
+    g.dias = g.costoUSD > 0 ? g.diasPond / g.costoUSD : 0;
+    g.pct = g.costoUSD > 0 ? g.resultadoUSD / g.costoUSD : null;
+    g.pctAnual = g.costoUSD > 0 && g.ingresoUSD > 0 && g.dias > 0 ? Math.pow(g.ingresoUSD / g.costoUSD, 365 / g.dias) - 1 : null;
+    return g;
+  }).sort((a, b) => String(b.fecha).localeCompare(String(a.fecha)) || String(a.ticker).localeCompare(String(b.ticker)));
+}
+
+function renderRealizado(vista) {
+  const sec = document.getElementById('sec-real');
+  if (!sec) return;
+  const ops = realizadas(vista);
+  if (!ops.length) { sec.style.display = 'none'; return; }
+  sec.style.display = 'block';
+  const col = (x) => x > 0 ? 'var(--green)' : x < 0 ? 'var(--red)' : 'var(--text3)';
+  const sgn = (x) => x >= 0 ? '+' : '−';
+  const tot = { cant: 0, costoARS: 0, costoUSD: 0, ingresoARS: 0, ingresoUSD: 0, diasPond: 0 };
+  let h = '';
+  for (const o of ops) {
+    tot.cant += o.cantidad; tot.costoARS += o.costoARS; tot.costoUSD += o.costoUSD;
+    tot.ingresoARS += o.ingresoARS; tot.ingresoUSD += o.ingresoUSD; tot.diasPond += o.dias * o.costoUSD;
+    h += '<tr>' +
+      '<td>' + fmtFechaCorta(o.fecha) + '</td>' +
+      '<td>' + o.ticker + ' <span class="chip ' + (o.tipo === 'accion' ? 'chip-a' : 'chip-c') + '">' + (o.tipo === 'accion' ? 'AR' : 'CED') + '</span></td>' +
+      '<td class="col-cant">' + fNum(o.cantidad) + '</td>' +
+      '<td>$' + fNum(o.precioCompraARS) + '</td>' +
+      '<td>USD ' + fNum(o.precioCompraUSD) + '</td>' +
+      '<td>$' + fNum(o.precioVenta) + '</td>' +
+      '<td>USD ' + fNum(o.precioVentaUSD) + '</td>' +
+      '<td style="color:' + col(o.resultadoARS) + '">' + sgn(o.resultadoARS) + fARS(Math.abs(o.resultadoARS)) + '</td>' +
+      '<td style="color:' + col(o.resultadoUSD) + '">' + sgn(o.resultadoUSD) + fUSD(Math.abs(o.resultadoUSD)) + '</td>' +
+      '<td>' + fmtPct(o.pct) + '</td>' +
+      '<td>' + fmtPct(o.pctAnual) + '</td>' +
+      '<td>' + Math.round(o.dias) + '</td>' +
+    '</tr>';
+  }
+  const resUSD = tot.ingresoUSD - tot.costoUSD, resARS = tot.ingresoARS - tot.costoARS;
+  const diasTot = tot.costoUSD > 0 ? tot.diasPond / tot.costoUSD : 0;
+  const pctTot = tot.costoUSD > 0 ? resUSD / tot.costoUSD : null;
+  const anualTot = tot.costoUSD > 0 && tot.ingresoUSD > 0 && diasTot > 0 ? Math.pow(tot.ingresoUSD / tot.costoUSD, 365 / diasTot) - 1 : null;
+  document.getElementById('real-tot').textContent = sgn(resUSD) + fUSD(Math.abs(resUSD)) + ' · ' + sgn(resARS) + fARS(Math.abs(resARS));
+  h += '<tr class="total-fila"><td>TOTAL</td><td></td><td class="col-cant">' + fNum(tot.cant) + '</td>' +
+    '<td>$' + fNum(tot.cant ? tot.costoARS / tot.cant : 0) + '</td><td>USD ' + fNum(tot.cant ? tot.costoUSD / tot.cant : 0) + '</td>' +
+    '<td>$' + fNum(tot.cant ? tot.ingresoARS / tot.cant : 0) + '</td><td>USD ' + fNum(tot.cant ? tot.ingresoUSD / tot.cant : 0) + '</td>' +
+    '<td style="color:' + col(resARS) + '">' + sgn(resARS) + fARS(Math.abs(resARS)) + '</td>' +
+    '<td style="color:' + col(resUSD) + '">' + sgn(resUSD) + fUSD(Math.abs(resUSD)) + '</td>' +
+    '<td>' + fmtPct(pctTot) + '</td><td>' + fmtPct(anualTot) + '</td><td>' + Math.round(diasTot) + '</td></tr>';
+  document.querySelector('#tabla-real tbody').innerHTML = h;
 }
 
 function renderLibro(fecha) {
@@ -2911,7 +3014,7 @@ async function refrescar() {
     try { await cargarCotizaciones(); } catch (e) { if (!cot) throw e; }
     await cargarMercado();
     // El costo en dólares usa la cotización del día de compra: hace falta la serie.
-    if (estado.lotes.length) {
+    if (estado.lotes.length || (estado.ventas || []).length) {
       await cargarCclSerie();
       const tickers = [...new Set(estado.lotes.map((l) => l.ticker))];
       await Promise.all(tickers.map((t) => cargarHistorico(t, estado.lotes.find((l) => l.ticker === t).tipo)));
