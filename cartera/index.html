@@ -199,7 +199,7 @@ tr.lote td{padding:0 6px 8px;border-top:none}
 .libro-fila:first-child{border-top:none}
 .libro-fila .lf{color:var(--text3);min-width:60px;white-space:nowrap}
 .libro-fila .lt{flex:1;color:var(--text);min-width:0}
-.libro-fila .lt small{display:block;color:var(--text3);font-size:.6rem;margin-top:1px;font-weight:400}
+.libro-fila .lt small{display:block;color:var(--text3);font-size:.6rem;margin-top:2px;font-weight:400;line-height:1.5}
 .libro-fila .lm{white-space:nowrap;font-weight:600}
 .libro-fila .lb{display:flex;gap:6px;margin-left:4px}
 .libro-fila .lb button{background:transparent;border:1px solid var(--border);border-radius:6px;color:var(--text3);font-size:.6rem;padding:3px 7px;cursor:pointer;font-family:inherit}
@@ -2435,9 +2435,14 @@ function libroEventos() {
   for (const l of (estado.lotes || [])) addCompra(l.fecha, l.ticker, l.tipo, l.cantidad, l.precio);
   for (const v of (estado.ventas || [])) addCompra(v.fechaCompra, v.ticker, v.tipo, v.cantidad, v.precioCompra);
   for (const c of Object.values(cmp)) {
+    const tc = cclEn(c.fecha) || ccl || 1;
+    const precioU = c.precio > 0 ? c.precio : (cierreEn(historicos[c.ticker], c.fecha) || 0);
+    const totalARS = c.cantidad * precioU;
     ev.push({
       fecha: c.fecha, grupo: 'compra', titulo: 'Compra ' + c.ticker,
-      detalle: fNum(c.cantidad) + ' u. ' + (c.precio > 0 ? 'a $' + fNum(c.precio) : '(precio de cierre)'),
+      detalle: fNum(c.cantidad) + ' u. · $' + fNum(precioU) + ' c/u (USD ' + fNum(precioU / tc) + ')' +
+        (c.precio > 0 ? '' : ' · precio de cierre') +
+        '<br>Total comprado $' + fNum(totalARS) + ' (USD ' + fNum(totalARS / tc) + ')',
       monto: '', color: '',
     });
   }
@@ -2451,11 +2456,25 @@ function libroEventos() {
     g.resultado += Number(v.resultadoUSD) || 0;
     g.n++;
   });
+  const _opsVenta = {};
+  for (const o of realizadas(null)) _opsVenta[o.clave] = o;
   for (const g of Object.values(porClave)) {
     const r = g.resultado;
+    const o = _opsVenta[g.clave];
+    let det = fNum(g.cantidad) + ' u. a $' + fNum(g.precioVenta) + (g.n > 1 ? ' · en ' + g.n + ' lotes' : '');
+    if (o) {
+      const sgn = (x) => x >= 0 ? '+' : '−';
+      const pf = (x) => x == null ? '—' : (x >= 0 ? '+' : '') + (Math.abs(x) * 100).toLocaleString('es-AR', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + '%';
+      det = fNum(o.cantidad) + ' u. · compra $' + fNum(o.precioCompraARS) + ' (USD ' + fNum(o.precioCompraUSD) + ') → venta $' + fNum(o.precioVenta) + ' (USD ' + fNum(o.precioVentaUSD) + ')' +
+        (g.n > 1 ? ' · en ' + g.n + ' lotes' : '') +
+        '<br>Total vendido $' + fNum(o.ingresoARS) + ' (USD ' + fNum(o.ingresoUSD) + ')' +
+        ' · ganancia ' + sgn(o.resultadoARS) + '$' + fNum(Math.abs(o.resultadoARS)) + ' / ' + sgn(o.resultadoUSD) + 'USD ' + fNum(Math.abs(o.resultadoUSD)) +
+        ' · ' + pf(o.pct) + ' directo' + (o.pctAnual == null ? '' : ' · ' + pf(o.pctAnual) + ' anual') +
+        ' · ' + Math.round(o.dias) + ' días';
+    }
     ev.push({
       fecha: g.fecha, grupo: 'venta', titulo: 'Venta ' + g.ticker,
-      detalle: fNum(g.cantidad) + ' u. a $' + fNum(g.precioVenta) + (g.n > 1 ? ' · en ' + g.n + ' lotes' : ''),
+      detalle: det,
       monto: (r >= 0 ? '+' : '−') + 'USD ' + Math.round(Math.abs(r)).toLocaleString('es-AR'),
       color: r >= 0 ? 'var(--green)' : 'var(--red)',
       ref: { tipo: 'venta', clave: g.clave },
@@ -2464,14 +2483,25 @@ function libroEventos() {
   // movimientos de efectivo (las acreditaciones por venta ya están en la venta)
   for (const c of (estado.cuentas || [])) {
     const movs = c.movs || [];
+    // Saldo antes y después de cada movimiento (orden cronológico).
+    const saldos = {};
+    {
+      const orden = movs.map((m, i) => ({ m, i })).sort((a, b) => String(a.m.fecha).localeCompare(String(b.m.fecha)) || a.i - b.i);
+      let s = Number(c.monto) || 0;
+      for (const x of orden) s -= Number(x.m.monto) || 0;
+      for (const x of orden) { const antes = s; s += Number(x.m.monto) || 0; saldos[x.i] = { antes: antes, despues: s }; }
+    }
+    const fmtS = (v) => (c.moneda === 'usd' ? 'USD ' : '$') + fNum(v);
     for (let mi = 0; mi < movs.length; mi++) {
       const m = movs[mi];
       if (m.origen === 'venta') continue;
       const ajuste = m.nota === 'ajuste de saldo';
+      const sd = saldos[mi];
       ev.push({
         fecha: m.fecha, grupo: 'efectivo',
         titulo: ajuste ? 'Ajuste de saldo' : (Number(m.monto) >= 0 ? 'Acreditación' : 'Débito'),
-        detalle: c.nombre + (m.nota && !ajuste ? ' · ' + m.nota : ''),
+        detalle: c.nombre + (m.nota && !ajuste ? ' · ' + m.nota : '') +
+          (sd ? '<br>Saldo ' + fmtS(sd.antes) + ' → ' + fmtS(sd.despues) : ''),
         monto: (Number(m.monto) >= 0 ? '+' : '−') + (c.moneda === 'usd' ? 'USD ' : '$') + fNum(Math.abs(Number(m.monto) || 0)),
         color: Number(m.monto) >= 0 ? 'var(--green)' : 'var(--red)',
         ref: { tipo: 'mov', cuenta: c.id || String(estado.cuentas.indexOf(c)), idx: mi },
@@ -2513,7 +2543,7 @@ function realizadas(vista) {
   const grupos = {};
   for (const v of vs) {
     const k = claveVenta(v);
-    if (!grupos[k]) grupos[k] = { fecha: v.fecha, ticker: v.ticker, tipo: v.tipo, cantidad: 0, ingresoARS: 0, ingresoUSD: 0, costoARS: 0, costoUSD: 0, diasPond: 0 };
+    if (!grupos[k]) grupos[k] = { clave: k, fecha: v.fecha, ticker: v.ticker, tipo: v.tipo, cantidad: 0, ingresoARS: 0, ingresoUSD: 0, costoARS: 0, costoUSD: 0, diasPond: 0 };
     const g = grupos[k];
     const cant = Number(v.cantidad) || 0;
     const tcCompra = cclEn(v.fechaCompra) || ccl || 1;
